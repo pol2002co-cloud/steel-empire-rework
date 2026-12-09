@@ -7,30 +7,30 @@ def emit(put,asm,address,patch,state):
 
     import struct
     speeds=put(struct.pack('<3I',1,6,10))
-    # Reserve a private copy of the loop local and a remaining-pass counter.
-    hook(0x43c595,'lea ebp,[esi+0x36c]',f"""
-        sub esp,24; pushad;
-        cmp dword ptr [esi+0x1d8],0; jne single;
-        mov edi,0x71;
-    keys: push edi; call dword ptr [0x460194]; test ax,0x8000; jz nextkey;
+    # 0 is planning, 4 executes the orders and 6 drains outstanding effects.
+    # The stock action and round clocks belong to the whole simulation tick.
+    # Keep our two locals above the native scratch area, including on re-entry.
+    patch(0x43c470,asm("sub esp,0x104",0x43c470),asm("sub esp,0x10c",0x43c470))
+    for site in (0x43c9a2,0x43c9bc,0x43c9d2):
+        patch(site,asm("add esp,0x104",site),asm("add esp,0x10c",site))
+    hook(0x43c47c,"call 0x439b50",f"""
+        pushad; mov edi,0x71;
+      keys: push edi; call dword ptr [0x460194]; test ax,0x8000; jz nextkey;
         mov ebx,[{speeds}+edi*4-0x1c4]; mov [{state}],ebx;
-    nextkey: inc edi; cmp edi,0x74; jb keys;
-        mov eax,[{state}]; cmp eax,6; je count; cmp eax,10; je count;
-    single: mov eax,1;
-    count: mov [esp+32+20],eax; popad;
-        lea ebp,[esi+0x36c]; jmp 0x43c59b
+      nextkey: inc edi; cmp edi,0x74; jb keys;
+        mov edx,[esi+0x1d8]; mov [esp+32+0x118],edx;
+        test edx,edx; jz speed; cmp edx,4; je speed; cmp edx,6; jne single;
+      speed: mov eax,[{state}]; cmp eax,6; je count; cmp eax,10; je count;
+      single: mov eax,1;
+      count: mov [esp+32+0x114],eax; popad;
+        mov ecx,esi; call 0x439b50; jmp 0x43c481
     """)
-    hook(0x43c621,'lea ecx,[esi+0xb4]',"""
-        dec dword ptr [esp+20]; jz done;
-        cmp dword ptr [esi+0x1d8],0; jne done;
-        mov ecx,esi; call 0x439b50;
-        mov ecx,esi; call 0x43a9d0;
-        lea ecx,[esi+0xb4]; call 0x414020;
-        lea ebp,[esi+0x36c]; jmp 0x43c59b;
-    done: add esp,24; lea ecx,[esi+0xb4]; jmp 0x43c627
+    hook(0x43c7a9,"call 0x413bf0","""
+        dec dword ptr [esp+0x114]; jz done;
+        mov eax,[esi+0x1d8]; cmp eax,[esp+0x118]; jne done;
+        mov ecx,esi; call 0x439b50; jmp 0x43c481;
+      done: mov ecx,esi; call 0x413bf0; jmp 0x43c7ae
     """)
-    # Native idle readiness runs once per unit update. The enclosing loop
-    # already applies the selected multiplier to the time between actions.
     # A missing image leaves the renderer enabled with an empty data buffer.
     hook(0x4077b9,'mov edx,[edi+0x824]',"""
         cmp dword ptr [edi+0x814],0; je empty;

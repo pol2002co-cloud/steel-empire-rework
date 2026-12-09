@@ -4,10 +4,11 @@ import base64, hashlib, json, shutil, struct, subprocess, sys, zipfile
 ROOT=Path(__file__).resolve().parent
 WORK=ROOT.parents[1]/'steel-rework'
 GAME=Path('C:/Games/DGGL/EoSteel_Win')
-VERSION='0.18.15'
-PREVIOUS_TAG='v01814'
+VERSION='0.18.17'
+PREVIOUS_TAG='v01815'
 VERSION_TAG='v'+VERSION.replace('.','')
 OUT=ROOT/('output-'+VERSION_TAG)
+OFFICER_GUIDE='전투배속·전승·지휘관-v01816.txt'
 RAID_GUIDE='전승과-레이드-플레이가이드.md'
 FIELD_GUIDE='작전-수첩-v0182-변경안내.md'
 VISUAL_GUIDE='현장-그림안내-v0184.md'
@@ -15,6 +16,7 @@ WORLD_GUIDE='연간행사·전설설계도-v0170-사용법.txt'
 OWN_CS_SOURCES=('SaveModel.cs','Editor.cs','EquipmentModel.cs','EquipmentEditor.cs','UpdateLauncher.cs')
 WORLD_EVENT_SOURCES=('event_decode.py','test_native_vehicle_shops.py','field_notebook.c','field_interface_patch.py','tavern_upgrade_patch.py','test_field_notebook.py','objectives_overlay.c','research_icons.py','research_sprite_sheet.png','quest_milestone_atlas.png','infantry_auto_equip.py','test_infantry_auto_equip.py','test_equipment_recovery.py','legend_combat_art.py','prepare_legend_combat_art.py','test_objectives_overlay.py','test_legend_combat_art.py','world_event_catalog.py','world_event_simple_catalog.py','world_event_state.py','world_event_actions.py','world_event_compile.py','world_events_patch.py','world_event_native.c','test_world_event_catalog.py','test_world_event_simple_catalog.py','test_world_event_simple.py','test_goal_occupation.py','test_world_event_state.py','test_world_event_actions.py','test_world_event_compile.py','test_world_events_patch.py','test_world_events_native.py','test_world_event_integration.py','world_tour_actions.py','test_world_tour_actions.py','test_world_tour.py','test_world_event_notifications.py','world_event_dispatch.py','test_world_event_dispatch.py','test_world_event_queue.py','retraining_notice_patch.py','test_retraining_notice.py','expedition_actions.py','expedition_storage.py','expedition_storage.h','expedition_native.c','expedition_catalog.py','ruin_visits.py','test_expedition_actions.py','test_expedition_storage.py','test_expedition_catalog.py','test_ruin_visits.py','test_expedition_native.py','test_expedition_save.py','test_expedition_reset.py','test_ruin_random.py','test_quest_usability.py','test_expedition_usability.py','test_expedition_auto.py','ruin_guardians.py','test_ruin_guardians.py','test_ruin_guardian_actions.py','quest_encounters.py','quest_encounters.c','test_quest_encounters.py','quest_art.py','quest_art_atlas.png','test_quest_art.py','test_quest_variety.py','seasonal_rewards_patch.py','legend_machines.py','legend_machine_atlas.png','test_monthly_world.py','test_monthly_rewards.py','test_legend_machines.py','test_legend_blueprints.py','xp_share_patch.py','campaign_patch.py')
 WORLD_EVENT_SOURCES+=(
+ 'legacy_combat.c','legacy_combat_patch.py','officer_contracts.c','officer_art.py','officer_portraits.png','test_officer_legacy.py',
  'raid_legacy.c','eclipse_raid.png','prepare_eclipse_art.py','test_raid_legacy.py',
  'field_operations_atlas.png','boss_profiles_atlas.png','event_journal_patch.py',
  'deputy_support_patch.py','test_deputy_support.py','test_speed_hud_caranto.py','battle_speed_patch.py','test_battle_speed.py','victory_cheat_patch.py','test_caranto_arrival.py','test_event_journal.py','test_boss_reassign.py','test_campaign.py',
@@ -45,12 +47,12 @@ def build():
  pak=(WORK/'package/patch104.pak').read_bytes();updated=unpack(pak)
  archives={};patches=[]
  for name,b in updated.items():
-  archive='Data.pak' if name.endswith('.dat') else 'patch102.pak'
+  archive='Data.pak' if name.endswith(('.dat','.spr')) else 'patch102.pak'
   raw=(GAME/archive).read_bytes();archives[archive]=sha(raw);source=unpack(raw)[name]
   patches.append(dict(name=name,archive=archive,delta=delta(source,b)))
  previous=json.loads((ROOT/('output-'+PREVIOUS_TAG)/'patch-manifest.json').read_text(encoding='utf-8-sig'))
  # Local pre-release with prestige and the first two reprisal variants.
- support=sorted({'ae85806beb2967d5b08283cdf6173d5afa1f8967d5d9640b639c848c76907fa3',previous['engine']['target_sha256'],*previous['supported_executable_hashes'],meta['source_sha256'],meta['output_sha256'],*[sha(p.read_bytes()) for p in WORK.glob('SteelEmpire-v*.exe')]})
+ support=sorted({'d64899e1cd654632c767c88a88e12f1b09658e3f6dc6e6f26ffc2eb94fecbfe0','ae85806beb2967d5b08283cdf6173d5afa1f8967d5d9640b639c848c76907fa3',previous['engine']['target_sha256'],*previous['supported_executable_hashes'],meta['source_sha256'],meta['output_sha256'],*[sha(p.read_bytes()) for p in WORK.glob('SteelEmpire-v*.exe')]})
  assert 'CurrentVersion="'+VERSION+'"' in (WORK/'launcher/UpdateLauncher.cs').read_text(encoding='utf-8-sig')
  subprocess.run([str(CSC),'/nologo','/target:winexe','/platform:x86','/optimize+',
                  '/out:'+str(WORK/'launcher/SteelReworkLauncher.exe'),'/r:System.Windows.Forms.dll',
@@ -103,6 +105,7 @@ def build():
  shutil.copy2(WORK/FIELD_GUIDE,docs/FIELD_GUIDE)
  shutil.copy2(WORK/VISUAL_GUIDE,docs/VISUAL_GUIDE)
  shutil.copy2(WORK/RAID_GUIDE,docs/RAID_GUIDE)
+ shutil.copy2(WORK/OFFICER_GUIDE,docs/OFFICER_GUIDE)
  # Strict allowlist: do not copy previous source bundles, extracted scripts, binaries or dumps.
  public=ROOT/('public-source-'+VERSION_TAG);public.mkdir(exist_ok=True)
  shutil.copy2(OUT/'README.md',public/'README.md')
@@ -119,7 +122,7 @@ def build():
  # Build tooling is useful, but requires the developer's private, owned game inputs.
  shutil.copy2(Path(__file__),public/'build_patch_release.py')
  allowed_public={'README.md','PatchEngine.cs','Install-Patch.ps1','Install-Patch.cmd','Restore-Patch.ps1','build_patch_release.py',*OWN_CS_SOURCES,'Launcher.cs','WideLauncher.cs','WideLauncherQHD.cs','third-party/cnc-ddraw-LICENSE.txt'}
- allowed_public.update('docs/'+name for name in ['CHANGELOG.md','확장캠페인-v090-사용법.txt','보스-아군배치-수정-v091.txt','유적수호대-v0150-사용법.txt','퀘스트개편-v0160-사용법.txt',WORLD_GUIDE,FIELD_GUIDE,VISUAL_GUIDE,RAID_GUIDE])
+ allowed_public.update('docs/'+name for name in ['CHANGELOG.md','확장캠페인-v090-사용법.txt','보스-아군배치-수정-v091.txt','유적수호대-v0150-사용법.txt','퀘스트개편-v0160-사용법.txt',WORLD_GUIDE,FIELD_GUIDE,VISUAL_GUIDE,RAID_GUIDE,OFFICER_GUIDE])
  allowed_public.update('world-events/'+name for name in [*WORLD_EVENT_SOURCES,'README.md'])
  assert {p.relative_to(public).as_posix() for p in public.rglob('*') if p.is_file()}==allowed_public,'Unexpected public source file; inspect the version output before packaging'
  assets=ROOT/('assets-'+VERSION_TAG);assets.mkdir(exist_ok=True)
@@ -129,11 +132,28 @@ def build():
    for p in sorted(folder.rglob('*')):
     if p.is_file():z.write(p,p.relative_to(folder).as_posix())
   with zipfile.ZipFile(assets/name) as z:assert z.testzip() is None
- text(assets/'SHA256SUMS.txt',''.join(sha(p.read_bytes())+'  '+p.name+'\n' for p in sorted(assets.glob('*.zip'))))
+ guide=WORK.parents[1]/f'강철제국-리워크-v{VERSION}-통합가이드.html'
+ saves=WORK.parents[1]/f'강철제국-리워크-v{VERSION}-테스트세이브.zip'
+ shutil.copy2(guide,assets/f'SteelEmpire-Rework-v{VERSION}-Guide.html')
+ shutil.copy2(saves,assets/f'SteelEmpire-Rework-v{VERSION}-TestSaves.zip')
+ text(assets/'SHA256SUMS.txt',''.join(sha(p.read_bytes())+'  '+p.name+'\n' for p in sorted(assets.iterdir()) if p.name!='SHA256SUMS.txt'))
  text(ROOT/'build-report.json',json.dumps({p.name:dict(bytes=p.stat().st_size,sha256=sha(p.read_bytes())) for p in assets.iterdir()},indent=2))
  print((ROOT/'build-report.json').read_text(encoding='utf-8-sig'))
 
-README='''# 강철제국 리워크 — 원본 보유자용 패치 v0.18.15
+README='''# 강철제국 리워크 · 원본 보유자용 누적 패치 v0.18.17
+
+## v0.18.17 전승 병과 초상
+
+포룸 관청에서 99레벨 대원을 전승시키면 선택한 13개 병과 중 해당 직업의 초상을 사용합니다. 이름과 고유 능력은 유지되며 저장 후 다시 불러와도 같은 직업의 모습으로 표시됩니다.
+
+[그림 통합 가이드 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17/SteelEmpire-Rework-v0.18.17-Guide.html) · [테스트 세이브 9종](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17/SteelEmpire-Rework-v0.18.17-TestSaves.zip)
+
+## v0.18.16 전승 지휘와 지휘관 영입
+
+- 전승 군단장의 지휘 기술 5종과 특수능력 8종에 추가 효과가 적용됩니다.
+- 포룸 관청에서 신규 지휘관 13명을 면담하고 영입할 수 있습니다.
+- F3(6배속)·F4(10배속)가 실제 무기 행동 대기에도 적용됩니다. 기본 속도 15초는 각각 약 2.5초·1.5초입니다.
+- 영입 일정과 기술별 효과는 [전투 배속·전승·지휘관 안내](docs/전투배속·전승·지휘관-v01816.txt)에서 확인할 수 있습니다.
 
 ## v0.18.15 전승과 용병단별 보복 레이드
 
@@ -415,7 +435,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\\Install-Patch.ps1 -GamePa
 
 설치 도구는 원본의 기존 바이트를 읽고 XOR 변경분·추가 코드를 적용하여 실행 파일을
 생성합니다. 게임 데이터도 원본 PAK에서 읽은 항목에 변경분을 적용하여 patch104.pak를
-생성합니다. 생성 결과는 검증된 v0.18.15 실행 파일 및 데이터 팩과 바이트 단위로 동일합니다.
+생성합니다. 생성 결과는 검증된 v0.18.17 실행 파일 및 데이터 팩과 바이트 단위로 동일합니다.
 인물 에디터용 기준 데이터도 사용자 PC에서 생성하며 에디터에는 내장하지 않습니다.
 ReworkCharacterTemplates.dat는 에디터 옆에 유지하고 재배포하지 마세요.
 
@@ -428,7 +448,7 @@ ReworkCharacterTemplates.dat는 에디터 옆에 유지하고 재배포하지 �
 
 ## 복원
 
-게임·런처·에디터 종료 후 새로 생성된 ReworkBackups/v0.18.15-delta-날짜 폴더의
+게임·런처·에디터 종료 후 새로 생성된 ReworkBackups/v0.18.17-delta-날짜 폴더의
 Restore-Patch.ps1을 PowerShell로 실행합니다. 원래 존재하던 파일을 복구하고
 이번에 추가한 파일을 제거합니다. 저장은 복원하지 않습니다. 구버전 복귀 전
 저장 파일도 별도로 백업하세요.

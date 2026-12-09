@@ -12,7 +12,7 @@ from expedition_actions import EXPORTS as EXPEDITION_EXPORTS, PROTOTYPES as EXPE
 
 ROOT = Path(__file__).resolve().parent
 EXPORTS = ("we_training_done", "we_message", "we_load_begin", "we_load_end", "we_window_close", "we_present", "we_idle", "we_tick", "we_router", "we_test_accept", "we_test_claim", "we_test_progress", "we_test_prerequisite", "we_test_tour")
-EXPORTS += ("we_raid_contact","we_raid_win","we_legacy_apply","we_construction_rush", "we_research_rush", "we_repayment", "we_repayment_digit", "we_research_wages", "we_research_marine", "we_city_services", "we_building_services", "we_market_allowed", "we_market_prune", "we_objectives_draw", "we_air_return", "we_mount_qualification", "we_loaded_equipment")
+EXPORTS += ("we_restore_job_portrait","we_officer_hire","we_legacy_order","we_legacy_impact","we_raid_contact","we_raid_win","we_legacy_apply","we_construction_rush", "we_research_rush", "we_repayment", "we_repayment_digit", "we_research_wages", "we_research_marine", "we_city_services", "we_building_services", "we_market_allowed", "we_market_prune", "we_objectives_draw", "we_air_return", "we_mount_qualification", "we_loaded_equipment")
 EXPORTS += EXPEDITION_EXPORTS + ("we_world_reset", "we_ruin_visit", "we_load_game", "we_save", "we_test_ex_start", "we_test_ex_guardian", "we_test_ex_bless", "we_test_ex_recipe", "we_test_ex_state")
 KINDS = {name: index for index, name in enumerate(("trade", "delivery", "visit", "battle", "hire", "collection", "chain", "festival"))}
 ROLE_INDICES = {name: index+1 for index, name in enumerate(TARGET_ROLES)}
@@ -268,7 +268,7 @@ def emit(put, asm, address, patch, journal, build_dir=None, read=None):
     source = cp949_source(chr(10).join((
         EXPEDITION_PROTOTYPES,
         native.replace("/* QUEST_ENCOUNTERS */", encounters),
-        (ROOT/"expedition_native.c").read_text(encoding="utf-8-sig").replace("/* RAID_AND_LEGACY */",(ROOT/"raid_legacy.c").read_text(encoding="utf-8")),
+        (ROOT/"expedition_native.c").read_text(encoding="utf-8-sig").replace("/* RAID_AND_LEGACY */",chr(10).join((ROOT/f).read_text(encoding="utf-8") for f in ("raid_legacy.c","officer_contracts.c","legacy_combat.c"))),
         (ROOT/"field_notebook.c").read_text(encoding="utf-8-sig"),
         (ROOT/"objectives_overlay.c").read_text(encoding="utf-8-sig"),
         EXPEDITION_SOURCE,
@@ -311,6 +311,8 @@ def emit(put, asm, address, patch, journal, build_dir=None, read=None):
         old=asm(original,site)
         dest=put(asm(f"{body}; {original}; jmp {site+len(old)}",address()))
         patch(site,old,asm(f"jmp {dest}",site)+b'\x90'*(len(old)-5))
+    from legacy_combat_patch import emit as legacy_combat
+    legacy_combat(put,asm,address,patch,exports)
     wages_site=0x430203
     wages=put(asm(f"""
       pushfd; push ecx; push edx; push eax; call {exports['we_research_wages']};

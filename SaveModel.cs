@@ -35,7 +35,7 @@ namespace SteelEditor {
   static string NameAt(byte[] b,int o,int len){int n=Array.IndexOf(b,(byte)0,o,len);if(n<0)throw new InvalidDataException("인물 이름 형식이 다릅니다.");return Korean.GetString(b,o,n-o);}
   internal static bool Valid(byte[] b,int p,int kind){
    if(p<0||p>b.Length-168)return false;
-   if(I(b,p)<1||I(b,p)>255||I(b,p+8)!=kind||I(b,p+4)<0||I(b,p+4)>2)return false;
+   if(I(b,p)<1||I(b,p)>268||I(b,p+8)!=kind||I(b,p+4)<0||I(b,p+4)>2)return false;
    if(I(b,p+0x38)<1||I(b,p+0x38)>13||I(b,p+0x48)<1||I(b,p+0x48)>99)return false;
    if(I(b,p+0x10)<0||I(b,p+0x10)>15||I(b,p+0x14)<0||I(b,p+0x14)>24)return false;
    return I(b,p+0x58)>0 && I(b,p+0x58)<=10000000;

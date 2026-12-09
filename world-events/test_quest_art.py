@@ -64,7 +64,7 @@ def run_all(integrated, preview=None, preview_scenes=(0,)):
         funcs = emit(put,asm,addr,plain)
     entry = int(funcs["quest_art_speech"],16)
     assert ASSET[:16] == HEADER and len(ASSET) == 16 + SCENES * RAW
-    assert hashlib.sha256(ASSET[16:16+23*RAW]).hexdigest()=="73284938c9082d4ef4658c2e176c528614e298b60051b96bbdec1a892bef6adb"
+    assert hashlib.sha256(ASSET[16:16+35*RAW]).hexdigest()=="a370fbb1239b678df4d11a7b4732de602cadbf434e757042551962e2bdbe95a8"
     assert len({hashlib.sha256(ASSET[16+s*RAW:16+(s+1)*RAW]).digest() for s in range(SCENES)}) == SCENES
     def run(scene, mode="", clip=False, selection=False, file_scenes=SCENES):
         # Old packs have the same geometry and byte-identical initial frames.
@@ -234,7 +234,7 @@ def run_all(integrated, preview=None, preview_scenes=(0,)):
         assert events.index("speech")<events.index("text")<events.index("speech_close")
         if "open" in events and mode!="absent":assert events.count("close")==1
         if "preflight" in events and mode!="no_frame":assert events.count("archive_close")==1
-        success=(not mode or mode=="unavailable_surface") and file_scenes in (10,23,SCENES) and 0<=scene<file_scenes
+        success=(not mode or mode=="unavailable_surface") and file_scenes in (10,23,34,35,SCENES) and 0<=scene<file_scenes
         if success:
             assert events.index("picture_open")<events.index("speech")<events.index("speech_close")<events.index("picture_close")
         elif mode in ("bad_row","bad_sprite"):
@@ -264,10 +264,10 @@ def run_all(integrated, preview=None, preview_scenes=(0,)):
                  "read_error","unavailable_surface","no_frame","bad_size","bad_sprite","bad_row"):
         run(2,mode);cases+=1
     for invalid in (SCENES,0xffffffff):run(invalid);cases+=1
-    for version in (10,23):
+    for version in (10,23,34,35):
         for scene in (0,version-1,version,SCENES-1):
             run(scene,file_scenes=version);cases+=1
-    for version in (0,11,24,35):
+    for version in (0,11,24,49):
         run(0,file_scenes=version);cases+=1
     if integrated:
         for scene in (23,24,25,26,27,28,29,30,31,32,33):

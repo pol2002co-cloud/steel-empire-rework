@@ -19,7 +19,7 @@ def emit(put, asm, address, patch):
       mov edx,[ecx+8]; mov edx,[edx+0x18]; dec edx; cmp edx,1; ja done;
       cmp dword ptr [eax+0x38],8; jne done;
       add dword ptr [ecx+0x6c],10;
-    done: ret 4;
+    done: and dword ptr [ecx+0x40],0xbfffffff; ret 4;
     ''', address()))
     for site, original, actor in DEPUTY_SITES:
         target = put(asm(f'''

@@ -14,7 +14,7 @@ static void raid_count_levels(u32 army,u32 *sum,u32 *count){
 }
 EXPORT void SC we_raid_contact(u32 player,u32 foe){
     EXRuntime *rt=exp_get(0);
-    if(rt){rt->enemy_home=0;rt->enemy_level=0;}
+    if(rt){rt->order_board=0;rt->order=0;rt->enemy_home=0;rt->enemy_level=0;}
     if(!player||!foe||V(player)!=1||!V(foe+4)||V(foe+0x55ac)==0x57454231)return;
     u32 home=V(foe+4),id=V(home+4);
     if(raid_faction(id)<0||V(foe)!=id-51)return;
@@ -92,6 +92,18 @@ static void raid_menu(u32 parent,EXRuntime *rt){
 static int legacy_ok(u32 p){
     return p&&alive(p)&&(V(p+8)==1||V(p+8)==3)&&V(p+0x48)==99&&V(p+0x38)>=1&&V(p+0x38)<=13;
 }
+/* The save format ends at +a8. Sprite handles belong to the current
+   process; restore them from the selected job's native character template. */
+static void legacy_job_portrait(u32 p,u32 m){
+ if(!p||!(V(p+0x80)&0x40000000u)||!m||!V(m+4))return;
+ u32 job=V(p+0x38);if(job<1||job>13||job>V(m))return;
+ u32 row=V(m+4)+(job-1)*0x4e4;
+ if(V(row+0x38)!=job||!V(row+0xa8))return;
+ V(p+0xa8)=V(row+0xa8);V(p+0xac)=V(row+0xac);V(p+0xb0)=V(row+0xb0);
+}
+EXPORT void SC we_restore_job_portrait(u32 p){
+ legacy_job_portrait(p,V(0x4880e8));
+}
 EXPORT u32 SC we_legacy_apply(u32 p,u32 job){
     if(!legacy_ok(p)||job<1||job>13)return 0;
     u32 m=V(0x4880e8);
@@ -110,6 +122,7 @@ EXPORT u32 SC we_legacy_apply(u32 p,u32 job){
     V(p+0x54)=V(p+0x58);V(p+0x68)=V(p+0x6c);
     if(V(p+8)==1)V(p)=job;
     V(p+0x38)=job;V(p+0x44)=V(row+0x44)|(1u<<job);
+    V(p+0x80)|=0x40000000u;legacy_job_portrait(p,m);
     V(p+0x48)=1;V(p+0x4c)=0;V(p+0x50)=V(row+0x50);
     return 1;
 }
@@ -163,4 +176,26 @@ static void legacy_menu(u32 parent,u32 t){
             message(parent,we_legacy_apply(p,job)?"전승을 마쳤습니다. 새 병과로 다시 성장합니다.":"전승 조건을 확인하세요.");
         return;
     }
+}
+
+/* Old builds recorded the stat inheritance but no individual prestige flag.
+   Let the owner identify an already-transferred commander in an old save. */
+static void legacy_office(u32 parent,u32 t,EXRuntime *rt){
+ if(!(rt->save.officer_letters&0x80000000u)){legacy_menu(parent,t);return;}
+ const char *routes[]={"99레벨 전승","구버전 전승 기록 복구","닫기"};
+ int opt=scene_select(parent,ART_GARRISON,routes,3);
+ if(opt==0){legacy_menu(parent,t);return;}if(opt!=1)return;
+ u32 army=choose_army(parent,t,-1);
+ if(!army_ok(army)||V(army+8)!=t)return;
+ u32 p=V(army+0x34),m=V(0x4880e8);
+ if(!p||V(p)>255||!alive(p)||(V(p+8)!=3&&V(p+8)!=1)||V(p+0x38)<1||V(p+0x38)>13||!m||!V(m+4)||V(m)<V(p+0x38))return;
+ if(V(p+0x80)&0x40000000u){message(parent,"이미 전승 효과를 사용할 수 있습니다.");return;}
+ u32 base=V(m+4)+(V(p+0x38)-1)*0x4e4;
+ if(V(p+0x58)<V(base+0x58)+20||V(p+0x5c)<V(base+0x5c)+4||V(p+0x70)<V(base+0x70)+4){
+   message(parent,"선택한 군단장은 이전 전승의 기본 능력 조건을 충족하지 않습니다.");return;
+ }
+ char line[200];FMT(line,"%s의 이전 전승 여부는 구버전 저장에서 식별할 수 없습니다. 직접 전승시킨 인물이 맞으면 기록을 복구하세요. 현재 레벨과 능력치는 유지됩니다.",(const char *)(p+0x18));
+ scene_say(parent,ART_GARRISON,"이전 전승 확인",line);
+ const char *confirm[]={"이 인물의 전승 복구","취소"};
+ if(scene_select(parent,ART_GARRISON,confirm,2)==0){V(p+0x80)|=0x40000000u;legacy_job_portrait(p,m);message(parent,"전승 지휘 효과를 복구했습니다.");}
 }

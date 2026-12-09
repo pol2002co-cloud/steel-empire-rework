@@ -47,19 +47,19 @@ done:
  return ok;
 }
 /* Return0 only for an old save without our footer; leave destination untouched on failure. */
-static int es_load(u32 slot,void *state,u32 n){
+static int es_load(u32 slot,void *state,u32 n,u32 *stored_bytes){
  ESApi api;ESFooter f;ESByte header[16],*copy=0;u32 h=ES_BAD_HANDLE,size,i;int result=-1;const char *filename=es_filename(slot);
  if(!filename||!state||!n||n>ES_MAX||(n&3)||!es_api(&api))return -1;
  h=api.open(PTR(filename),0x80000000u,1,0,3,0x80,0);if(h==ES_BAD_HANDLE)return -1;
  size=api.size(h,0);if(size<1024||size>ES_FILE_MAX)goto done;
  if(!es_read(&api,h,size-sizeof(f),&f,sizeof(f)))goto done;
  if(f.magic0!=ES_MAGIC0||f.magic1!=ES_MAGIC1){result=(f.magic0==ES_MAGIC0||f.magic1==ES_MAGIC1)?-1:0;goto done;}
- if(f.length==340 && n==396)n=340; /* v0.18 expedition prefix */
+ if(n==400 && (f.length==340 || f.length==396))n=f.length; /* v0.18 expedition prefix */
  if(f.version!=1||f.length!=n||f.base_size<1024||f.base_size>ES_FILE_MAX||f.base_size+n+sizeof(f)!=size||f.footer_crc!=es_crc(&f,28))goto done;
  if(!es_read(&api,h,0,header,16)||f.header_crc!=es_crc(header,16))goto done;
  copy=(ESByte *)((Allocate)0x450452)(n);if(!copy)goto done;
  if(!es_read(&api,h,f.base_size,copy,n)||f.payload_crc!=es_crc(copy,n))goto done;
- for(i=0;i<n;i++)((ESByte *)state)[i]=copy[i];result=1;
+ for(i=0;i<n;i++)((ESByte *)state)[i]=copy[i];*stored_bytes=n;result=1;
 done:
  if(copy)((Release)0x4500e6)(PTR(copy));
  if(h!=ES_BAD_HANDLE)api.close(h);

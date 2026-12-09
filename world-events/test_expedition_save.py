@@ -212,6 +212,14 @@ u.files['data']['Steel0.Sav']=raw[:f[4]]+old+struct.pack('<8I',*f)
 load(u);s=state(u);assert bytes(u.mem_read(s,340))==old
 assert not any(u.mem_read(s+340,SAVE_BYTES-340))
 checks+=1
+# A legacy-era footer enables the manual certification menu. Current saves do not.
+u=ready_save();s=state(u);old=bytes(u.mem_read(s,396));assert save(u)
+raw=u.files['data']['Steel0.Sav'];f=list(struct.unpack('<8I',raw[-32:]))
+f[3]=396;f[6]=zlib.crc32(old);f[7]=zlib.crc32(struct.pack('<7I',*f[:7]))
+u.files['data']['Steel0.Sav']=raw[:f[4]]+old+struct.pack('<8I',*f)
+load(u);assert r(u,state(u)+396)==0x80000000
+assert save(u);load(u);assert r(u,state(u)+396)==0x80000000
+checks+=1
 # Real native party images and real C appendix agree after a saved/loaded mission.
 u=ready_save();assert start(u);s=state(u)
 for offset,value in ((12,135),(16,3),(20,9),(VISIT,1),(VISIT+4,1),(VISIT+8,1),(VISIT+20,1)):w(u,s+offset,value)

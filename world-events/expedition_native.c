@@ -13,9 +13,9 @@ typedef struct {u32 home,profile;const char *name,*roster;} EXRaid;
 typedef struct {u32 status,mission,ruin,depart,due,chance,bonus,outcome,seed,paid,extra_gold,retry;} EXRun;
 typedef struct {u32 visited,used,seen,home,legion,story,successes;} EXVisit;
 typedef struct {u32 magic,version,rng,blueprints,artifacts,completed;EXRun runs[4];EXVisit ruins[4];u32 recipe,due,order_retry;
-    u32 raid_kind,raid_town,raid_level,raid_news,raid_month,raid_after,pressure[6],raid_origin,raid_fighting;
+    u32 raid_kind,raid_town,raid_level,raid_news,raid_month,raid_after,pressure[6],raid_origin,raid_fighting,officer_letters;
 } EXSave;
-typedef struct {EXSave save;u32 world,warning,contact_army,contact_x,contact_y,axeros_battle,repair_day,raid_battle,enemy_home,enemy_level;} EXRuntime;
+typedef struct {EXSave save;u32 world,warning,contact_army,contact_x,contact_y,axeros_battle,repair_day,raid_battle,enemy_home,enemy_level,order_board,order;} EXRuntime;
 static EXRuntime *exp_get(int create){NoticeApi api;EXRuntime *r;u32 h=MAIN_HWND;if(!h||!world()||!notice_api(&api))return 0;r=(EXRuntime *)api.get(h,PTR(EXP_KEY));if(!r&&create){r=(EXRuntime *)((Allocate)0x450452)(sizeof(*r));if(!r)return 0;memset(r,0,sizeof(*r));if(!api.set(h,PTR(EXP_KEY),PTR(r))){((Release)0x4500e6)(PTR(r));return 0;}}if(r&&(r->world!=world()||r->save.magic!=EXP_MAGIC)){memset(r,0,sizeof(*r));r->world=world();r->save.magic=EXP_MAGIC;r->save.version=1;r->save.rng=0x51e7a931u^now();}return r;}
 static u32 exp_random(EXSave *s){u32 n=s->rng;if(!n)n=0x51e7a931u;n^=n<<13;n^=n>>17;n^=n<<5;s->rng=n;return n;}
 static u32 exp_year(void){return now()/360+1;}
@@ -505,8 +505,8 @@ static int exp_axeros_news(const EXSave *s){
         if(s->ruins[i].used||exp_guard_state(&s->ruins[i])==3)return 1;
     return 0;
 }
-static int expedition_pending(void){EXRuntime *rt=exp_get(0);int i;if(!rt)return 0;if(rt->warning||rt->save.raid_news||exp_axeros_news(&rt->save))return 1;for(i=0;i<4;i++){EXRun *r=&rt->save.runs[i];EXVisit *v=&rt->save.ruins[i];if(((r->status==2&&!(r->paid&4))||r->status==3||r->status==4)&&now()>=r->retry)return 1;if(v->visited==exp_year()&&(v->seen&EX_SEEN_YEAR)<exp_year()&&v->used<exp_year())return 1;}return rt->save.recipe&&now()>=rt->save.due&&now()>=rt->save.order_retry;}
-static int expedition_present(u32 parent){EXRuntime *rt=exp_get(0);int i;if(!rt)return 0;if(rt->warning){u32 warning=rt->warning;rt->warning=0;message(parent,warning==2?"저장하지 못했습니다. 기존 저장 파일은 유지되었습니다. 다시 저장해 주세요.":"파견 기록을 확인하는 과정에서 복원 문제가 발견되었습니다. 인원은 보호 복귀를 시도하며 기존 세이브 백업과 파견 장부를 확인하세요.");return 1;}if(rt->save.raid_news){rt->save.raid_news=0;raid_report(parent,&rt->save);return 1;}if(exp_axeros_news(&rt->save)){
+static int expedition_pending(void){EXRuntime *rt=exp_get(0);int i;if(!rt)return 0;if(rt->warning||rt->save.raid_news||officer_due(rt)||exp_axeros_news(&rt->save))return 1;for(i=0;i<4;i++){EXRun *r=&rt->save.runs[i];EXVisit *v=&rt->save.ruins[i];if(((r->status==2&&!(r->paid&4))||r->status==3||r->status==4)&&now()>=r->retry)return 1;if(v->visited==exp_year()&&(v->seen&EX_SEEN_YEAR)<exp_year()&&v->used<exp_year())return 1;}return rt->save.recipe&&now()>=rt->save.due&&now()>=rt->save.order_retry;}
+static int expedition_present(u32 parent){EXRuntime *rt=exp_get(0);int i;if(!rt)return 0;if(rt->warning){u32 warning=rt->warning;rt->warning=0;message(parent,warning==2?"저장하지 못했습니다. 기존 저장 파일은 유지되었습니다. 다시 저장해 주세요.":"파견 기록을 확인하는 과정에서 복원 문제가 발견되었습니다. 인원은 보호 복귀를 시도하며 기존 세이브 백업과 파견 장부를 확인하세요.");return 1;}if(rt->save.raid_news){rt->save.raid_news=0;raid_report(parent,&rt->save);return 1;}if(town(1)&&officer_arrivals(parent,rt))return 1;if(exp_axeros_news(&rt->save)){
     rt->save.blueprints|=EX_AXEROS_NOTICED;
     scene_say(parent,2,"엑제로스 정찰 속보","흑철 용병단이 엑제로스로 진입했습니다. F8 해외 파견/유적에서 벨키카/베른/에포소스 탈환전에 참가하세요.");
     return 1;
@@ -745,7 +745,7 @@ static u32 expedition_menu(u32 parent){
 EXPORT void SC we_ruin_visit(u32 ctx,u32 id){EXRuntime *rt;EXVisit *v;u32 a=0,t=0,p;int i;if(!ctx||id>=4)return;p=V(ctx);if(id<3){if(!p||V(p)!=0x462738)return;t=V(p+0x50);if(!t||V(t+4)!=EX_RUINS[id].town)return;for(i=0;i<15;i++){u32 q=V(t+0x50654+i*4);if(army_ok(q)&&V(q+8)==t){a=q;break;}}}else a=V(ctx+0x1e0);if(!army_ok(a)||!V(a+4))return;rt=exp_get(1);if(!rt)return;v=&rt->save.ruins[id];{u32 stage=exp_guard_state(v);if(v->visited!=exp_year()){v->seen=0;stage=0;}v->visited=exp_year();exp_ruin_tier(&rt->save,v);if(stage!=3||v->used==exp_year()){v->home=V(V(a+4)+4);exp_guard_set(v,stage);v->legion=V(a+0x14);}if(stage<3&&v->used<exp_year())v->seen&=~EX_SEEN_YEAR;if(id==3){u32 actor=V(a+0x10);rt->contact_army=a;rt->contact_x=actor?V(actor+0x34):0;rt->contact_y=actor?V(actor+0x38):0;}}}
 static void expedition_close(u32 hwnd){NoticeApi api;u32 p;if(!notice_api(&api))return;p=api.remove(hwnd,PTR(EXP_KEY));if(p)((Release)0x4500e6)(p);}
 EXPORT void SC we_world_reset(void){if(MAIN_HWND)expedition_close(MAIN_HWND);}
-EXPORT void SC we_load_game(u32 slot,u32 success){EXRuntime *rt;EXSave saved;int result,i;if(!success)return;rt=exp_get(1);if(!rt)return;memset(&saved,0,sizeof(saved));result=es_load(slot,&saved,sizeof(saved));memset(&rt->save,0,sizeof(rt->save));rt->save.magic=EXP_MAGIC;rt->save.version=1;rt->save.rng=0x51e7a931u^now();if(result==1&&exp_valid(&saved))memcpy(&rt->save,&saved,sizeof(saved));else if(result<0||result==1)rt->warning=1;rt->world=world();rt->enemy_home=rt->enemy_level=0;rt->raid_battle=rt->save.raid_fighting=(rt->save.raid_kind&&rt->save.raid_fighting&&G(81))?1:0;rt->repair_day=now()+1;rt->axeros_battle=rt->contact_army=rt->contact_x=rt->contact_y=0;for(i=0;i<4;i++){EXVisit *v=&rt->save.ruins[i];u32 stage=exp_guard_state(v);if(stage>=5&&(!G(81)||(G(82)&3))){exp_guard_set(v,stage-5);v->seen&=~EX_SEEN_YEAR;}}ex_reconcile(town(1));for(i=0;i<4;i++){u32 a=ex_resolve(town(1),i);if(a&&!rt->save.runs[i].status){rt->save.runs[i].status=4;rt->save.runs[i].depart=rt->save.runs[i].due=now();}else if(!a&&rt->save.runs[i].status){memset(&rt->save.runs[i],0,sizeof(EXRun));rt->warning=1;}}}
+EXPORT void SC we_load_game(u32 slot,u32 success){EXRuntime *rt;EXSave saved;u32 stored_bytes=0;int result,i;if(!success)return;rt=exp_get(1);if(!rt)return;memset(&saved,0,sizeof(saved));result=es_load(slot,&saved,sizeof(saved),&stored_bytes);memset(&rt->save,0,sizeof(rt->save));rt->save.magic=EXP_MAGIC;rt->save.version=1;rt->save.rng=0x51e7a931u^now();if(result==1&&exp_valid(&saved)){memcpy(&rt->save,&saved,sizeof(saved));if(stored_bytes==396)rt->save.officer_letters|=0x80000000u;}else if(result<0||result==1)rt->warning=1;rt->world=world();rt->order_board=rt->order=0;rt->enemy_home=rt->enemy_level=0;rt->raid_battle=rt->save.raid_fighting=(rt->save.raid_kind&&rt->save.raid_fighting&&G(81))?1:0;rt->repair_day=now()+1;rt->axeros_battle=rt->contact_army=rt->contact_x=rt->contact_y=0;for(i=0;i<4;i++){EXVisit *v=&rt->save.ruins[i];u32 stage=exp_guard_state(v);if(stage>=5&&(!G(81)||(G(82)&3))){exp_guard_set(v,stage-5);v->seen&=~EX_SEEN_YEAR;}}ex_reconcile(town(1));for(i=0;i<4;i++){u32 a=ex_resolve(town(1),i);if(a&&!rt->save.runs[i].status){rt->save.runs[i].status=4;rt->save.runs[i].depart=rt->save.runs[i].due=now();}else if(!a&&rt->save.runs[i].status){memset(&rt->save.runs[i],0,sizeof(EXRun));rt->warning=1;}}}
 static int exp_save_error(void){static const u16 title[]={0xc800,0xc7a5,0x20,0xc2e4,0xd328,0};static const u16 text[]={0xc800,0xc7a5,0xd558,0xc9c0,0x20,0xbabb,0xd588,0xc2b5,0xb2c8,0xb2e4,0x2e,0x20,0xae30,0xc874,0x20,0xc800,0xc7a5,0x20,0xd30c,0xc77c,0xc740,0x20,0xc720,0xc9c0,0xb418,0xc5c8,0xc2b5,0xb2c8,0xb2e4,0x2e,0x20,0xb514,0xc2a4,0xd06c,0x20,0xacf5,0xac04,0xacfc,0x20,0xd3f4,0xb354,0x20,0xc4f0,0xae30,0x20,0xad8c,0xd55c,0xc744,0x20,0xd655,0xc778,0xd55c,0x20,0xb4a4,0x20,0xb2e4,0xc2dc,0x20,0xc800,0xc7a5,0xd558,0xc138,0xc694,0x2e,0};u32 user=((F1)V(0x460060))(PTR("user32.dll")),p;if(!user)return 0;p=((F2)V(0x460100))(user,PTR("MessageBoxW"));if(!p)return 0;((F4)p)(MAIN_HWND,PTR(text),PTR(title),0x10);return 1;}
 EXPORT u32 SC we_save(u32 slot){EXRuntime *rt=exp_get(1);if(!rt){exp_save_error();return 0;}if(es_save(slot,&rt->save,sizeof(rt->save)))return 1;rt->warning=exp_save_error()?0:2;return 0;}
 EXPORT u32 SC we_test_ex_start(u32 mission,u32 ruin,u32 chief){return exp_start(0,mission,ruin,chief,0);}
@@ -860,7 +860,7 @@ EXPORT u32 SC we_building_services(u32 parent,u32 building){
     EXRuntime *rt=exp_get(1);if(!rt)return 0;
     sync();G(82)|=AUTO_BUSY;
     option=scene_select(parent,group==0?ART_RESEARCH:group==1?ART_TRADE:group==2?ART_DEPARTURE:ART_GARRISON,group==0?research:group==1?trade:group==2?expedition:office,group==3?5:3);
-    if(group==3&&option==3)legacy_menu(parent,t);
+    if(group==3&&option==3)legacy_office(parent,t,rt);
     if(group==3&&option==4)raid_menu(parent,rt);
     if(option==1){
         if(group==0)exp_research(parent,rt);
@@ -871,8 +871,9 @@ EXPORT u32 SC we_building_services(u32 parent,u32 building){
             else if(sale==1)exp_export(parent);
         }else if(group==2)expedition_menu(parent);
         else{
-            const char *choices[]={"전역 의뢰/현장 사건","민간군단 자동 공연","본편 이벤트 진행/조건","닫기"};
-            int service=scene_select(parent,ART_GARRISON,choices,4);
+            const char *choices[]={"전역 의뢰/현장 사건","민간군단 자동 공연","본편 이벤트 진행/조건","닫기","지휘관 영입"};
+            int service=scene_select(parent,ART_GARRISON,choices,5);
+            if(service==4)officer_menu(parent,t);
             if(service==0)world_contract_menu(parent);
             else if(service==1)tour_menu(parent);
             else if(service==2&&UI_JOURNAL)((F1)UI_JOURNAL)(parent);
@@ -907,7 +908,7 @@ EXPORT u32 SC we_city_services(u32 parent){
             else if(sale==1)exp_export(parent);
         }else if(option==3){
             int service=scene_select(parent,ART_GARRISON,office,5);
-            if(service==4){const char *opts[]={"전승 훈련","레이드 정보/출격","닫기"};int v=scene_select(parent,ART_GARRISON,opts,3);if(v==0)legacy_menu(parent,t);if(v==1)raid_menu(parent,rt);}
+            if(service==4){const char *opts[]={"전승 훈련","레이드 정보/출격","닫기"};int v=scene_select(parent,ART_GARRISON,opts,3);if(v==0)legacy_office(parent,t,rt);if(v==1)raid_menu(parent,rt);}
             if(service==0)world_contract_menu(parent);
             else if(service==1)tour_menu(parent);
             else if(service==2&&UI_JOURNAL)((F1)UI_JOURNAL)(parent);

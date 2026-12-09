@@ -1,4 +1,17 @@
-﻿# 강철제국 리워크 — 원본 보유자용 패치 v0.18.15
+﻿# 강철제국 리워크 · 원본 보유자용 누적 패치 v0.18.17
+
+## v0.18.17 전승 병과 초상
+
+포룸 관청에서 99레벨 대원을 전승시키면 선택한 13개 병과 중 해당 직업의 초상을 사용합니다. 이름과 고유 능력은 유지되며 저장 후 다시 불러와도 같은 직업의 모습으로 표시됩니다.
+
+[그림 통합 가이드 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17/SteelEmpire-Rework-v0.18.17-Guide.html) · [테스트 세이브 9종](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17/SteelEmpire-Rework-v0.18.17-TestSaves.zip)
+
+## v0.18.16 전승 지휘와 지휘관 영입
+
+- 전승 군단장의 지휘 기술 5종과 특수능력 8종에 추가 효과가 적용됩니다.
+- 포룸 관청에서 신규 지휘관 13명을 면담하고 영입할 수 있습니다.
+- F3(6배속)·F4(10배속)가 실제 무기 행동 대기에도 적용됩니다. 기본 속도 15초는 각각 약 2.5초·1.5초입니다.
+- 영입 일정과 기술별 효과는 [전투 배속·전승·지휘관 안내](docs/전투배속·전승·지휘관-v01816.txt)에서 확인할 수 있습니다.
 
 ## v0.18.15 전승과 용병단별 보복 레이드
 
@@ -280,7 +293,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-Patch.ps1 -GamePat
 
 설치 도구는 원본의 기존 바이트를 읽고 XOR 변경분·추가 코드를 적용하여 실행 파일을
 생성합니다. 게임 데이터도 원본 PAK에서 읽은 항목에 변경분을 적용하여 patch104.pak를
-생성합니다. 생성 결과는 검증된 v0.18.15 실행 파일 및 데이터 팩과 바이트 단위로 동일합니다.
+생성합니다. 생성 결과는 검증된 v0.18.17 실행 파일 및 데이터 팩과 바이트 단위로 동일합니다.
 인물 에디터용 기준 데이터도 사용자 PC에서 생성하며 에디터에는 내장하지 않습니다.
 ReworkCharacterTemplates.dat는 에디터 옆에 유지하고 재배포하지 마세요.
 
@@ -293,7 +306,7 @@ ReworkCharacterTemplates.dat는 에디터 옆에 유지하고 재배포하지 �
 
 ## 복원
 
-게임·런처·에디터 종료 후 새로 생성된 ReworkBackups/v0.18.15-delta-날짜 폴더의
+게임·런처·에디터 종료 후 새로 생성된 ReworkBackups/v0.18.17-delta-날짜 폴더의
 Restore-Patch.ps1을 PowerShell로 실행합니다. 원래 존재하던 파일을 복구하고
 이번에 추가한 파일을 제거합니다. 저장은 복원하지 않습니다. 구버전 복귀 전
 저장 파일도 별도로 백업하세요.

@@ -3,7 +3,7 @@ from pathlib import Path
 import struct
 
 ROOT = Path(__file__).resolve().parent
-WIDTH, HEIGHT, SCENES = 218, 172, 35
+WIDTH, HEIGHT, SCENES = 218, 172, 48
 RAW = WIDTH * HEIGHT
 FRAME_BYTES = 53383  # Event.pak / 시작1.Spr, decompressed including the _RLE file header
 HEADER = struct.pack("<4I", int.from_bytes(b"SQA2", "little"), WIDTH, HEIGHT, SCENES)
@@ -49,6 +49,9 @@ def import_atlas():
         cell.thumbnail((WIDTH-8,HEIGHT-8),Image.Resampling.LANCZOS)
         panel.paste(cell,((WIDTH-cell.width)//2,(HEIGHT-cell.height)//2),cell)
         add_panel(panel)
+    from officer_art import portraits
+    for portrait in portraits():
+        add_panel(ImageOps.fit(portrait,(WIDTH,HEIGHT),centering=(.5,.36)))
     assert len(payload) == 16 + SCENES * RAW
     (ROOT / "QuestScenes.sqa").write_bytes(payload)
 
@@ -118,7 +121,7 @@ def emit(put, asm, address, stock_speech, stock_select=None):
         cmp dword ptr [esi+2048],{int.from_bytes(b"SQA2","little")}; jne close_file;
         cmp dword ptr [esi+2052],{WIDTH}; jne close_file; cmp dword ptr [esi+2056],{HEIGHT}; jne close_file;
         mov eax,[esi+2060]; cmp eax,{SCENES}; je valid_count;
-        cmp eax,34; je valid_count; cmp eax,23; je valid_count; cmp eax,10; jne close_file;
+        cmp eax,35; je valid_count; cmp eax,34; je valid_count; cmp eax,23; je valid_count; cmp eax,10; jne close_file;
       valid_count:
         cmp dword ptr [ebp+8],eax; jae close_file;
         mov ebx,[ebp+8]; imul ebx,{RAW}; add ebx,16;
