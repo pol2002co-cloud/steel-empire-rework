@@ -28,9 +28,9 @@ static int radio_encounter(u32 parent,u32 *c,unsigned seed){
     for(;;){
         unsigned retry=(c[7]>>16)&3;
         scene_say(parent,4,"비상 수신",retry?hints[target]:signals[variant]);
-        say(parent,"회신할 역",retry?"재교신에 성공하면 금 24,000. 다시 놓치거나 기사에게 맡기면 중계료 금 12,000을 받습니다.":
+        scene_say(parent,4,"회신할 역",retry?"재교신에 성공하면 금 24,000. 다시 놓치거나 기사에게 맡기면 중계료 금 12,000을 받습니다.":
             "어느 역에서 보낸 신호일까요? 첫 회신은 금 36,000, 틀리면 단서를 한 번 더 듣습니다. 현지 기사에게 맡기면 금 12,000입니다.");
-        int answer=select(parent,places,5);
+        int answer=scene_select(parent,4,places,5);
         if(answer<0||answer>=4)return -1;
         if(answer==3)return 2;
         if((unsigned)answer==target)return retry?1:0;
@@ -40,13 +40,13 @@ static int radio_encounter(u32 parent,u32 *c,unsigned seed){
 }
 
 static int salvage_encounter(u32 parent,u32 *c,unsigned seed){
-    const char *survey[]={"구리 상자 회수 · 금 24,000","안쪽 지반 살피기","나중에 결정"};
+    const char *survey[]={"구리 상자 회수 / 금 24,000","안쪽 지반 살피기","나중에 결정"};
     const char *descent[]={"안쪽 유물 인양 시도","구리 상자만 회수","나중에 결정"};
     int answer,stable=(seed%2u)==0;
     unsigned chance=stable?70:35;
     if(!((c[7]>>16)&3)){
         scene_say(parent,3,"인양반 보고","입구 상자는 금 24,000입니다. 안쪽을 먼저 살펴봐도 이 상자를 회수할 수 있습니다.");
-        answer=select(parent,survey,3);
+        answer=scene_select(parent,3,survey,3);
         if(answer==0)return 0;
         if(answer!=1)return -1;
         encounter_set_step(c,1);
@@ -54,30 +54,30 @@ static int salvage_encounter(u32 parent,u32 *c,unsigned seed){
     scene_say(parent,3,"지반 조사",stable?
         "갱목이 단단하다. 인양 성공률은 70%. 성공하면 금 72,000과 철 30, 물이 밀려들면 금 6,000만 건진다.":
         "천장에서 모래가 샌다. 인양 성공률은 35%. 성공하면 금 72,000과 철 30, 물이 밀려들면 금 6,000만 건진다.");
-    say(parent,"인양 결정","기존 병력과 자원은 안전합니다. 지금 구리 상자만 가져가면 금 24,000을 받습니다.");
-    answer=select(parent,descent,3);
+    scene_say(parent,3,"인양 결정","기존 병력과 자원은 안전합니다. 지금 구리 상자만 가져가면 금 24,000을 받습니다.");
+    answer=scene_select(parent,3,descent,3);
     if(answer==1)return 0;
     if(answer!=0)return -1;
     return (seed/2u)%100u<chance?1:2;
 }
 
 static int encore_encounter(u32 parent,u32 *c){
-    const char *songs[]={"여행자의 왈츠 · 금 18,000","대장간 행진곡 · 철 35","사공의 뱃노래 · 석유 25","나중에 편성"};
+    const char *songs[]={"여행자의 왈츠 / 금 18,000","대장간 행진곡 / 철 35","사공의 뱃노래 / 석유 25","나중에 편성"};
     const char *setlist[4],*title="강변 악단";
     int first,second,choices[2],i,n;
     for(;;){
         first=(int)((c[7]>>16)&3)-1;
         if(first<0){
-            scene_say(parent,5,title,"첫 곡을 골라 주세요. 앙코르에는 다른 곡을 골라 두 후원회의 사례를 모두 받습니다.");
-            first=select(parent,songs,4);
+            scene_say(parent,ART_STAGE,title,"첫 곡을 골라 주세요. 앙코르에는 다른 곡을 골라 두 후원회의 사례를 모두 받습니다.");
+            first=scene_select(parent,ART_STAGE,songs,4);
             if(first<0||first>2)return -1;
             encounter_set_step(c,(unsigned)first+1);
         }
-        say(parent,"첫 곡",songs[first]);
-        say(parent,"앙코르","두 번째 곡을 고르면 악단이 연주를 시작합니다.");
+        scene_say(parent,ART_STAGE,"첫 곡",songs[first]);
+        scene_say(parent,ART_STAGE,"앙코르","두 번째 곡을 고르면 악단이 연주를 시작합니다.");
         for(i=0,n=0;i<3;i++)if(i!=first){choices[n]=i;setlist[n++]=songs[i];}
         setlist[2]="첫 곡 다시 고르기";setlist[3]="나중에 편성";
-        second=select(parent,setlist,4);
+        second=scene_select(parent,ART_STAGE,setlist,4);
         if(second<0||second>2)return -1;
         if(second==2){encounter_set_step(c,0);continue;}
         /* 0+1, 0+2, 1+2 map to the three distinct pairs in the catalogue. */

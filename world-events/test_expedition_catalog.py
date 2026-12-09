@@ -31,7 +31,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual([(r['required'],r['gold'],r['iron'],r['oil'],r['days'],r['factory']) for r in LEGEND_RECIPES],
                     [(2,700000,200,80,18,9),(1,900000,240,120,24,9),(3,650000,120,160,18,12),(2,1000000,180,220,24,12)])
         header=generate_catalog_header(c_string)
-        self.assertIn('#define EX_RECIPE_COUNT 7u',header)
+        self.assertIn('#define EX_RECIPE_COUNT 23u',header)
         self.assertIn('#define EX_STANDARD_RECIPES 3u',header)
         for recipe,model in zip(LEGEND_RECIPES,MODELS):
             self.assertIn(c_string(recipe['condition']),header)

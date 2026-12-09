@@ -23,9 +23,9 @@ def run_all():
  check(money(u)==before and status(u)==2,'Reading a shortage never spends or completes')
 
  u=fresh();simple_card(u,36);u.data['machines'][6]=0;invoke(u,'we_test_accept',PARENT,0,0);no_armies(u);inspect(u)
- check('고블린MK2 0/1' in texts(u),'Equipment detail must show missing spare count')
- check('승무원' in texts(u) and '수리' in texts(u),'Equipment eligibility is explained at the goal')
- check('목표 도시로 이동' not in labels(u),'A stock delivery does not ask for a courier')
+ check('고블린MK2' in texts(u) and any(title=='장비 운송' for title,_ in u.data['texts']),'Equipment detail identifies the delivery item')
+ check('수리' in texts(u) and '주둔' in texts(u),'Equipment transport instructions include repair and arrival')
+ check(status(u)==2 and not u.data['consumed_machine'],'Reading transport details cannot surrender a machine')
  u=fresh();simple_card(u,1)
  for i in range(1,5):
   for j in range(80):w(u,army(i)+0x1a4+j*0x10c,0)

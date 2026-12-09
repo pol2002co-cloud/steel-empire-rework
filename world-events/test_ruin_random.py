@@ -41,6 +41,7 @@ def run_all():
  for roll in (6999,8999,9849,9989,9999):
   u=ready();s,v=annual(u,roll);encoded=r(u,v+8);rng=r(u,s+8);before=cash(u)
   assert not invoke(u,'we_test_ex_bless',0,3) and r(u,s+8)==rng
+  w(u,s+12,r(u,s+12)|128)  # Exercise the annual menu after reading the Axeros report.
   u.data['answers']=[3];assert pump_ex(u)
   assert cash(u)==before and not r(u,v+4)
   assert r(u,v+8)==encoded|1 and r(u,s+8)==rng

@@ -122,7 +122,7 @@ class GenerationTests(unittest.TestCase):
             self.assertEqual(meta['tick'], meta['exports']['we_tick'])
             self.assertEqual(meta['router'], meta['exports']['we_router'])
             self.assertEqual(bytes(image[base-0x53b000:base-0x53b000+2]), b'MZ')
-            self.assertEqual(sorted(patches), sorted([0x4398f6, 0x439a01, 0x401e00, 0x401210, 0x432439,0x401160,0x4206d0,0x4498f5]))
+            self.assertEqual(sorted(patches), sorted([0x4398f6, 0x439a01, 0x401e00, 0x401210, 0x432439,0x401160,0x4206d0,0x4498f5,0x430203,0x43d920,0x42f220,0x42ef09,0x41bdb7]))
             self.assertEqual(meta['events'], len(P.EVENT_CATALOG))
             self.assertEqual(meta['stages'], 41)
             self.assertEqual(meta['choices'], 47)

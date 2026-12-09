@@ -6,11 +6,11 @@ MODELS = (
     dict(name='철왕', base_id=16, hp=6200, attack=(330, 240, 530, 620), defense=235,
          rate=8, reach=3, splash=2, hit=65, evade=20, skill=45, speed=30),
     dict(name='뇌격전차', base_id=13, hp=4300, attack=(370, 340, 490, 430), defense=172,
-         rate=6, reach=3, splash=2, hit=78, evade=55, skill=60, speed=45),
+         rate=6, reach=3, splash=1, hit=78, evade=55, skill=60, speed=45),
     dict(name='천둥매', base_id=2, hp=3100, attack=(340, 520, 390, 200), defense=125,
-         rate=8, reach=3, splash=1, hit=85, evade=80, skill=65, speed=60),
+         rate=6, reach=3, splash=1, hit=85, evade=80, skill=65, speed=60),
     dict(name='밤까마귀', base_id=23, hp=3800, attack=(420, 290, 560, 580), defense=145,
-         rate=6, reach=3, splash=2, hit=72, evade=65, skill=55, speed=52),
+         rate=5, reach=3, splash=2, hit=72, evade=65, skill=55, speed=52),
 )
 
 

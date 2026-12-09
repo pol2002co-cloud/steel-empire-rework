@@ -3,7 +3,7 @@ from pathlib import Path
 import struct
 
 ROOT = Path(__file__).resolve().parent
-WIDTH, HEIGHT, SCENES = 218, 172, 10
+WIDTH, HEIGHT, SCENES = 218, 172, 35
 RAW = WIDTH * HEIGHT
 FRAME_BYTES = 53383  # Event.pak / 시작1.Spr, decompressed including the _RLE file header
 HEADER = struct.pack("<4I", int.from_bytes(b"SQA2", "little"), WIDTH, HEIGHT, SCENES)
@@ -15,21 +15,45 @@ def import_atlas():
     palette = Image.new("P", (1, 1))
     palette.putpalette((ROOT / "extracted/Data.pak/steel.pal").read_bytes()[:768])
     payload = bytearray(HEADER)
-    for filename,rows,focus in (("quest_art_atlas.png",3,FOCUS_X),("legend_machine_atlas.png",2,(.5,)*4)):
-        with Image.open(ROOT/filename) as source:
+    def add_panel(panel):
+        payload.extend(panel.quantize(palette=palette,dither=Image.Dither.NONE).tobytes())
+
+    def add_grid(filename,rows,focus):
+        with Image.open(ROOT / filename) as source:
             atlas=source.convert("RGB")
-        for scene,center in enumerate(focus):
-            x, y = scene % 2, scene // 2
-            box = (x * atlas.width // 2 + 3, y * atlas.height // rows + 3,
-                   (x + 1) * atlas.width // 2 - 3, (y + 1) * atlas.height // rows - 3)
-            panel = ImageOps.fit(atlas.crop(box), (WIDTH, HEIGHT), Image.Resampling.LANCZOS,
-                                 centering=(center,.5))
-            payload.extend(panel.quantize(palette=palette, dither=Image.Dither.NONE).tobytes())
+        for scene,centre in enumerate(focus):
+            x,y=scene%2,scene//2
+            box=(x*atlas.width//2+3,y*atlas.height//rows+3,
+                 (x+1)*atlas.width//2-3,(y+1)*atlas.height//rows-3)
+            add_panel(ImageOps.fit(atlas.crop(box),(WIDTH,HEIGHT),Image.Resampling.LANCZOS,
+                                   centering=(centre,.5)))
+
+    add_grid("quest_art_atlas.png",3,FOCUS_X)
+    add_grid("legend_machine_atlas.png",2,(.5,)*4)
+    add_grid("quest_milestone_atlas.png",3,(.5,)*6)
+    from research_icons import research_cards
+    for panel in research_cards((WIDTH, HEIGHT)):
+        add_panel(panel)
+    # Scene IDs are persisted by callers and include seven research cards at 16..22.
+    add_grid("field_operations_atlas.png",3,(.5,)*6)
+    with Image.open(ROOT / "boss_profiles_atlas.png") as atlas:
+        if atlas.size!=(WIDTH,5*HEIGHT):
+            raise ValueError("Boss profiles must contain five native-size vertical cards")
+        atlas=atlas.convert("RGB")
+    for i in range(5):
+        add_panel(atlas.crop((0,i*HEIGHT,WIDTH,(i+1)*HEIGHT)))
+
+    with Image.open(ROOT/"eclipse_raid.png") as source:
+        cell=source.convert("RGBA").crop((0,0,source.width//3,source.height))
+        panel=Image.new("RGB",(WIDTH,HEIGHT),"#302c2d")
+        cell.thumbnail((WIDTH-8,HEIGHT-8),Image.Resampling.LANCZOS)
+        panel.paste(cell,((WIDTH-cell.width)//2,(HEIGHT-cell.height)//2),cell)
+        add_panel(panel)
     assert len(payload) == 16 + SCENES * RAW
     (ROOT / "QuestScenes.sqa").write_bytes(payload)
 
 
-def emit(put, asm, address, stock_speech):
+def emit(put, asm, address, stock_speech, stock_select=None):
     def code(source):
         return put(asm(source, address()))
 
@@ -93,7 +117,10 @@ def emit(put, asm, address, stock_speech):
         cmp dword ptr [esi+2064],16; jne close_file;
         cmp dword ptr [esi+2048],{int.from_bytes(b"SQA2","little")}; jne close_file;
         cmp dword ptr [esi+2052],{WIDTH}; jne close_file; cmp dword ptr [esi+2056],{HEIGHT}; jne close_file;
-        cmp dword ptr [esi+2060],{SCENES}; jne close_file;
+        mov eax,[esi+2060]; cmp eax,{SCENES}; je valid_count;
+        cmp eax,34; je valid_count; cmp eax,23; je valid_count; cmp eax,10; jne close_file;
+      valid_count:
+        cmp dword ptr [ebp+8],eax; jae close_file;
         mov ebx,[ebp+8]; imul ebx,{RAW}; add ebx,16;
         push 0; push 0; push ebx; push dword ptr [esi+2068]; call dword ptr [0x460114]; cmp eax,ebx; jne close_file;
         push {RAW}; call 0x450452; add esp,4; test eax,eax; jz close_file;
@@ -110,7 +137,8 @@ def emit(put, asm, address, stock_speech):
     """)
     # Missing resources are unsafe for the stock picture loader. Check the
     # original private decompressed length through the same archive resolver.
-    speech = code(f"""
+    def framed(action):
+      return code(f"""
         push ebp; mov ebp,esp; push ebx; push esi; push edi;
         push dword ptr [ebp+20]; call {load}; test eax,eax; jz plain; mov edi,eax;
         push 0; push {picture_name}; call 0x447c50; add esp,8; test eax,eax; jz free_plain;
@@ -119,18 +147,20 @@ def emit(put, asm, address, stock_speech):
         push 0; push {picture_name}; push dword ptr [ebp+8]; mov ecx,esi; call 0x412410;
         test eax,eax; jz abandon; push edi; push esi; call {inset}; test eax,eax; jz abandon;
         push edi; call 0x4500e6; add esp,4;
-        push dword ptr [ebp+16]; push dword ptr [ebp+12]; push dword ptr [ebp+8]; call {stock_speech};
-        mov ecx,esi; call 0x4123c0; add esp,0x34; jmp done;
+        push dword ptr [ebp+16]; push dword ptr [ebp+12]; push dword ptr [ebp+8]; call {action};
+        push eax; mov ecx,esi; call 0x4123c0; pop eax; add esp,0x34; jmp done;
       abandon:
         mov ecx,esi; call 0x4123c0; add esp,0x34;
       free_plain:
         push edi; call 0x4500e6; add esp,4;
       plain:
-        push dword ptr [ebp+16]; push dword ptr [ebp+12]; push dword ptr [ebp+8]; call {stock_speech};
+        push dword ptr [ebp+16]; push dword ptr [ebp+12]; push dword ptr [ebp+8]; call {action};
       done:
         pop edi; pop esi; pop ebx; pop ebp; ret 16;
     """)
-    return dict(quest_art_speech=hex(speech), quest_art_load=hex(load),
+    speech=framed(stock_speech)
+    selection=framed(stock_select) if stock_select else 0
+    return dict(quest_art_select=hex(selection),quest_art_speech=hex(speech), quest_art_load=hex(load),
                 quest_art_inset=hex(inset), quest_art_draw=hex(0x412550))
 
 

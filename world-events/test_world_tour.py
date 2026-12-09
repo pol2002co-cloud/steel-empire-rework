@@ -145,23 +145,23 @@ w(u,a+0x1c,14);w(u,CASH[0],2000000000-164800)
 assert tick(u)==1 and r(u,CASH[0])==2000000000;checks+=1
 
 # Explicit UI confirmation, stop/re-enable preserves both rest and paid-city phase.
-u=tour_fixture();money=r(u,CASH[0]);assert route(u,[2,0,1])==1
+u=tour_fixture();money=r(u,CASH[0]);assert route(u,[2,1,0,1])==1
 assert not r(u,CONFIG)&ENABLED and r(u,CASH[0])==money and not u.tour['perform'];checks+=1
-assert route(u,[2,0,0])==1
+assert route(u,[2,1,0,0])==1
 assert r(u,CONFIG)&ENABLED and r(u,CONFIG)&PERFORMED and rest(u)==3
 assert r(u,CASH[0])==money+2800
-paid=r(u,CONFIG);assert route(u,[2,1])==1
+paid=r(u,CONFIG);assert route(u,[2,1,1])==1
 assert r(u,CONFIG)==paid&~ENABLED
-assert route(u,[2,0,0])==1 and r(u,CONFIG)==paid
+assert route(u,[2,1,0,0])==1 and r(u,CONFIG)==paid
 assert r(u,CASH[0])==money+2800 and u.tour['perform']==1;checks+=1
 u=tour_fixture();money=r(u,CASH[0])
 for ident in range(1,63):
  if ident!=2:w(u,tp(ident)+0x10,1)
-route(u,[2,0])
+route(u,[2,1,0])
 assert not r(u,CONFIG)&ENABLED and r(u,CASH[0])==money;checks+=1
 
 # Unconfigured is a readable status, never a nonexistent legion0.
-u=tour_fixture();w(u,CONFIG,0);route(u,[2,2])
+u=tour_fixture();w(u,CONFIG,0);route(u,[2,1,2])
 assert any('군단 미지정' in text for _,text in u.data['texts'])
 assert not any('제0군단' in text for _,text in u.data['texts']);checks+=1
 
@@ -182,7 +182,7 @@ if source.exists() and definitions.exists():
   for ident,country,weather,flags in records:
    for offset,value in ((4,ident),(8,country),(12,weather),(16,flags)):w(u,tp(ident)+offset,value)
   station(u,army(4),1);w(u,PARENT+0x50,tp(1));w(u,CONFIG,0)
-  money=r(u,CASH[0]);route(u,[2,0,0])
+  money=r(u,CASH[0]);route(u,[2,1,0,0])
   assert r(u,CONFIG)&ENABLED and rest(u)==3 and r(u,CASH[0])==money+2800
   assert not u.tour['facilities']
   w(u,HOURS,r(u,HOURS)+72);assert tick(u)==2
@@ -201,9 +201,9 @@ result=invoke(u,'we_test_accept',PARENT,0,0)
 assert result==1 and r(u,CONFIG)==high and not u.data['battles'];checks+=1
 
 # Enabling/disabling the UI while another battle is reserved retains its slot.
-u=tour_fixture();w(u,CONFIG,1);route(u,[2,0,0])
+u=tour_fixture();w(u,CONFIG,1);route(u,[2,1,0,0])
 assert r(u,CONFIG)&ENABLED and r(u,CONFIG)&3==1 and not u.tour['perform']
-packed=r(u,CONFIG);route(u,[2,1]);assert r(u,CONFIG)==packed&~ENABLED;checks+=1
+packed=r(u,CONFIG);route(u,[2,1,1]);assert r(u,CONFIG)==packed&~ENABLED;checks+=1
 print('PASS compiled tour:',checks,'cases; real major-city/XP helpers, actual move boundaries, cooldown/reload/phase, hostile/protected/story guards, cash cap, explicit UI, shared battle-slot packing')
 if __name__=='__main__':
  import hashlib,datetime

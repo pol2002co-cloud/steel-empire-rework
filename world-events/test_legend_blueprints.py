@@ -56,6 +56,56 @@ def depot(u, results):
 
 
 class LegendBlueprints(unittest.TestCase):
+    def test_additional_stock_recipes_unlock_by_settled_expeditions(self):
+        for index in (0,1,15):
+            u=ready()
+            ss=state(u)
+            before=wallet(u)
+            w(u,ss+20,index)
+            # Wyvern MK2 is a starting design; other blueprints keep their progression.
+            if index!=1:
+                self.assertFalse(invoke(u,'we_test_ex_recipe',7+index))
+                self.assertEqual(wallet(u),before)
+            w(u,ss+20,index+1)
+            if index==0:
+                route(u,[3,2,1,4,0,0,3])
+            else:
+                self.assertTrue(invoke(u,'we_test_ex_recipe',7+index))
+            self.assertEqual(r(u,ss+328),8+index)
+            self.assertLess(wallet(u)[0],before[0])
+            due=r(u,ss+332)
+            prior=len(u.data['grants'])
+            advance(u,due-r(u,HOURS)//24)
+            self.assertTrue(pump_ex(u))
+            self.assertEqual(r(u,ss+328),0)
+            kind,args=u.data['grants'][prior]
+            self.assertEqual((kind,args[0]),('give_machine',tp(1)))
+            self.assertNotIn(args[1],(17,18,19,20,21))
+
+    def test_owned_tanks_block_orders_in_depot_and_deployment(self):
+        for model in (0, 1):
+            for location in ('depot','garrison','moving'):
+                u=ready()
+                record_progress(u,model,LEGEND_RECIPES[model]['required'])
+                home=tp(1)
+                machine,head,node,army,actor=(0x13a2000+i*0x500 for i in range(5))
+                w(u,machine+4,MODELS[model]['base_id'])
+                u.mem_write(machine+12,MODELS[model]['name'].encode('cp949')+bytes(1))
+                w(u,army,1)
+                w(u,army+0x3c+8*4,machine)
+                if location=='depot':
+                    w(u,home+0x50a64,head)
+                    w(u,head,node);w(u,node,head);w(u,node+8,machine)
+                elif location=='garrison':
+                    w(u,home+0x50654+14*4,army)
+                else:
+                    from test_world_event_simple import WORLD
+                    w(u,WORLD+0xac+99*4,actor);w(u,actor+0x808,army)
+                before=wallet(u)
+                forge(u,model)
+                self.assertEqual(wallet(u),before,location)
+                self.assertEqual(r(u,state(u)+328),0,location)
+
     def test_inspect_before_unlock_and_produce_each_model_via_f8(self):
         for index, (recipe, model) in enumerate(zip(LEGEND_RECIPES, MODELS)):
             with self.subTest(model=recipe['name']):
@@ -84,6 +134,8 @@ class LegendBlueprints(unittest.TestCase):
                 self.assertEqual(wallet(u), paid)
                 self.assertFalse(invoke(u, 'we_test_ex_recipe', 3 + index))
                 self.assertEqual(wallet(u), paid)
+                if index == 1:
+                    self.assertTrue(pump_ex(u))  # The annual reward unlocks Axeros.
                 calls = depot(u, [2, 0, 1])
                 advance(u, recipe['days'] - 1)
                 self.assertFalse(pump_ex(u))
@@ -144,6 +196,7 @@ class LegendBlueprints(unittest.TestCase):
         self.assertEqual(raw[footer[4]:-32], expected)
         load(u)
         self.assertEqual(bytes(u.mem_read(state(u), SAVE_BYTES)), expected)
+        self.assertTrue(pump_ex(u))  # A prior annual reward queues the Axeros report.
         calls = depot(u, [1])
         advance(u, LEGEND_RECIPES[3]['days'])
         self.assertTrue(pump_ex(u))

@@ -103,9 +103,12 @@ def emit(put,asm,address,patch,result_address=0x48d398+81*4):
       {reject_legendary_delivery('edx', 'no')}
       mov eax,[edx+0x54]; test eax,eax; jle no;
       cmp eax,[edx+0x58]; jne no;
-      mov eax,[edx+4]; cmp eax,5; jbe air;
+      mov eax,[edx+4]; cmp eax,0x10001; jae custom;
+      cmp eax,5; jbe air;
       cmp eax,22; jae air;
       cmp dword ptr [edx+0x50],0; jne no; jmp workshop;
+    custom: cmp dword ptr [edx+0x4c],1; jne no;
+      cmp dword ptr [edx+0x50],1; ja no; jmp workshop;
     air: cmp dword ptr [edx+0x50],1; jne no;
     workshop:
       mov eax,[esp+16]; mov edi,[eax+0x50a88]; test edi,edi; jz yes;
@@ -133,7 +136,8 @@ def emit(put,asm,address,patch,result_address=0x48d398+81*4):
       mov ebx,[ebp+8]; test ebx,ebx; jz no;
       cmp dword ptr [ebx+4],1; jne no;
       cmp dword ptr [ebx+8],1; jne no;
-      mov eax,[ebp+12]; cmp eax,1; jl no; cmp eax,24; jg no;
+      mov eax,[ebp+12]; cmp eax,0x10001; jae ordinary;
+      cmp eax,1; jl no; cmp eax,24; jg no;
       cmp eax,17; jl ordinary; cmp eax,21; jle no;
     ordinary:
       cmp dword ptr [ebx+0x50a68],0; jle no;
@@ -228,7 +232,7 @@ def emit(put,asm,address,patch,result_address=0x48d398+81*4):
     equip_failed: add esp,0x10c; xor eax,eax;
     done: pop edi; pop esi; pop ebp; ret 20;
     ''')
-    from ruin_guardians import emit as guardian_emit, GUARDIANS
+    from ruin_guardians import emit as guardian_emit, GUARDIANS, RAID_MAX
     guardian_enemy=guardian_emit(put,code,person,destroy,TEMP_MAGIC)
     # stdcall enemy(homeTown,profile,level), returns a private native army.
     enemy=code(f'''
@@ -299,9 +303,12 @@ def emit(put,asm,address,patch,result_address=0x48d398+81*4):
       cmp dword ptr [esi],1; jne no;
       cmp dword ptr [esi+0x14],1; jl no; cmp dword ptr [esi+0x14],9; jg no;
       cmp dword ptr [esi+0x18],3; jae no;
-      mov ecx,[ebp+12]; cmp ecx,1; jl no; cmp ecx,17; jg no;
+      mov ecx,[ebp+12]; cmp ecx,1; jl no; cmp ecx,20; jle profile_ok;
+ mov edx,ecx; shr edx,8; cmp edx,21; jb no; cmp edx,{RAID_MAX}; ja no;
+ and ecx,255; cmp ecx,1; jb no; cmp ecx,99; ja no;
+ profile_ok:
       mov edi,[esi+8]; test edi,edi; jnz context_ready;
-      cmp ecx,6; jb no; mov edi,[esi+4]; test edi,edi; jz no;
+      cmp dword ptr [ebp+12],6; jb no; mov edi,[esi+4]; test edi,edi; jz no;
     context_ready:
       mov eax,[esi+0x34]; test eax,eax; jz no;
       cmp dword ptr [eax+4],0; jne no;
@@ -318,7 +325,9 @@ def emit(put,asm,address,patch,result_address=0x48d398+81*4):
       mov eax,[eax+0x48]; cmp eax,15; jge enough; mov eax,15;
     enough:
       cmp eax,99; jle bounded; mov eax,99;
-    bounded:
+    bounded: cmp ecx,20; jle level_ok;
+      mov eax,ecx; and eax,255; shr ecx,8;
+    level_ok:
       push eax; push ecx; push edi; call {enemy}; test eax,eax; jz no;
       mov ebx,eax; push 0xe54; call 0x450452; add esp,4;
       test eax,eax; jz release;
@@ -339,5 +348,5 @@ def emit(put,asm,address,patch,result_address=0x48d398+81*4):
         battle=hex(battle),enemy=hex(enemy),person=hex(person),destroy=hex(destroy),
         dispose=hex(dispose),tail=hex(tail),result_address=hex(result_address),
         profiles=PROFILES,guardian_enemy=hex(guardian_enemy),guardian_profiles=GUARDIANS,results={'loss':1,'retreat':2,'win':3},
-        abi='stdcall; give_item(army,id),take_item(army,id),find_item(army,id); hire(town,class,level1..30); give_machine(town,id); find_machine(homeTown,id),take_machine(homeTown,id); battle(army,profile1..17);6..17 annual guardians at fixed30/40/50, own-home world context allowed, ordinary equipment only. Grants return1success,2capacity,0invalid/locked. Finds return actual spare record pointer or0. take_machine returns1consumed/0missing; only full-HP crewless undeployed ordinary stock, no active repair reference, no duplicate/malformed links. Battle returns1async started,0invalid; stock result encoded at result_address after cleanup.',
+        abi='stdcall; give_item(army,id),take_item(army,id),find_item(army,id); hire(town,class,level1..30); give_machine(town,id); find_machine(homeTown,id),take_machine(homeTown,id); battle(army,profile1..20 or raidProfile21..28*256+level1..99);18..20 Axeros;6..17 annual guardians at fixed60/70/80, own-home world context allowed, ordinary equipment only. Grants return1success,2capacity,0invalid/locked. Finds return actual spare record pointer or0. take_machine returns1consumed/0missing; only full-HP crewless undeployed ordinary stock, no active repair reference, no duplicate/malformed links. Battle returns1async started,0invalid; stock result encoded at result_address after cleanup.',
         safety='No story VM reset or ownership change. Spare inventory only. Ordinary vehicle gift does not unlock production; caller gates reward eligibility. Recruits require learned class. Private enemy heap, ordinary units, stock casualties/XP; no event reward duplication managed here.')}

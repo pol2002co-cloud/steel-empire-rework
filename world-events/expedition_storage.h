@@ -54,6 +54,7 @@ static int es_load(u32 slot,void *state,u32 n){
  size=api.size(h,0);if(size<1024||size>ES_FILE_MAX)goto done;
  if(!es_read(&api,h,size-sizeof(f),&f,sizeof(f)))goto done;
  if(f.magic0!=ES_MAGIC0||f.magic1!=ES_MAGIC1){result=(f.magic0==ES_MAGIC0||f.magic1==ES_MAGIC1)?-1:0;goto done;}
+ if(f.length==340 && n==396)n=340; /* v0.18 expedition prefix */
  if(f.version!=1||f.length!=n||f.base_size<1024||f.base_size>ES_FILE_MAX||f.base_size+n+sizeof(f)!=size||f.footer_crc!=es_crc(&f,28))goto done;
  if(!es_read(&api,h,0,header,16)||f.header_crc!=es_crc(header,16))goto done;
  copy=(ESByte *)((Allocate)0x450452)(n);if(!copy)goto done;

@@ -77,6 +77,18 @@ def fulfill(u,event,visitor=4):
   target=slot(u)[2];assert target,(event['key'],'target')
   station(u,army(visitor if kind=='visit' else 3),target)
   if kind=='occupy':w(u,tp(target)+0x10,0);w(u,ap(target)+0x14,0)
+ elif kind=='equipment':
+  target=slot(u)[2];assert target and target!=1
+  a,m=army(visitor),0x13ac000
+  station(u,a,target)
+  w(u,a+4,tp(1));w(u,a+0x20,1);w(u,a+0x3c,m)
+  def free_machine(uc,pc,size,data):
+   sp=uc.reg_read(UC_X86_REG_ESP)
+   assert r(uc,sp+4)==m
+   ret(uc)
+  u.hook_add(UC_HOOK_CODE,free_machine,begin=0x4500e6,end=0x4500e6)
+  model=event['stages'][0]['choices'][0]['actions']['cost_machine_id']
+  for off,value in ((4,model),(0x54,100),(0x58,100)):w(u,m+off,value)
  elif kind=='build':set_building(u,event['goal']['building_id'],1)
  invoke(u,'we_test_progress')
 
@@ -95,6 +107,10 @@ def run_simple(ident):
  if event['goal']['type'] in ('supply','equipment','build'):no_armies(u)
  if event['goal']['type']=='item':no_armies(u,(4,))
  before=money(u);invoke(u,'we_test_accept',PARENT,0,0)
+ if actions.get('cost_machine_id'):
+  assert status(u)==2 and money(u)==before
+  invoke(u,'we_test_progress')
+  assert status(u)==2 and money(u)==before
  if status(u)==2:fulfill(u,event)
  if status(u)==3:
   menus=len(u.data['selections']);assert invoke(u,'we_present',PARENT)==1
@@ -103,8 +119,10 @@ def run_simple(ident):
  assert invoke(u,int(STATE['completed'],16),ident)==1
  assert money(u)==expected_money(before,actions),(event['key'],money(u),expected_money(before,actions))
  assert not u.data['battles'],event['key']
+ assert (11 if actions.get('cost_machine_id') or actions.get('cost_item_id') else 12) in u.data['art_scenes'],event['key']
  if actions.get('cost_machine_id'):
-  assert [x[1] for x in u.data['consumed_machine']]==[actions['cost_machine_id']]
+  assert r(u,army(4)+0x3c)==0 and r(u,army(4)+0x20)==0
+  assert not u.data['consumed_machine']
  if actions.get('reward_machine_id'):
   assert [(kind,args[1]) for kind,args in u.data['grants']]==[('give_machine',actions['reward_machine_id'])]
  complete=money(u),list(u.data['grants']),list(u.data['consumed_machine'])

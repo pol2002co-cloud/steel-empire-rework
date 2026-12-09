@@ -29,7 +29,10 @@ def allow_campaign_edits(pe,allowed):
     from seasonal_rewards_patch import REWARD_SITES
     seasonal_sites={site:6 for site in REWARD_SITES}
     seasonal_sites[0x43a506]=8
-    for va,size in {**quest_sites,**seasonal_sites}.items():
+    from deputy_support_patch import DEPUTY_SITES
+    support_sites={site:9 for site,_,_ in DEPUTY_SITES}
+    support_sites.update({0x430203:6,0x43d920:6,0x42f220:7})
+    for va,size in {**quest_sites,**seasonal_sites,**support_sites}.items():
         offset=pe.get_offset_from_rva(va-0x400000)
         allowed.update(range(offset,offset+size))
     for va,size in PATCH_SITES.items():
@@ -52,6 +55,17 @@ def patch_scripts(root):
         assert struct.unpack_from('<I',data,pc*4)[0]==0x8022
         struct.pack_into('<I',data,pc*4,0x801e)  # WorldFrame(), also zero arguments
         changes[name+'.cmp']=bytes(data)
+    # Change only complete NUL-terminated item arguments in the shipped town scripts.
+    # The equal byte width preserves opcode positions in existing campaigns.
+    folder=root/'extracted/patch102.pak'
+    for path in sorted(folder.glob('*.cmp')):
+        data=changes.get(path.name,path.read_bytes())
+        fixed=data
+        for caliber in (30,35,55,65,75):
+            wrong=(f'{caliber}mm 바추카'+chr(0)).encode('cp949')
+            right=(f'{caliber}mm 바주카'+chr(0)).encode('cp949')
+            fixed=fixed.replace(wrong,right)
+        if fixed!=data:changes[path.name]=fixed
     return changes
 
 
@@ -59,8 +73,8 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
     def code(t):return put(asm(t,address()))
     def s(t):return put(t.encode('cp949')+b'\0')
     def arr(v):return put(struct.pack('<%dI'%len(v),*v))
-    select=int(journal['event_journal']['select'],16)
-    speech=int(journal['event_journal']['speech'],16)
+    select=int(journal['event_journal']['quest_art_select'],16)
+    speech=int(journal['event_journal']['quest_art_speech'],16)
     liberation=int(convenience['quest_convenience']['liberation'],16) if convenience else 0x448410
     process=int(convenience['quest_convenience']['process'],16) if convenience else 0
     imperial_eligible=int(imperial['imperial_campaign']['eligible'],16) if imperial else 0
@@ -120,7 +134,10 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
     # At the hostile-town quest gate, replace the test for the six HQs only.
     # The EDI actor and EBX target are the original native ingress operands.
     ingress=code(f'''
-      push ebx; push esi; mov esi,[ebx+0x7c]; mov eax,esi;
+      push ebx; push esi; mov esi,[ebx+0x7c]; mov eax,[edi+0x808]; test eax,eax; jz regular_ingress;
+      cmp dword ptr [eax],1; jne regular_ingress; cmp dword ptr [eax+0x18],3; jne regular_ingress;
+      pop esi; pop ebx; jmp 0x448410;
+    regular_ingress: mov eax,esi;
       {f'push esi; call {imperial_eligible}; test eax,eax; jz ordinary; mov eax,[edi+0x808]; cmp dword ptr [eax],1; jne ordinary; mov eax,1; pop esi; pop ebx; ret 4; ordinary: mov eax,esi;' if imperial_eligible else ''}
       call {index}; cmp eax,6; jae stock;
       mov eax,[edi+0x808]; cmp dword ptr [eax],1; jne stock;
@@ -128,12 +145,87 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
     stock: pop esi; pop ebx; jmp {liberation}
     ''')
     patch(0x41b2b9,asm('call 0x448410',0x41b2b9),asm(f'call {ingress}',0x41b2b9))
+    # Preserve the stock capacity check; only allow a civilian visit past the Caranto defenders.
+    civilian_visit=code('''
+      cmp ebp,15; jge accept;
+      mov eax,[edi+0x808]; cmp dword ptr [eax],1; jne defended;
+      cmp dword ptr [eax+0x18],3; jne defended;
+      mov eax,[ebx+0x7c]; cmp dword ptr [eax+4],40; jne defended;
+    accept: jmp 0x41b475;
+    defended: jmp 0x41b336;
+    ''')
+    patch(0x41b32d,bytes.fromhex('83fd0f0f8d3f010000'),asm(f'jmp {civilian_visit}',0x41b32d)+bytes([0x90])*4)
+    # Stock town attachment expels every other faction before inserting an army.
+    # A civilian visit must preserve the defenders and the occupation flag.
+    visitor_attach=code("""
+      cmp dword ptr [ebp+4],40; jne original;
+      cmp dword ptr [esi],1; jne original;
+      cmp dword ptr [esi+0x18],3; jne original;
+      jmp 0x438227;
+    original: xor edi,edi; lea ebx,[ebp+0x50654]; jmp 0x438205;
+    """)
+    patch(0x4381fd,bytes.fromhex('33ff8d9d54060500'),asm(f'jmp {visitor_attach}',0x4381fd)+bytes([0x90])*3)
+    # Reject a conflicting numbered berth before the world selection or actor is changed.
+    berth=code("""
+      mov eax,[esp+4]; cmp dword ptr [ecx+4],40; jne stock;
+      cmp dword ptr [eax],1; jne stock; cmp dword ptr [eax+0x18],3; jne stock;
+      mov edx,[eax+0x14]; dec edx; cmp edx,8; ja full;
+      cmp dword ptr [ecx+edx*4+0x50654],0; jne full;
+    stock: jmp 0x4381a0;
+    full: xor eax,eax; ret 4;
+    """)
+    patch(0x41b311,asm('call 0x4381a0',0x41b311),asm(f'call {berth}',0x41b311))
+    # Barracks, airfield and sortie pickers enumerate the same mixed town slots.
+    # Hide uncommanded or foreign formations without changing town ownership.
+    for site,original,army,empty,continuation in (
+        (0x425214,'mov ecx,[eax+ecx]; cmp ecx,edx','ecx',0x42522d,0x42521b),
+        (0x423874,'mov ecx,[eax+ecx]; cmp ecx,edx','ecx',0x42388d,0x42387b),
+        (0x423ecb,'mov eax,[esi+eax]; test eax,eax','eax',0x423ef1,0x423ed2),
+        (0x423f25,'mov edx,[eax]; test edx,edx; je 0x423f31','edx',0x423f31,0x423f2b),
+    ):
+        load=original.split(';')[0]
+        dest=code(f"""
+            {load}; test {army},{army}; jz {empty};
+            cmp dword ptr [{army}],1; jne {empty};
+            cmp dword ptr [{army}+0x34],0; je {empty};
+            jmp {continuation}
+        """)
+        old=bytes.fromhex('8b0c083bca') if site in (0x425214,0x423874) else asm(original,site)
+        if len(old)<5:
+            old=asm(original+f'; je {empty}',site)
+        patch(site,old,asm(f'jmp {dest}',site)+bytes([0x90])*(len(old)-5))
+    site=0x423f4b
+    original=asm('mov eax,[ecx+eax*4+0x50650]',site)
+    pick=code("""
+        mov eax,[ecx+eax*4+0x50650]; test eax,eax; jz done;
+        cmp dword ptr [eax],1; jne invalid; cmp dword ptr [eax+0x34],0; jne done;
+    invalid: xor eax,eax;
+    done: jmp 0x423f52
+    """)
+    patch(site,original,asm(f'jmp {pick}',site)+bytes([0x90])*(len(original)-5))
+    # Shared numbered / first-available selector used by town commands.
+    sortie=code("""
+        mov eax,[esp+4]; cmp dword ptr [ecx+4],40; jne stock;
+        test eax,eax; jz first; cmp eax,9; ja missing;
+        mov eax,[ecx+eax*4+0x50650]; test eax,eax; jz missing;
+        cmp dword ptr [eax],1; jne missing; cmp dword ptr [eax+0x34],0;
+        je missing; ret 4;
+    first: lea edx,[ecx+0x50654]; mov ecx,9;
+    scan: mov eax,[edx]; test eax,eax; jz advance; cmp dword ptr [eax],1;
+        jne advance; cmp dword ptr [eax+0x34],0; jne found;
+    advance: add edx,4; loop scan;
+    missing: xor eax,eax;
+    found: ret 4;
+    stock: test eax,eax; jmp 0x438ea6
+    """)
+    patch(0x438ea0,bytes.fromhex('8b44240485c0'),asm(f'jmp {sortie}',0x438ea0)+bytes([0x90]))
     # A second gate in the actual attachment routine prevents bypass by an
     # empty HQ or by entering through another UI path. Ordinary towns untouched.
     attach=code(f'''
       push ebp; mov ebp,esp; push ebx; push esi; push edi;
       mov edi,ecx; mov esi,[ebp+8]; mov ebx,[ebp+12];
       mov eax,[esi+0x808]; cmp dword ptr [eax],1; jne stock;
+      cmp dword ptr [eax+0x18],3; je stock;
       mov eax,[ebx+0x7c]; call {index}; cmp eax,6; jae stock;
       push eax; push dword ptr [ebx+0x7c]; call {garrison};
       test eax,eax; jnz accepted;
@@ -366,36 +458,54 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
     done: add esp,8; pop edi; pop esi; pop ebx; pop ebp; ret 8
     ''')
     title=s('포룸 특수병기 제작')
-    names=arr([s(x[1]) for x in BOSSES[:4]]+[s('다음: 포트레스 / 닫기')])
-    finalnames=arr([s('포트레스'),s('이전 목록'),s('닫기')])
-    confirm=arr([s('자원 사용 후 제작·배치'),s('취소')])
+    # The two native pages share a five-model catalogue. Keeping each page's
+    # original choice indices also preserves keyboard selection and Cancel.
+    catalogue=[]
+    details=[]
+    for ident,name,iron,oil,gold,condition in BOSSES:
+        crew='항공 군단 / 파일럿' if ident==19 else '장갑 군단 / 드라이버'
+        labels=('잠김','해금','보관')
+        catalogue.extend(s(f'[{label}] {name}') for label in labels)
+        details.extend((
+            s(f'{name} / 설계 미해금@N해금 조건  {condition}@w'),
+            s(f'{name} / {crew}@N제작비  철 {iron} / 석유 {oil} / 금 {gold:,}@N포룸에 군단장만 있는 군단이 필요합니다.@w'),
+            s(f'{name} / {crew}@N정비창에 보관 중입니다. 재배치는 무료입니다.@N포룸에 군단장만 있는 군단이 필요합니다.@w'),
+        ))
+    labels_table=arr(catalogue)
+    details_table=arr(details)
+    next_page=s('다음 / 포트레스 / 닫기')
+    previous_page=s('이전 목록')
+    close=s('닫기')
+    workshop_scene=24
+    # The five cards follow the rework battle sprite manifest (IDs 17..21, a..e).
+    model_art=arr([29+ident-17 for ident,*_ in BOSSES])
+    confirm=arr([s('자원 사용 후 제작 및 배치'),s('취소')])
     reassign_confirm=arr([s('보관 중인 병기 재배치 (무료)'),s('취소')])
-    rowfmt=s('%s@N철 %d / 석유 %d / 금 %d@N%s@w')
-    result=arr([s('포룸에 군단장 1명만 남긴 군단이 필요합니다. 블랙드래곤은 파일럿의 항공 군단, 나머지는 드라이버의 장갑 군단입니다. 병사와 차량을 빼 주세요. 보관 병기는 정비와 조종사 상태도 확인하세요.@w'),
-                s('선택한 군단에 병기를 배치했습니다. 일반 출격과 저장이 가능합니다.@w'),
-                s('철, 석유 또는 금이 부족합니다.@w'),s('이벤트 성공 조건을 아직 만족하지 않았습니다.@w')])
+    result=arr([s('포룸 주둔 군단을 확인하세요. 해당 병과의 군단장만 남기고 병사와 차량을 빼 주세요. 보관 병기는 정비와 조종사 상태도 확인하세요.@w'),
+                s('선택한 군단에 병기를 배치했습니다.@w'),
+                s('철, 석유 또는 금이 부족합니다.@w'),s('이벤트 해금 조건을 확인하세요.@w')])
     main=code(f'''
       push ebp; mov ebp,esp; push ebx; push esi; push edi; sub esp,600;
       mov edi,esp;
-      push {s('포룸 F9에서 제작·재배치합니다. 같은 보관 병기가 있으면 무료로 다시 배치합니다. 군단장 1명만 남긴 빈 군단을 주둔시키세요. 블랙드래곤은 파일럿의 항공 군단, 나머지는 드라이버의 장갑 군단에 1기를 배치합니다.@w')};
-      push {title}; push dword ptr [ebp+8]; call {speech};
-      push {s('적 용병단은 점령 도시가 없어야 본거지를 공격할 수 있습니다. 점령한 본거지에 아군 군단을 남기면 월말 15만 겔더를 받습니다. 철수하면 적 부대가 다시 돌아올 수 있습니다.@w')};
-      push {title}; push dword ptr [ebp+8]; call {speech};
-    list: push 5; push {names}; push dword ptr [ebp+8]; call {select};
+    list: xor ebx,ebx; mov esi,{table};
+    catalogue: mov eax,[ebp+8]; cmp dword ptr [eax],0x462738; jne check_unlock;
+      push dword ptr [esi]; push dword ptr [eax+0x50]; call {stored};
+      test eax,eax; jz check_unlock; mov eax,2; jmp status;
+    check_unlock: mov eax,[esi]; call {unlock};
+    status: mov [edi+556+ebx*4],eax; lea edx,[ebx+ebx*2]; add edx,eax;
+      mov edx,[{labels_table}+edx*4]; mov [edi+524+ebx*4],edx;
+      inc ebx; add esi,24; cmp ebx,5; jb catalogue;
+      mov [edi+544],edx; mov dword ptr [edi+540],{next_page};
+      mov dword ptr [edi+548],{previous_page}; mov dword ptr [edi+552],{close};
+      lea eax,[edi+524]; push {workshop_scene}; push 5; push eax; push dword ptr [ebp+8]; call {select};
       cmp eax,4; jb row; cmp eax,4; jne done;
-      push 3; push {finalnames}; push dword ptr [ebp+8]; call {select};
+      lea eax,[edi+544]; push {workshop_scene}; push 3; push eax; push dword ptr [ebp+8]; call {select};
       cmp eax,1; je list; test eax,eax; jnz done; mov eax,4;
-    row: imul eax,eax,24; add eax,{table}; mov esi,eax;
-      push dword ptr [esi+20]; push dword ptr [esi+16]; push dword ptr [esi+12];
-      push dword ptr [esi+8]; push dword ptr [esi+4]; push {rowfmt}; push edi;
-      call dword ptr [0x46019c]; add esp,28;
-      push edi; push {title}; push dword ptr [ebp+8]; call {speech};
-      mov dword ptr [edi+516],0;
-      mov eax,[ebp+8]; cmp dword ptr [eax],0x462738; jne lockedcheck;
-      mov eax,[eax+0x50]; push dword ptr [esi]; push eax; call {stored};
-      test eax,eax; jz lockedcheck; mov [edi+516],eax; jmp choosearmy;
-    lockedcheck: mov eax,[esi]; call {unlock}; test eax,eax; jnz choosearmy;
-      mov eax,3; jmp message;
+    row: mov ebx,[edi+556+eax*4]; mov [edi+516],ebx;
+      mov edx,[{model_art}+eax*4]; mov [edi+520],edx;
+      imul esi,eax,24; add esi,{table}; lea ecx,[eax+eax*2]; add ecx,ebx;
+      push edx; push dword ptr [{details_table}+ecx*4]; push {title}; push dword ptr [ebp+8]; call {speech};
+      test ebx,ebx; jz list;
     choosearmy: mov eax,[ebp+8]; cmp dword ptr [eax],0x462738; jne invalid;
       mov eax,[eax+0x50]; test eax,eax; jz invalid;
       cmp dword ptr [eax+4],1; jne invalid;
@@ -414,18 +524,19 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
     ask: mov eax,[edi+512]; push dword ptr [eax+0x14];
       push {s('포룸의 제%d군단에 병기를 배치합니다.@w')}; push edi;
       call dword ptr [0x46019c]; add esp,12;
-      push edi; push {title}; push dword ptr [ebp+8]; call {speech};
-      mov eax,{confirm}; cmp dword ptr [edi+516],0; je confirmation;
+      push dword ptr [edi+520]; push edi; push {title}; push dword ptr [ebp+8]; call {speech};
+      mov eax,{confirm}; cmp dword ptr [edi+516],2; jne confirmation;
       mov eax,{reassign_confirm};
-    confirmation: push 2; push eax; push dword ptr [ebp+8]; call {select};
+    confirmation: push dword ptr [edi+520]; push 2; push eax; push dword ptr [ebp+8]; call {select};
       test eax,eax; jnz list;
-      cmp dword ptr [edi+516],0; je create;
+      cmp dword ptr [edi+516],2; jne create;
       push dword ptr [esi]; push dword ptr [edi+512]; call {reassign}; jmp message;
     create: push esi; push dword ptr [edi+512]; call {manufacture};
-    message: push dword ptr [eax*4+{result}]; push {title};
+    message: push dword ptr [edi+520]; push dword ptr [eax*4+{result}]; push {title};
       push dword ptr [ebp+8]; call {speech}; jmp list;
     done: add esp,600; pop edi; pop esi; pop ebx; pop ebp; ret 4
     ''')
+    city_services=int(world_events['world_events']['exports']['we_city_services'],16) if world_events else 0
     hotkey=code(f'''
       pushfd; pushad;
       cmp dword ptr [0x4880e0],0; jne done;
@@ -440,6 +551,7 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
       {f'push edi; call {process}; test eax,eax; jnz done;' if process else ''}
       cmp dword ptr [edi],0x462738; jne done;
       mov ecx,[0x487f3c]; test ecx,ecx; jz done;
+      {f"push 1; push 0x76; call 0x406390; test eax,eax; jz stock_key; push edi; call {city_services}; jmp done; stock_key: mov ecx,[0x487f3c];" if city_services else ""}
       push 1; push 0x78; call 0x406390; test eax,eax; jz done;
       push edi; call {main};
     done: popad; popfd; mov ecx,[0x487f3c]; jmp 0x40a461

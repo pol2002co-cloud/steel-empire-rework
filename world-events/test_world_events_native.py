@@ -109,14 +109,22 @@ def fixture(origin=2):
     return name(u,v) if m.group(0).endswith('s') else str(v if v<0x80000000 else v-0x100000000)
    text=re.sub(r'%[-0-9.]*[dusxX]',sub,fmt);b=text.encode('cp949');u.mem_write(dest,b+b'\0')
    u.reg_write(UC_X86_REG_EAX,len(b));ret(u)
+  elif d.get('missing_art') and pc==int(manifest['event_journal']['quest_art_load'],16):
+   # Exercise the actual framed wrapper's plain-dialog branch when artwork is absent.
+   d.setdefault('missing_scenes',[]).append(r(u,sp+4))
+   u.reg_write(UC_X86_REG_EAX,0);ret(u,4)
+  elif d.get('missing_art') and pc in (int(manifest['event_journal']['quest_art_speech'],16),int(manifest['event_journal']['quest_art_select'],16)):
+   return
   elif pc==speech_pc or pc==int(manifest['event_journal'].get('quest_art_speech','0'),16):
    if pc!=speech_pc:d.setdefault('art_scenes',[]).append(r(u,sp+16))
    d['texts'].append((name(u,r(u,sp+8)),name(u,r(u,sp+12))))
    u.reg_write(UC_X86_REG_EAX,1);ret(u,12 if pc==speech_pc else 16)
-  elif pc==select_pc:
+  elif pc==select_pc or pc==int(manifest['event_journal'].get('quest_art_select','0'),16):
+   if pc!=select_pc:d.setdefault('art_menus',[]).append(r(u,sp+16))
    labels=r(u,sp+8);n=r(u,sp+12);options=[name(u,r(u,labels+i*4)) for i in range(n)]
-   d['selections'].append(options);answer=d['answers'].pop(0) if d['answers'] else d['default_answer']
-   u.reg_write(UC_X86_REG_EAX,answer&0xffffffff);ret(u,12)
+   d['selections'].append(options)
+   answer=d['answers'].pop(0) if d['answers'] else d['answer_for'](options) if 'answer_for' in d else d['default_answer']
+   u.reg_write(UC_X86_REG_EAX,answer&0xffffffff);ret(u,12 if pc==select_pc else 16)
   elif pc==0x437880 and not d['native_facilities']:
    ident=r(u,sp+4);p=0x13b0000+ident*0x100
    if ident in d['deny_facilities']:p=0
@@ -132,6 +140,7 @@ def fixture(origin=2):
   elif pc==0x4200a0:w(u,u.reg_read(UC_X86_REG_ECX)+0x50,r(u,sp+4));ret(u,4)
   elif pc in action_pc:
    kind=action_pc[pc];argc=3 if kind=='hire' else 2;args=tuple(r(u,sp+4+i*4) for i in range(argc))
+   if d.get('native_export') and kind in ('find_machine','take_machine') and args[1]>=0x10001:return
    if kind=='find_machine':result=0x13bf000 if d['machines'].get(args[1],0)>0 else 0
    elif kind=='take_machine':
     result=int(d['machines'].get(args[1],0)>0)

@@ -1,5 +1,6 @@
 ﻿# 신규 전역 이벤트 자체 작성 소스
 
+field_operations_atlas.png와 boss_profiles_atlas.png는 새 현장·기체 그림의 원본입니다. quest_art.py가 게임에서 읽는 QuestScenes.sqa를 생성합니다.
 world_event_simple_catalog.py는 38종의 단일 목표·자동 완료 사건 데이터입니다.
 world_event_catalog.py는 기존 진행 카드·보상의 호환성 유지를 위한 이전 사건 데이터입니다.
 world_event_state.py는 저장 상태, world_event_actions.py는 원본 함수 연결,

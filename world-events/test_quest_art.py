@@ -22,7 +22,7 @@ FILENAME = "D:\\게임 모음\\강철제국\\"
 ASSET = (ROOT / "QuestScenes.sqa").read_bytes()
 
 
-def run_all(integrated, preview=None):
+def run_all(integrated, preview=None, preview_scenes=(0,)):
     engine = (ROOT / "package/SteelEmpire.exe").read_bytes()
     pe = pefile.PE(data=engine)
     image = pe.get_memory_mapped_image()
@@ -64,8 +64,11 @@ def run_all(integrated, preview=None):
         funcs = emit(put,asm,addr,plain)
     entry = int(funcs["quest_art_speech"],16)
     assert ASSET[:16] == HEADER and len(ASSET) == 16 + SCENES * RAW
+    assert hashlib.sha256(ASSET[16:16+23*RAW]).hexdigest()=="73284938c9082d4ef4658c2e176c528614e298b60051b96bbdec1a892bef6adb"
     assert len({hashlib.sha256(ASSET[16+s*RAW:16+(s+1)*RAW]).digest() for s in range(SCENES)}) == SCENES
-    def run(scene, mode="", clip=False):
+    def run(scene, mode="", clip=False, selection=False, file_scenes=SCENES):
+        # Old packs have the same geometry and byte-identical initial frames.
+        asset=(ASSET[:12]+struct.pack('<I',file_scenes)+ASSET[16:16+file_scenes*RAW]) if file_scenes!=SCENES else ASSET
         u=Uc(UC_ARCH_X86,UC_MODE_32)
         u.mem_map(0x400000,0x210000);u.mem_write(0x400000,image)
         if extra: u.mem_write(0x600000,bytes(extra))
@@ -107,7 +110,7 @@ def run_all(integrated, preview=None):
             nonlocal pos
             fd,buf,n,count,ov=args(5);assert fd==9 and ov==0
             assert n in (16,RAW)
-            data=ASSET[pos:pos+n]
+            data=asset[pos:pos+n]
             if mode=="bad_header" and not pos:data=b"junk"+data[4:]
             if mode=="short" and pos:data=data[:-1]
             if mode=="truncated_header" and not pos:data=data[:-1]
@@ -202,13 +205,28 @@ def run_all(integrated, preview=None):
         stub(0x412580,speech_ctor);stub(0x412910,speaker);stub(0x412960,playback)
         stub(0x412760,lambda:(events.append("speech_close"),ret()))
         stub(plain,speech_entry)
+        if selection:
+            def choose():
+                speech_entry()
+                events.extend(("text","speech_close"))
+                result(2);ret(12)
+                if picture[0]:
+                    resume=0x13b0040
+                    u.mem_write(resume,asm("mov eax,2; ret",resume))
+                    sp=reg(UC_X86_REG_ESP)-8
+                    write(sp,resume);write(sp+4,reg(UC_X86_REG_EIP))
+                    u.reg_write(UC_X86_REG_ESP,sp)
+                    u.reg_write(UC_X86_REG_ECX,picture[0])
+                    u.reg_write(UC_X86_REG_EIP,read(read(picture[0])+4))
+            stub(int(funcs["select"],16),choose)
         stub(0x403a70,do_lock);stub(0x403a90,lambda:ret())
         # ShowPicture open/draw/close, OpenSpeechBox geometry and the blitter run as shipped.
         initial=bytes([0x55])*(pitch*480);u.mem_write(BITS,initial)
         for i,x in enumerate(REGS):u.reg_write(x,0x76000+i)
         u.reg_write(UC_X86_REG_ESP,STACK)
         for i,x in enumerate((STOP,PARENT,TITLE,PAGE,scene)):write(STACK+4*i,x)
-        u.emu_start(entry,STOP,count=3000000)
+        u.emu_start(int(funcs["quest_art_select"],16) if selection else entry,STOP,count=3000000)
+        if selection:assert reg(UC_X86_REG_EAX)==2
         assert reg(UC_X86_REG_EIP)==STOP and reg(UC_X86_REG_ESP)==STACK+20
         assert all(reg(r)==0x76000+i for i,r in enumerate(REGS))
         assert not live and not picture[0],(mode,live)
@@ -216,7 +234,7 @@ def run_all(integrated, preview=None):
         assert events.index("speech")<events.index("text")<events.index("speech_close")
         if "open" in events and mode!="absent":assert events.count("close")==1
         if "preflight" in events and mode!="no_frame":assert events.count("archive_close")==1
-        success=(not mode or mode=="unavailable_surface") and 0<=scene<SCENES
+        success=(not mode or mode=="unavailable_surface") and file_scenes in (10,23,SCENES) and 0<=scene<file_scenes
         if success:
             assert events.index("picture_open")<events.index("speech")<events.index("speech_close")<events.index("picture_close")
         elif mode in ("bad_row","bad_sprite"):
@@ -234,8 +252,11 @@ def run_all(integrated, preview=None):
                 elif 54<=37+y<=188:expected[off+28:off+181]=line[28:181]
         actual=bytes(u.mem_read(BITS,len(expected)))
         assert actual==expected,(scene,mode,clip)
-        if preview and scene==0 and success and not mode and not clip:
-            render_preview(u,write,surface,text_surface,pitch,executable_resource,preview)
+        if preview and scene in preview_scenes and success and not mode and not clip and file_scenes==SCENES and not selection:
+            output=Path(preview)
+            if len(preview_scenes)>1:
+                output=output.with_name(f"{output.stem}-{scene}{output.suffix}")
+            render_preview(u,write,surface,text_surface,pitch,executable_resource,output,scene)
     cases=0
     for scene in range(SCENES):
         for clip in (False,True):run(scene,clip=clip);cases+=1
@@ -243,10 +264,20 @@ def run_all(integrated, preview=None):
                  "read_error","unavailable_surface","no_frame","bad_size","bad_sprite","bad_row"):
         run(2,mode);cases+=1
     for invalid in (SCENES,0xffffffff):run(invalid);cases+=1
+    for version in (10,23):
+        for scene in (0,version-1,version,SCENES-1):
+            run(scene,file_scenes=version);cases+=1
+    for version in (0,11,24,35):
+        run(0,file_scenes=version);cases+=1
+    if integrated:
+        for scene in (23,24,25,26,27,28,29,30,31,32,33):
+            run(scene,selection=True);cases+=1
+        for mode in ("","absent"):
+            run(16,mode,selection=True);cases+=1
     print("PASS stock quest frame:",cases,"cases; all framed images, stock layering, fallback and ABI")
     return cases
 
-def render_preview(u,write,surface,sf,pitch,resource,output):
+def render_preview(u,write,surface,sf,pitch,resource,output,scene=0):
     """Native drawing paths with a neutral backdrop and a fixed dialogue page."""
     from PIL import Image
     from world_event_simple_catalog import SIMPLE_EVENT_CATALOG
@@ -255,20 +286,36 @@ def render_preview(u,write,surface,sf,pitch,resource,output):
         u.mem_write(base,resource(name,number))
     write(0x4880dc,controls+8)
     dialog=0x11b0000;head=dialog+0x200;node=head+0x40
-    event=SIMPLE_EVENT_CATALOG[0]
-    raw=event['stages'][0]['text']
-    words=raw.split();lines=['']
-    for word in words:
-        current=(lines[-1]+' '+word).strip()
-        if len(current.encode('cp949'))>52:lines.append(word)
-        else:lines[-1]=current
-    lines=lines[:3]
+    if 29<=scene<=33:
+        from campaign_patch import BOSSES
+        ident,name,iron,oil,gold,_=BOSSES[scene-29]
+        title='포룸 특수병기 제작'
+        formation='항공 군단 / 파일럿' if ident==19 else '장갑 군단 / 드라이버'
+        lines=[f'{name} / {formation}',f'제작비  철 {iron} / 석유 {oil} / 금 {gold:,}',
+               '포룸에 군단장만 있는 군단이 필요합니다.']
+    elif 23<=scene<=28:
+        title,lines={
+            23:('포룸 도착',['인원을 포룸 대기 명단에 인계했습니다.']),
+            24:('고블린MK2',['제작이 완료되어 포룸 정비창에 인계했습니다.']),
+            25:('드래곤MK2',['제작이 완료되어 포룸 정비창에 인계했습니다.']),
+            26:('이동 명령',['제1군단 -> 포룸. 이동 중인 군단은 목적지를 변경합니다.']),
+            27:('순회 시작',['F8 작전 수첩의 민간군단 자동 공연에서 위치와','남은 휴식 일수를 확인할 수 있습니다.']),
+            28:('유적 수호대',['유적에 진입할 군단을 선택하세요.']),
+        }[scene]
+    else:
+        event=SIMPLE_EVENT_CATALOG[0]
+        title=event['title'];lines=['']
+        for word in event['stages'][0]['text'].split():
+            current=(lines[-1]+' '+word).strip()
+            if len(current.encode('cp949'))>52:lines.append(word)
+            else:lines[-1]=current
+        lines=lines[:3]
     surface(sf,88,235,463,121)
     for off,value in ((0,1),(8,2),(12,1),(16,hangul+8),(20,latin+8),
                       (24,12),(28,12),(32,6),(36,12),(0x30,pitch),
                       (0x34,88),(0x38,235),(0x3c,551),(0x40,356)):
         write(sf+4+off,value)
-    write(dialog+0x14,sf);u.mem_write(dialog+0x3c,event['title'].encode('cp949')+b'\0')
+    write(dialog+0x14,sf);u.mem_write(dialog+0x3c,title.encode('cp949')+b'\0')
     write(dialog+0x148,head);write(head,node)
     for i,string in enumerate(lines):
         entry=node+i*16;data=head+0x100+i*128
@@ -286,5 +333,7 @@ if __name__=="__main__":
     cli=argparse.ArgumentParser()
     cli.add_argument("--integrated",action="store_true")
     cli.add_argument("--preview",type=Path,help="write one native-rendered sample dialogue")
+    cli.add_argument("--preview-scene",type=int,choices=range(SCENES),action="append",metavar="ID",
+                     help="scene to render (repeat for multiple numbered PNGs)")
     args=cli.parse_args()
-    run_all(args.integrated,args.preview)
+    run_all(args.integrated,args.preview,tuple(dict.fromkeys(args.preview_scene or (0,))))

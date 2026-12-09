@@ -12,6 +12,7 @@ from expedition_actions import EXPORTS as EXPEDITION_EXPORTS, PROTOTYPES as EXPE
 
 ROOT = Path(__file__).resolve().parent
 EXPORTS = ("we_training_done", "we_message", "we_load_begin", "we_load_end", "we_window_close", "we_present", "we_idle", "we_tick", "we_router", "we_test_accept", "we_test_claim", "we_test_progress", "we_test_prerequisite", "we_test_tour")
+EXPORTS += ("we_raid_contact","we_raid_win","we_legacy_apply","we_construction_rush", "we_research_rush", "we_repayment", "we_repayment_digit", "we_research_wages", "we_research_marine", "we_city_services", "we_building_services", "we_market_allowed", "we_market_prune", "we_objectives_draw", "we_air_return", "we_mount_qualification", "we_loaded_equipment")
 EXPORTS += EXPEDITION_EXPORTS + ("we_world_reset", "we_ruin_visit", "we_load_game", "we_save", "we_test_ex_start", "we_test_ex_guardian", "we_test_ex_bless", "we_test_ex_recipe", "we_test_ex_state")
 KINDS = {name: index for index, name in enumerate(("trade", "delivery", "visit", "battle", "hire", "collection", "chain", "festival"))}
 ROLE_INDICES = {name: index+1 for index, name in enumerate(TARGET_ROLES)}
@@ -175,8 +176,8 @@ def generate_header(state, actions, journal, catalog=EVENT_CATALOG, tour_actions
     journal = journal.get("event_journal", journal)
     macros = {"S_BASE": state["base"], "S_MAGIC": state["magic"], "S_DONE": state["done_address"],
               "S_LAST_DAY": state["last_day_address"], "S_NEXT_OFFER": state["next_offer_address"],
-              "UI_SELECT": journal["select"], "UI_SPEECH": journal["speech"],
-              "UI_ART_SPEECH": journal.get("quest_art_speech", 0)}
+              "UI_STORY_TABLE": journal.get("table",0), "UI_STORY_COUNT": journal.get("events",0), "UI_JOURNAL": journal.get("main",0), "UI_SELECT": journal["select"], "UI_SPEECH": journal["speech"],
+              "UI_ART_SPEECH": journal.get("quest_art_speech", 0), "UI_ART_SELECT": journal.get("quest_art_select",0)}
     for name in ("getslot", "completed", "count_completed", "tick", "rng", "can_offer", "schedule", "finish", "clear", "reserve_battle"):
         macros["S_"+name.upper()] = state[name]
     for name in ("find_item", "take_item", "give_item", "hire", "give_machine", "battle", "known", "find_machine", "take_machine"):
@@ -262,7 +263,16 @@ def emit(put, asm, address, patch, journal, build_dir=None, read=None):
     build = Path(build_dir).resolve() if build_dir is not None else ROOT/"world-events-build-v0110"
     build.mkdir(parents=True, exist_ok=True)
     header = generate_header(state, actions, journal, tour_actions=tour_actions, storage=storage, legends=legends)
-    source = cp949_source(EXPEDITION_PROTOTYPES+"\n"+(ROOT/"world_event_native.c").read_text(encoding="utf-8-sig").replace("/* QUEST_ENCOUNTERS */", (ROOT/"quest_encounters.c").read_text(encoding="utf-8-sig"))+"\n"+(ROOT/"expedition_native.c").read_text(encoding="utf-8-sig")+"\n"+EXPEDITION_SOURCE)
+    native = (ROOT/"world_event_native.c").read_text(encoding="utf-8-sig")
+    encounters = (ROOT/"quest_encounters.c").read_text(encoding="utf-8-sig")
+    source = cp949_source(chr(10).join((
+        EXPEDITION_PROTOTYPES,
+        native.replace("/* QUEST_ENCOUNTERS */", encounters),
+        (ROOT/"expedition_native.c").read_text(encoding="utf-8-sig").replace("/* RAID_AND_LEGACY */",(ROOT/"raid_legacy.c").read_text(encoding="utf-8")),
+        (ROOT/"field_notebook.c").read_text(encoding="utf-8-sig"),
+        (ROOT/"objectives_overlay.c").read_text(encoding="utf-8-sig"),
+        EXPEDITION_SOURCE,
+    )))
     (build/"expedition_catalog_generated.h").write_text(generate_catalog_header(c_string),encoding="ascii")
     (build/"ruin_guardians_generated.h").write_text(generate_guardian_header(),encoding="ascii")
     (build/"expedition_storage.h").write_bytes((ROOT/"expedition_storage.h").read_bytes())
@@ -287,6 +297,79 @@ def emit(put, asm, address, patch, journal, build_dir=None, read=None):
     if placed != base:
         raise ValueError("Event image was not embedded at its linked address")
     from world_event_dispatch import emit as emit_dispatch
+    for site,reg in ((0x430f3a,"ebx"),(0x43100a,"esi")):
+        store=f"mov [{reg}+0xc8],eax"
+        wrapper=put(asm(f"push eax; push {reg}; call {exports['we_construction_rush']}; {store}; ret",address()))
+        patch(site,asm(store,site),asm(f"call {wrapper}; nop",site))
+    site=0x433476
+    original="mov ecx,[esi+4]; mov [esi+8],eax"
+    wrapper=put(asm(f"push eax; push eax; push esi; push edi; call {exports['we_research_rush']}; pop eax; {original}; ret",address()))
+    patch(site,asm(original,site),asm(f"call {wrapper}; nop",site))
+    for site,original,body in [
+        (0x4393a0,"push -1; push 0x45e63a",f"pushfd; pushad; mov eax,[esp+40]; mov edx,[esp+44]; push edx; push eax; call {exports['we_raid_contact']}; popad; popfd"),
+        (0x4398dd,"mov eax,[ebp+0x50]; mov ecx,[eax+0x10]",f"pushfd; pushad; push dword ptr [ebp+0x50]; call {exports['we_raid_win']}; popad; popfd")]:
+        old=asm(original,site)
+        dest=put(asm(f"{body}; {original}; jmp {site+len(old)}",address()))
+        patch(site,old,asm(f"jmp {dest}",site)+b'\x90'*(len(old)-5))
+    wages_site=0x430203
+    wages=put(asm(f"""
+      pushfd; push ecx; push edx; push eax; call {exports['we_research_wages']};
+      pop edx; pop ecx; popfd;
+      mov ebp,eax; lea edx,[esp+0x34]; jmp {wages_site+6}
+    """,address()))
+    patch(wages_site,bytes.fromhex('8be88d542434'),
+          asm(f'jmp {wages}',wages_site)+b'\x90')
+    marine_site=0x43d920
+    marine=put(asm(f"""
+      pushfd; push eax; push ecx; push edx; push ecx; call {exports['we_research_marine']};
+      mov ecx,[esp]; mov [ecx+0x70],eax; pop ecx; pop eax; popfd;
+      mov edx,[eax+0x64]; jmp {marine_site+6}
+    """,address()))
+    patch(marine_site,bytes.fromhex('8951708b5064'),
+          asm(f'jmp {marine}',marine_site)+b'\x90')
+    building_site=0x42f220
+    building_menu=put(asm(f"""
+      pushfd; pushad; push dword ptr [esp+40]; push ecx;
+      call {exports['we_building_services']}; test eax,eax; jz native;
+      popad; popfd; ret 4;
+    native:
+      popad; popfd; push -1; push 0x45e017; jmp {building_site+7}
+    """,address()))
+    patch(building_site,bytes.fromhex('6aff6817e04500'),
+          asm(f'jmp {building_menu}',building_site)+b'\x90\x90')
+    overlay=put(asm(f"""pushfd; pushad; push ecx; call {exports['we_objectives_draw']};
+                       popad; popfd; jmp 0x413c20""",address()))
+    for site in (0x42ef09,0x41bdb7):
+        patch(site,asm('call 0x413c20',site),asm(f'call {overlay}',site))
+    air_site=0x423905
+    air_rescue=put(asm(f"""
+        push ebx; push esi; call {exports['we_air_return']}; test eax,eax; jz native;
+        mov eax,[esi+edi*4+0x40]; test eax,eax; jz done;
+        mov dword ptr [eax+0x34],0;
+    done: jmp 0x42396f;
+    native: mov eax,[ebx+0x34]; mov ecx,[eax+0xa8]; jmp 0x42390e
+    """,address()))
+    patch(air_site,bytes.fromhex('8b43348b88a8000000'),
+          asm(f'jmp {air_rescue}',air_site)+b'\x90'*4)
+    qualify_site=0x417cd6
+    qualify=put(asm(f"""
+        push dword ptr [esi+0x30]; push eax; call {exports['we_mount_qualification']};
+        mov eax,[esi+0x30]; cmp eax,4; jmp {qualify_site+6}
+    """,address()))
+    patch(qualify_site,bytes.fromhex('8b463083f804'),asm(f'jmp {qualify}',qualify_site)+b'\x90')
+    picker_site=0x417fa2
+    picker=put(asm(f"""
+        mov ebx,[esp+0x10]; mov esi,[esp+0x14];
+        pushad; push ebx; push ecx; call {exports['we_mount_qualification']}; popad;
+        jmp {picker_site+8}
+    """,address()))
+    patch(picker_site,bytes.fromhex('8b5c24108b742414'),asm(f'jmp {picker}',picker_site)+b'\x90'*3)
+    load_crew_site=0x419dba
+    load_crew=put(asm(f"""
+        push dword ptr [esp+8]; push dword ptr [esp+8]; call 0x419e10; add esp,8;
+        push dword ptr [esp+4]; call {exports['we_loaded_equipment']}; ret
+    """,address()))
+    patch(load_crew_site,asm('call 0x419e10',load_crew_site),asm(f'call {load_crew}',load_crew_site))
     dispatch=emit_dispatch(put,asm,address,patch,exports)
     from retraining_notice_patch import emit as emit_retraining_notice
     retraining_notice=emit_retraining_notice(put,asm,address,patch,exports)

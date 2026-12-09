@@ -140,11 +140,18 @@ for address,value in ((ARMY,12),(ARMY+4,0),(ARMY+0x18,3),(ARMY+0x34,0),(HERO+4,1
  u=guardian_fixture();w(u,address,value)
  if address==ARMY+4:w(u,ARMY+8,0)
  assert not call(u,'battle',ARMY,8) and not u.frames and not u.allocs;checks+=1
-for profile in (0,18,0xffffffff):
+for profile,level,count in ((18,75,80),(19,80,9),(20,85,25)):
+ u=guardian_fixture()
+ assert call(u,'battle',ARMY,profile)==1
+ enemy=r(u,u.frames[0]+0x50)
+ troops=people(u,enemy)
+ assert len(troops)==count and all(r(u,p+0x48)==level for p in troops)
+ checks+=1
+for profile in (0,21,0xffffffff):
  u=guardian_fixture();assert not call(u,'battle',ARMY,profile) and not u.allocs;checks+=1
 
 report=dict(status='passed',cases=checks,engine_sha256=hashlib.sha256(binary).hexdigest() if '--integrated' in sys.argv else None,
- integrated='--integrated' in sys.argv,coverage=['Twelve full ordinary fixed30/40/50 formations with real class/item eligibility',
+ integrated='--integrated' in sys.argv,coverage=['Twelve full ordinary fixed60/70/80 formations with real class/item eligibility',
  'Real43a5a0 deployment:80foot,9air,7armor+18foot, complete visible models and both commanders',
  'Ground/armor/air players against air guards; native world439680/420b70/437fc0 loss,retreat,win',
  'Partial enemy/frame/equipment failures, unique cleanup and unchanged player/city ownership'],

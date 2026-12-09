@@ -132,9 +132,89 @@ def waiting(u):
  raise AssertionError('Waiting ring did not terminate')
 def ready_save(**kwargs):return setup_io(ready(**kwargs))
 
+# A defeated rival increments only its own counter. A pending raid survives save/load.
+u=ready_save();s=state(u)
+foe=army(4);home=tp(63);player=army(1)
+w(u,player,1);w(u,foe,12);w(u,foe+4,home);w(u,foe+8,tp(2));w(u,home+4,63)
+u.mem_write(foe+0x60,bytes(81*4));u.mem_write(home+0x50654,bytes(15*4))
+w(u,foe+0x60,HEROES);w(u,HEROES+0x48,74)
+w(u,foe+0x64,HEROES+0x500);w(u,HEROES+0x500+0x48,64)
+for turn in range(4):
+ w(u,s+8,3)
+ invoke(u,'we_raid_contact',player,foe);invoke(u,'we_raid_win',foe)
+ if turn<3:assert r(u,s+340)==0 and r(u,s+364)==turn+1
+assert r(u,s+340) in (1,2) and r(u,s+344)==2 and r(u,s+348)==74 and r(u,s+388)==63,values(u,s+340,14)
+active=bytes(u.mem_read(s+340,56));assert save(u);load(u)
+assert bytes(u.mem_read(state(u)+340,56))==active
+checks+=1
+# Monthly regional roll requires a previous ruin benefit.
+u=ready_save();s=state(u);advance(u,1);assert r(u,s+340)==0
+w(u,visit(u)+4,1);w(u,s+8,3);advance(u,30)
+assert r(u,s+340)==3 and 85<=r(u,s+348)<=90
+checks+=1
+# Open both features from the actual office menu. A retreat allows a retry.
+u=ready_save(heroes=1,generics=0,level=99);s=state(u);w(u,PARENT+0x50,tp(1))
+office=0x13a8000;w(u,office+4,tp(1));w(u,office+8,1);w(u,office+12,1)
+u.data['answers']=[3,0,1,2,0];u.data['default_answer']=-1
+assert invoke(u,'we_building_services',PARENT,office) and not u.data['answers']
+assert r(u,HEROES+0x38)==10 and r(u,HEROES+0x48)==1
+w(u,s+340,3);w(u,s+344,25);w(u,s+348,87)
+station(u,army(1),25)
+for outcome in (2,3):
+ u.data['answers']=[4,0]
+ assert invoke(u,'we_building_services',PARENT,office) and not u.data['answers']
+ assert u.data['battles'][-1]==(army(1),23*256+87),u.data['battles'][-1]
+ w(u,G+81*4,outcome);invoke(u,'we_tick',PARENT)
+ assert r(u,s+340)==(3 if outcome==2 else 0) and r(u,s+392)==0
+assert r(u,s+360)==r(u,HOURS)//24+90
+checks+=1
+# For new encounters, only Black Power rolls the two giant variants.
+for home,pressure in ((66,2),(65,1),(67,3),(71,5),(69,4),(63,0)):
+ u=ready_save();s=state(u);foe=army(4);player=army(1);h=tp(home)
+ w(u,player,1);w(u,foe,home-51);w(u,foe+4,h);w(u,foe+8,tp(25));w(u,h+4,home)
+ u.mem_write(foe+0x60,bytes(81*4));u.mem_write(h+0x50654,bytes(15*4))
+ w(u,foe+0x60,HEROES);w(u,HEROES+0x48,11);w(u,s+364+4*pressure,3)
+ w(u,s+8,1)  # Failed roll leaves the faction eligible.
+ invoke(u,'we_raid_contact',player,foe);invoke(u,'we_raid_win',foe)
+ assert not r(u,s+340) and r(u,s+364+4*pressure)==4
+ w(u,s+8,3)
+ invoke(u,'we_raid_contact',player,foe);invoke(u,'we_raid_win',foe)
+ assert r(u,s+340) in ((1,2) if home==63 else (1,))
+ assert [r(u,s+n) for n in (344,348,388)]==[25,16,home]
+ assert r(u,s+364+4*pressure)==0
+ checks+=1
+# Both old revenge rolls resolve through the saved faction in the city UI.
+# A pending encounter loaded from disk uses the same roster on retreat/retry.
+for home,normal,title in ((66,24,"블랙크로우"),(65,25,"화이트저스"),(67,26,"아이언메이스"),
+                          (71,27,"볼라이트닝"),(69,28,"레이크데빌"),(63,21,"블랙파워")):
+ for saved_kind in (1,2):
+  profile=22 if (home,saved_kind)==(63,2) else normal
+  u=ready_save();s=state(u);w(u,PARENT+0x50,tp(1))
+  office=0x13a8000;w(u,office+4,tp(1));w(u,office+8,1);w(u,office+12,1)
+  for offset,value in ((340,saved_kind),(344,25),(348,36),(388,home)):
+   w(u,s+offset,value)
+  assert save(u);load(u);station(u,army(1),25)
+  for result in (2,3):
+   u.data['answers']=[4,0]
+   assert invoke(u,'we_building_services',PARENT,office)
+   assert u.data['battles'][-1]==(army(1),profile*256+36),(home,saved_kind,profile)
+   assert title in str(u.data['texts']),u.data['texts']
+   w(u,G+81*4,result);invoke(u,'we_tick',PARENT)
+   assert r(u,state(u)+340)==(saved_kind if result==2 else 0)
+  checks+=1
+# Previous releases wrote a shorter v1 footer. Restore its full expedition roster.
+import zlib
+u=ready_save();assert start(u);s=state(u)
+old=bytes(u.mem_read(s,340));assert save(u)
+raw=u.files['data']['Steel0.Sav'];f=list(struct.unpack('<8I',raw[-32:]))
+f[3]=len(old);f[6]=zlib.crc32(old);f[7]=zlib.crc32(struct.pack('<7I',*f[:7]))
+u.files['data']['Steel0.Sav']=raw[:f[4]]+old+struct.pack('<8I',*f)
+load(u);s=state(u);assert bytes(u.mem_read(s,340))==old
+assert not any(u.mem_read(s+340,SAVE_BYTES-340))
+checks+=1
 # Real native party images and real C appendix agree after a saved/loaded mission.
 u=ready_save();assert start(u);s=state(u)
-for offset,value in ((12,7),(16,3),(20,9),(VISIT,1),(VISIT+4,1),(VISIT+8,1),(VISIT+20,1)):w(u,s+offset,value)
+for offset,value in ((12,135),(16,3),(20,9),(VISIT,1),(VISIT+4,1),(VISIT+8,1),(VISIT+20,1)):w(u,s+offset,value)
 expected=bytes(u.mem_read(s,SAVE_BYTES));reserved=invoke(u,'ex_resolve',tp(1),0)
 assert save(u)==1;raw=bytes(u.files['data']['Steel0.Sav']);footer=struct.unpack('<8I',raw[-32:])
 assert raw[footer[4]:-32]==expected and footer[3]==SAVE_BYTES
@@ -208,3 +288,12 @@ report=dict(status='passed',cases=checks,engine_sha256=hashlib.sha256(binary).he
  not_checked=['Hardware save-menu/gameplay roundtrip','Real disk failure; separate storage smoke uses actual Win32 files'])
 (ROOT/'test-expedition-save-report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
 print('PASS integrated expedition saves:',checks,'native roster/appendix/lifecycle/fault cases')
+
+u=ready_save()
+research=(3<<14)|(1<<16)|(1<<17)
+w(u,state(u)+16,research|(2<<5))
+assert save(u)==1
+load(u)
+assert r(u,state(u)+16)==research|(2<<5)
+assert invoke(u,'we_research_wages',100000)==85000
+print("PASS research and trade flags survive native save/load")

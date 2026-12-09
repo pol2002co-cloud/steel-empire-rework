@@ -9,7 +9,7 @@ KEY='SteelEmpireRework.TrainingCompleted.0121'
 checks=0
 
 def fixture(count=1,due=True,active=True):
- u=fresh();attach_queue(u);u.training=[];w(u,FAC+4,tp(2));w(u,FAC+0x38,count)
+ u=fresh();attach_queue(u);u.training=[];w(u,PARENT,0x462738);w(u,PARENT+0x50,tp(1));w(u,FAC+4,tp(2));w(u,FAC+0x38,count)
  for i in range(count):
   slot=FAC+0x250+i*0x4f8;p=PERSON+i*0x100
   for offset,value in ((0,int(active)),(4,0),(0xc,24 if due else 2401),(0x4f4,p)):w(u,slot+offset,value)
@@ -62,6 +62,8 @@ for guard in ('modal','story','loading','wrong_frame'):
  else:w(u,0x13a8000+0x10,PARENT)
  assert bool(pump(u))==(guard!='loading');checks+=1
 
+u=fixture();w(u,PARENT+0x50,tp(2));progress(u);assert not pump(u) and pending(u)==1
+w(u,PARENT+0x50,tp(1));assert pump(u) and not pending(u);checks+=1
 u=fixture();progress(u);invoke(u,'we_window_close',0x123456)
 assert not pending(u);checks+=1
 report=dict(status='passed',cases=checks,engine_sha256=hashlib.sha256(binary).hexdigest(),version=manifest['version'],

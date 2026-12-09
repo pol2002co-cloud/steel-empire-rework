@@ -107,7 +107,7 @@ for profile in range(1,6):
 
 for addr,value in ((ARMY,12),(ARMY+8,0),(ARMY+0x18,3),(ARMY+0x34,0),(HERO+4,1),(HERO+0x54,0),(ARMY+0x14,0),(0x48cc1c,0)):
  u=fixture();w(u,addr,value);assert call(u,'battle',ARMY,1)==0 and not u.frames and not u.allocs;checks+=1
-for profile in (0,18,0xffffffff):
+for profile in (0,21,0xffffffff):
  u=fixture();assert call(u,'battle',ARMY,profile)==0 and not u.allocs;checks+=1
 u=fixture();w(u,ARMY+0x18,2);assert call(u,'battle',ARMY,3)==0 and not u.allocs;checks+=1
 
@@ -212,6 +212,21 @@ def machine_stock(ids):
  head=r(u,TOWN+0x50a64);nodes=[];p=r(u,head)
  while p!=head:nodes.append(p);p=r(u,p)
  return u,head,nodes
+
+for kind in (0,1):
+ u,head,nodes=machine_stock([6]);machine=r(u,nodes[0]+8)
+ for off,value in ((4,0x10002),(0x4c,1),(0x50,kind),(0xd8,123000),(0xdc,42),(0xe0,19)):
+  w(u,machine+off,value)
+ assert call(u,'find_machine',TOWN,0x10002)==machine
+ w(u,machine+0x4c,0)
+ assert not call(u,'take_machine',TOWN,0x10002)
+ w(u,machine+0x4c,1)
+ w(u,machine+0x8c,HERO)
+ assert not call(u,'take_machine',TOWN,0x10002)
+ w(u,machine+0x8c,0)
+ assert call(u,'take_machine',TOWN,0x10002)==1
+ assert not call(u,'take_machine',TOWN,0x10002)
+ checks+=1
 
 for ident in (1,4,6,13,16,22,24):
  u,head,nodes=machine_stock([ident]);node=nodes[0];p=r(u,node+8)

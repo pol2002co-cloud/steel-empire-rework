@@ -8,7 +8,7 @@ import hashlib,json,datetime
 KEY='SteelEmpireRework.Expeditions.0130'
 PEOPLE=0x1400000;MASTERS=PEOPLE;WAITING=PEOPLE+0x100;HEROES=PEOPLE+0x1000;GENERICS=PEOPLE+0x10000
 CTX=PEOPLE+0x9000;THREAD=0x13c7000
-SAVE_BYTES=340;RUN=24;VISIT=216
+SAVE_BYTES=396;RUN=24;VISIT=216
 checks=0
 
 def ring(u,head,persons,nodes):
@@ -241,7 +241,7 @@ def run_all():
   invoke(u,'we_ruin_visit',CTX,0);assert not r(u,visit(u));checks+=1
 
  # Deep-story choice is persisted before a capacity retry; rewards never repeat.
- for choice,story,blueprint in ((0,1,0),(1,2,1)):
+ for choice,story,blueprint in ((0,1,0),(1,2,2)):
   u=ready();discover(u);assert start(u,mission=6,roll=30);advance(u,30)
   u.data['answers']=[choice];w(u,CASH[0],2000000000)
   assert pump_ex(u) and r(u,visit(u)+20)==story and r(u,state(u)+12)==blueprint
@@ -254,7 +254,7 @@ def run_all():
  u=ready();discover(u)
  for i in range(3):
   assert start(u,mission=4,roll=30);advance(u,7);assert pump_ex(u)
-  assert r(u,state(u)+12)&7==(1 if i==2 else 0)
+  assert r(u,state(u)+12)&7==(2 if i==2 else 0)
   assert bool(r(u,state(u)+12)&32)==(i==2)
  assert r(u,visit(u)+24)==0;checks+=1
 
@@ -283,7 +283,7 @@ def run_all():
   assert pump_ex(u) and not r(u,state(u)+328)
   assert ('give_machine',(tp(1),recipe['machine'])) in u.data['grants']
   assert tuple(r(u,p) for p in CASH)==paid and not pump_ex(u);checks+=1
- u=ready();assert not invoke(u,'we_test_ex_recipe',0);w(u,state(u)+12,1)
+ u=ready();assert not invoke(u,'we_test_ex_recipe',1)  # Dragon still requires its ruin design.
  for ident in (17,18):w(u,tp(1)+0x53000+(ident-1)*0x300+8,2)
  before=tuple(r(u,p) for p in CASH);assert not invoke(u,'we_test_ex_recipe',0)
  assert tuple(r(u,p) for p in CASH)==before;checks+=1
