@@ -1,4 +1,4 @@
-﻿using System;
+﻿﻿using System;
 using System.IO;
 using System.Text;
 using System.Linq;
@@ -33,7 +33,7 @@ namespace SteelEditor {
   public static int I(byte[] b,int o){if(o<0||o>b.Length-4)throw new InvalidDataException("저장 파일이 잘렸습니다.");return BitConverter.ToInt32(b,o);}
   static void W(byte[] b,int o,int v){Buffer.BlockCopy(BitConverter.GetBytes(v),0,b,o,4);}
   static string NameAt(byte[] b,int o,int len){int n=Array.IndexOf(b,(byte)0,o,len);if(n<0)throw new InvalidDataException("인물 이름 형식이 다릅니다.");return Korean.GetString(b,o,n-o);}
-  static bool Valid(byte[] b,int p,int kind){
+  internal static bool Valid(byte[] b,int p,int kind){
    if(p<0||p>b.Length-168)return false;
    if(I(b,p)<1||I(b,p)>255||I(b,p+8)!=kind||I(b,p+4)<0||I(b,p+4)>2)return false;
    if(I(b,p+0x38)<1||I(b,p+0x38)>13||I(b,p+0x48)<1||I(b,p+0x48)>99)return false;
@@ -120,10 +120,11 @@ namespace SteelEditor {
    return c.Outside?"포룸 밖 인물입니다. 사망 상태를 변경해도 자동으로 동료가 되지는 않습니다.":"사망은 복귀 대기 상태입니다. 기존 리워크에서는 다음 날 자정에 돌아옵니다.";
   }
   public bool CanClass(Person c){return Get(c,4)!=2&&Get(c,0x10)==0&&Get(c,0x14)==0&&c.Copies.Count==1;}
-  public bool NeedsClassRepair(Person c){return CanClass(c)&&(Get(c,0x44)&(1<<Get(c,0x38)))==0;}
+  public bool NeedsClassRepair(Person c){return (Get(c,0x44)&(1<<Get(c,0x38)))==0;}
   public bool CanState(Person c){return c.Companion&&Get(c,4)!=2&&Get(c,0x10)==0&&Get(c,0x14)==0&&c.Copies.Count==1;}
   public bool Dirty{get{return !Original.SequenceEqual(Data);}}
-  public int ChangedCount{get{return People.Count(c=>c.Copies.Any(o=>!Original.Skip(o).Take(168).SequenceEqual(Data.Skip(o).Take(168))));}}
+  public bool IsChanged(Person c){return c.Copies.Any(o=>!Original.Skip(o).Take(168).SequenceEqual(Data.Skip(o).Take(168)));}
+  public int ChangedCount{get{return People.Count(IsChanged);}}
   public void Apply(Person c,Dictionary<int,int> values,int state){
    if(!People.Contains(c))throw new InvalidOperationException("다른 저장 파일의 인물입니다.");
    if(!values.ContainsKey(0x38)&&NeedsClassRepair(c)){values=new Dictionary<int,int>(values);values.Add(0x38,Get(c,0x38));}

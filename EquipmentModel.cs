@@ -19,6 +19,11 @@ namespace SteelEditor {
   public Dictionary<string,byte[]> Tables=new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
   Dictionary<string,byte[]> originalTables=new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase),patch;
   byte[] originalPatch,originalSave; public byte[] SaveData;
+  List<Person> savedPeople;
+  sealed class FormationEquipment {
+   public int Faction,Crew;
+  }
+  Dictionary<int,FormationEquipment> formationEquipment;
   static int I(byte[] b,int o){if(o<0||o>b.Length-4)throw new InvalidDataException("잘린 장비 데이터입니다.");return BitConverter.ToInt32(b,o);}
   static void W(byte[] b,int o,int n){Buffer.BlockCopy(BitConverter.GetBytes(n),0,b,o,4);}
   static string Name(byte[] b,int o){int n=Array.IndexOf(b,(byte)0,o,32);if(n<0)throw new InvalidDataException("장비 이름 형식이 다릅니다.");return Korean.GetString(b,o,n-o);}
@@ -69,9 +74,78 @@ namespace SteelEditor {
    if(!Rows.Contains(row))throw new InvalidOperationException("다른 장비 목록의 항목입니다.");
    foreach(var v in changes){var field=row.Fields.FirstOrDefault(x=>x.Offset==v.Key);if(field==null||v.Value<field.Min||v.Value>field.Max)throw new InvalidDataException("장비 수치가 허용 범위를 벗어났습니다.");}
    if(IsSave){int hp=changes.ContainsKey(0x54)?changes[0x54]:Get(row,0x54),max=changes.ContainsKey(0x58)?changes[0x58]:Get(row,0x58);if(hp>max)throw new InvalidDataException("현재 HP는 최대 HP보다 클 수 없습니다.");}
-   byte[] b=IsSave?SaveData:Tables[row.Table];foreach(var v in changes)W(b,row.Offset+v.Key,v.Value);
+   byte[] b=IsSave?SaveData:Tables[row.Table];
+   var crewUpdates=new Dictionary<int,int>();
+   if(IsSave&&changes.Keys.Any(IsCrewModifier)){
+    foreach(int person in CrewCopies(row))foreach(var change in changes.Where(v=>IsCrewModifier(v.Key))){
+     int offset=person+(change.Key==0x7c?0x60:change.Key==0x80?0x64:0x70);
+     long value=(long)I(b,offset)-Get(row,change.Key)+change.Value;
+     if(value<Int32.MinValue||value>Int32.MaxValue)throw new InvalidDataException("승무원 능력치가 저장 범위를 벗어납니다.");
+     crewUpdates.Add(offset,(int)value);
+    }
+   }
+   foreach(var v in changes)W(b,row.Offset+v.Key,v.Value);
+   foreach(var v in crewUpdates)W(b,v.Key,v.Value);
   }
-  public void Reset(EquipmentRow row){int size=IsSave?160:row.Table=="machine.dat"?240:row.Table=="body.dat"?324:412;Buffer.BlockCopy(IsSave?originalSave:originalTables[row.Table],row.Offset,IsSave?SaveData:Tables[row.Table],row.Offset,size);}
+  public bool IsChanged(EquipmentRow row){
+   var original=IsSave?originalSave:originalTables[row.Table];
+   return row.Fields.Any(field=>Get(row,field.Offset)!=I(original,row.Offset+field.Offset));
+  }
+  public void Reset(EquipmentRow row){
+   byte[] original=IsSave?originalSave:originalTables[row.Table];
+   Apply(row,row.Fields.Where(field=>Get(row,field.Offset)!=I(original,row.Offset+field.Offset))
+    .ToDictionary(field=>field.Offset,field=>I(original,row.Offset+field.Offset)));
+  }
+  static bool IsCrewModifier(int field){return field==0x7c||field==0x80||field==0x84;}
+  static readonly int[] CrewPositions={10,13,16,37,41,43,64,67,70};
+  IEnumerable<int> CrewCopies(EquipmentRow row){
+   FormationEquipment machine;
+   if(!formationEquipment.TryGetValue(row.Offset,out machine)||machine.Crew==0)yield break;
+   // The engine resolves named formation records to the town's master copy.
+   var named=savedPeople.FirstOrDefault(person=>person.Copies.Contains(machine.Crew));
+   if(named==null)yield return machine.Crew;
+   else foreach(int copy in named.Copies)yield return copy;
+  }
+  static Dictionary<int,FormationEquipment> FormationMachines(byte[] b){
+   var result=new Dictionary<int,FormationEquipment>();
+   // 0x436305: a fixed header followed by 81 people and 9 machines.
+   // Each slot writes an ID, followed by a complete record if nonempty.
+   for(int start=0;start<=b.Length-0x320;start+=4){
+    int faction=I(b,start),legion=I(b,start+0xc),type=I(b,start+0x10);
+    int count=I(b,start+0x14),machineCount=I(b,start+0x18);
+    if(faction<1||faction>24||legion<1||legion>15||type<1||type>2||
+       count<1||count>81||machineCount<1||machineCount>9||
+       I(b,start+4)<0||I(b,start+4)>100||I(b,start+8)<0||I(b,start+8)>100)continue;
+    int offset=start+0x78,people=0;
+    var persons=new int[81];
+    bool valid=true;
+    for(int i=0;i<81;i++){
+     if(offset>b.Length-4){valid=false;break;}
+     int id=I(b,offset);offset+=4;
+     if(id==0)continue;
+     if(offset>b.Length-0xa8||I(b,offset)!=id){valid=false;break;}
+     int kind=I(b,offset+8);
+     if((kind!=1&&kind!=3)||!SaveModel.Valid(b,offset,kind)){valid=false;break;}
+     persons[i]=offset;people++;offset+=0xa8;
+    }
+    if(!valid||people<1||Math.Abs(people-count)>1)continue;
+    var machines=new List<KeyValuePair<int,FormationEquipment>>();
+    for(int i=0;i<9;i++){
+     if(offset>b.Length-4){valid=false;break;}
+     int id=I(b,offset);offset+=4;
+     if(id==0)continue;
+     if(offset>b.Length-0xa0||I(b,offset)!=id||I(b,offset+4)!=legion){valid=false;break;}
+     int crew=persons[CrewPositions[i]],chief=persons[39];
+     if(i==4&&chief!=0&&I(b,chief+0x38)==(type==1?10:9))crew=chief;
+     machines.Add(new KeyValuePair<int,FormationEquipment>(offset,new FormationEquipment{Faction=faction,Crew=crew}));
+     offset+=0xa0;
+    }
+    if(!valid||machines.Count!=machineCount)continue;
+    foreach(var machine in machines)
+     result[machine.Key]=machine.Value;
+   }
+   return result;
+  }
   public string ProfilePath{get{return Path.Combine(DirectoryName,"EquipmentEditorChanges.ini");}}
   public void ImportProfile(){
    if(IsSave)throw new InvalidOperationException("장비 기준 데이터 모드에서 적용하세요.");
@@ -93,21 +167,24 @@ namespace SteelEditor {
    {16,"철왕"},{13,"뇌격전차"},{2,"천둥매"},{23,"밤까마귀"}
   };
   public void OpenSave(string path){
-   var verified=new SaveModel(path);byte[] b=verified.Original;var found=new List<EquipmentRow>();var machines=Rows.Where(x=>x.Table=="machine.dat").ToDictionary(x=>x.Id,x=>x.Name);
+   var verified=new SaveModel(path);byte[] b=verified.Original;var found=new List<EquipmentRow>();var formation=FormationMachines(b);var machines=Rows.Where(x=>x.Table=="machine.dat").ToDictionary(x=>x.Id,x=>x.Name);
    for(int o=0;o<=b.Length-160;o+=4){
-    int id=I(b,o),faction=I(b,o+4),compound=I(b,o+0x4c);if(faction<0||faction>24||compound<0||compound>1)continue;
+    int id=I(b,o),legion=I(b,o+4),compound=I(b,o+0x4c);if(legion<0||legion>24||compound<0||compound>1)continue;
     if(compound==0&&(id<1||id>24)||compound==1&&((id&65535)<1||(id&65535)>33||(id>>16)<1||(id>>16)>55))continue;
     if(I(b,o+0x54)<0||I(b,o+0x58)<=0||I(b,o+0x58)>10000000||I(b,o+0x54)>I(b,o+0x58)||I(b,o+0x74)<0||I(b,o+0x74)>3||I(b,o+0x78)<0||I(b,o+0x78)>2)continue;
     try {
      string name=Name(b,o+12),blueprintName;
      bool blueprint=compound==0&&BlueprintNames.TryGetValue(id,out blueprintName)&&name==blueprintName;
-     if(name.Length==0||name.Any(c=>Char.IsControl(c))||faction==0&&!blueprint||compound==0&&!blueprint&&name!=machines[id])continue;
-     string status=faction==0?"[배치 해제] ":faction==1?"[아군] ":"[세력 "+faction+"] ";
+     if(name.Length==0||name.Any(c=>Char.IsControl(c))||compound==0&&!blueprint&&name!=machines[id])continue;
+     FormationEquipment ownership;
+     string status=formation.TryGetValue(o,out ownership)
+      ? ownership.Faction==1?"[아군] ":"[세력 "+ownership.Faction+"] "
+      : legion==0?"[배치 해제] ":"[배치] ";
      found.Add(new EquipmentRow{Table="save",Name=status+name+" · "+o.ToString("X"),Id=id,Offset=o,Fields=SavedFields});
     }catch(DecoderFallbackException){}catch(InvalidDataException){}
    }
    if(found.Count==0)throw new InvalidDataException("이 저장에서 확실하게 식별 가능한 장비가 없습니다.");
-   SavePath=Path.GetFullPath(path);originalSave=b;SaveData=(byte[])b.Clone();Rows=found;
+   SavePath=Path.GetFullPath(path);originalSave=b;SaveData=(byte[])b.Clone();Rows=found;savedPeople=verified.People;formationEquipment=formation;
   }
   public string Save(){return Save(true);}
   public string Save(bool checkGame){

@@ -19,7 +19,7 @@ internal sealed class ReleaseInfo {
 
 internal static class UpdatePackage {
  public const string Repository="pol2002co-cloud/steel-empire-rework";
- public const string CurrentVersion="0.17.0";
+ public const string CurrentVersion="0.18.15";
  public const int MaxZipBytes=64*1024*1024;
  public static ReleaseInfo ParseRelease(string json) {
   var root=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json);
@@ -99,9 +99,10 @@ internal static class UpdatePackage {
  [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,int pid);
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool QueryFullProcessImageName(IntPtr process,uint flags,StringBuilder path,ref int size);
  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
- public static bool GameBusy(string dir,int exceptPid) {
+ public static bool GameBusy(string dir,int exceptPid,bool updating=true) {
   foreach(string name in new[]{"SteelEmpire","SteelRework","SteelRework169","SteelReworkQHD","SteelCharacterEditor","SteelEquipmentEditor","SteelReworkLauncher"})
    foreach(var process in Process.GetProcessesByName(name))using(process) {
+    if(!updating&&(name.EndsWith("Editor")||name=="SteelReworkLauncher"))continue;
     if(process.Id==exceptPid)continue;
     IntPtr handle=OpenProcess(0x1000,false,process.Id);
     if(handle==IntPtr.Zero){if(!process.HasExited)return true;continue;}
@@ -131,20 +132,114 @@ internal static class UpdatePackage {
  }
 }
 
+internal sealed class PlayProfile {
+ public int Shape=3, Mode=0; public bool Quick=false;
+ public static readonly string[] Shapes={"4:3 · 기본 비율","16:9 · 1280 × 720","16:9 · 1920 × 1080","16:9 · 2560 × 1440","16:9 · 1600 × 900"};
+ public static readonly string[] Modes={"창 모드","테두리 없는 전체 창","전체 화면"};
+ public static PlayProfile Read(string path){
+  var p=new PlayProfile();
+  if(!File.Exists(path))return p;
+  foreach(string line in File.ReadAllLines(path)){
+   string[] kv=line.Split('=');int n;
+   if(kv.Length!=2||!Int32.TryParse(kv[1],out n))continue;
+   if(kv[0]=="shape"&&n>=0&&n<Shapes.Length)p.Shape=n;
+   if(kv[0]=="mode"&&n>=0&&n<Modes.Length)p.Mode=n;
+   if(kv[0]=="quick")p.Quick=n==1;
+  }
+  return p;
+ }
+ public static void Write(string path,string content,Encoding encoding){
+  string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+  try{File.WriteAllText(tmp,content,encoding);if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);}
+  finally{if(File.Exists(tmp))File.Delete(tmp);}
+ }
+ public void Save(string path){Write(path,"shape="+Shape+"\r\nmode="+Mode+"\r\nquick="+(Quick?"1":"0")+"\r\n",Encoding.ASCII);}
+ public string Configure(string input,Rectangle work){
+  int aspect=Shape==0?4:16, divisor=Shape==0?3:9;
+  int width=new[]{1280,1280,1920,2560,1600}[Shape];
+  int units=Math.Max(1,Math.Min(width/aspect,Math.Min(Math.Max(aspect,work.Width-32)/aspect,Math.Max(divisor,work.Height-80)/divisor)));
+  var values=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
+   {"width",(Mode==0?units*aspect:0).ToString()},{"height",(Mode==0?units*divisor:0).ToString()},
+   {"windowed",Mode==2?"false":"true"},{"fullscreen",Mode==0?"false":"true"},
+   {"border",Mode==0?"true":"false"},{"maintas",Shape==0?"true":"false"},{"boxing","false"},
+   {"resizable","false"},{"savesettings","0"},{"adjmouse","true"},{"posX","-32000"},{"posY","-32000"}};
+  var lines=new List<string>();bool active=false,found=false;
+  foreach(string line in input.Replace("\r\n","\n").TrimEnd('\n').Split('\n')){
+   string trim=line.Trim();
+   if(trim.StartsWith("[")&&trim.EndsWith("]")){
+    active=trim.Equals("[ddraw]",StringComparison.OrdinalIgnoreCase);lines.Add(line);
+    if(active&&!found){foreach(var pair in values)lines.Add(pair.Key+"="+pair.Value);found=true;}
+    continue;
+   }
+   int equals=trim.IndexOf('=');if(active&&equals>0&&values.ContainsKey(trim.Substring(0,equals).Trim()))continue;
+   lines.Add(line);
+  }
+  if(!found){lines.Add("[ddraw]");foreach(var pair in values)lines.Add(pair.Key+"="+pair.Value);}
+  return String.Join("\r\n",lines)+"\r\n";
+ }
+}
+
 internal sealed class UpdateLauncher : Form {
  readonly string dir=AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
- readonly ComboBox resolution=new ComboBox();readonly Button run=new Button(),update=new Button();readonly Label status=new Label();bool checking;
+ readonly ComboBox resolution=new ComboBox(),display=new ComboBox();
+ readonly CheckBox quick=new CheckBox();readonly Button run=new Button(),update=new Button();readonly Label status=new Label();bool checking;
+ string ProfilePath {get{return Path.Combine(dir,"SteelReworkLaunch.ini");}}
  public UpdateLauncher() {
-  Text="강철제국 리워크 v"+UpdatePackage.CurrentVersion;ClientSize=new Size(470,245);Font=new Font("맑은 고딕",10);FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
-  Controls.Add(new Label{Text="강철제국 리워크",Left=22,Top=18,Width=420,Height=35,Font=new Font(Font.FontFamily,19,FontStyle.Bold)});
-  Controls.Add(new Label{Text="실행 모드",Left=24,Top=76,Width=95});resolution.SetBounds(125,70,320,30);resolution.DropDownStyle=ComboBoxStyle.DropDownList;resolution.Items.AddRange(new object[]{"기본 화면","16:9 · 최대 1920 × 1080","16:9 · 최대 2560 × 1440"});resolution.SelectedIndex=2;Controls.Add(resolution);
-  status.SetBounds(24,115,420,55);status.Text="시작할 때 GitHub 최신 패치를 자동 확인합니다.";Controls.Add(status);
-  run.SetBounds(24,185,230,38);run.Text="게임 실행";Controls.Add(run);run.Click+=delegate{Launch();};
-  update.SetBounds(267,185,178,38);update.Text="업데이트 확인";Controls.Add(update);update.Click+=delegate{Check();};Shown+=delegate{Check();};
+  Font=new Font("맑은 고딕",10);Text="강철제국 리워크 v"+UpdatePackage.CurrentVersion;ClientSize=new Size(476,433);
+  FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
+  var title=new Label{Text="강철제국 리워크",Left=22,Top=12,Width=280,Height=36,Font=new Font(Font.FontFamily,19,FontStyle.Bold)};
+  Controls.Add(title);Controls.Add(new Label{Text="v"+UpdatePackage.CurrentVersion,Left=330,Top=22,Width=115,TextAlign=ContentAlignment.MiddleRight});
+  foreach(var box in new[]{display,resolution}){box.DropDownStyle=ComboBoxStyle.DropDownList;Controls.Add(box);}
+  Controls.Add(new Label{Text="화면 방식",Left=24,Top=66});display.SetBounds(130,60,320,30);display.Items.AddRange(PlayProfile.Modes);
+  Controls.Add(new Label{Text="화면 비율",Left=24,Top=105});resolution.SetBounds(130,98,320,30);resolution.Items.AddRange(PlayProfile.Shapes);
+  quick.SetBounds(24,140,280,27);quick.Text="빠른 시작 · 오프닝 건너뛰기";Controls.Add(quick);
+  var reset=new Button{Text="기본값 복원"};reset.SetBounds(326,137,124,31);Controls.Add(reset);
+  ApplyProfile(PlayProfile.Read(ProfilePath));reset.Click+=delegate{try{var p=new PlayProfile();p.Save(ProfilePath);ApplyProfile(p);}catch(Exception e){MessageBox.Show(this,e.Message,"설정 저장");}};
+  status.SetBounds(24,180,426,45);Controls.Add(status);
+  run.SetBounds(24,235,250,39);run.Text="게임 실행";Controls.Add(run);run.Click+=delegate{Launch();};AcceptButton=run;
+  update.SetBounds(288,235,162,39);update.Text="업데이트 확인";Controls.Add(update);update.Click+=delegate{Check();};Shown+=delegate{Check();};
  }
- void Launch() {try {string[] names={"SteelRework.exe","SteelRework169.exe","SteelReworkQHD.exe"};Process.Start(new ProcessStartInfo(Path.Combine(dir,names[resolution.SelectedIndex])){WorkingDirectory=dir,UseShellExecute=false});}catch(Exception ex){MessageBox.Show(this,ex.Message,"실행 오류");}}
+ protected override void OnLoad(EventArgs e){
+  base.OnLoad(e);
+  var notes=new GroupBox{Text="최근 패치 노트",Left=24,Top=285,Width=426,Height=124};
+  Controls.Add(notes);
+  notes.Controls.Add(new Label{Left=12,Top=24,Width=401,Height=48,
+   Text="v0.18.15  전승 · 용병단별 보복 · 일식의 파수기\r\nv0.18.14  전투 고배속 행동 대기 단축\r\nv0.18.13  소장 급행 건설·연구 (비용 2배, 기간 절반)\r\nv0.18.12  전투 배속 F2 기본 · F3 6배 · F4 10배"});
+  var history=new Button{Text="전체 패치 내역",Left=12,Top=78,Width=190,Height=32};
+  var report=new Button{Text="버그 제보",Left=216,Top=78,Width=197,Height=32};
+  notes.Controls.Add(history);notes.Controls.Add(report);
+  history.Click+=delegate{OpenProjectPage("/releases");};
+  report.Click+=delegate{
+   string body="게임 버전: v"+UpdatePackage.CurrentVersion+"\r\n\r\n발생한 도시 또는 화면\r\n\r\n재현 순서\r\n1. \r\n\r\n기대한 결과\r\n\r\n실제 결과 및 오류 문구\r\n";
+   OpenProjectPage("/issues/new?title="+Uri.EscapeDataString("[버그] ")+"&body="+Uri.EscapeDataString(body));
+  };
+ }
+ void OpenProjectPage(string path){
+  try{Process.Start(new ProcessStartInfo("https://github.com/"+UpdatePackage.Repository+path){UseShellExecute=true});}
+  catch(Exception ex){MessageBox.Show(this,"기본 브라우저를 열 수 없습니다.\r\n"+ex.Message,"강철제국 리워크");}
+ }
+ void ApplyProfile(PlayProfile p){display.SelectedIndex=p.Mode;resolution.SelectedIndex=p.Shape;quick.Checked=p.Quick;}
+ void Launch() {
+  try {
+   using(var gate=new Mutex(false,"Local\\SteelEmpireWideLauncher")){
+    bool held;try{held=gate.WaitOne(0);}catch(AbandonedMutexException){held=true;}
+    if(!held)throw new IOException("다른 런처가 게임을 실행 중입니다.");
+    try{
+     if(UpdatePackage.GameBusy(dir,Process.GetCurrentProcess().Id,false))throw new IOException("이미 실행 중인 게임을 종료한 뒤 다시 실행해 주세요.");
+     var p=new PlayProfile{Shape=resolution.SelectedIndex,Mode=display.SelectedIndex,Quick=quick.Checked};
+     string cfg=Path.Combine(dir,"SteelReworkDisplay.ini"),ini=Path.Combine(dir,"ddraw.ini"),exe=Path.Combine(dir,"SteelRework.exe");
+     if(!File.Exists(exe)||!File.Exists(ini)||!File.Exists(Path.Combine(dir,"ddraw.dll")))throw new IOException("게임이 설치된 폴더에서 실행해 주세요.");
+     PlayProfile.Write(cfg,p.Configure(File.ReadAllText(ini,Encoding.Default),Screen.FromControl(this).WorkingArea),Encoding.Default);
+     p.Save(ProfilePath);
+     var start=new ProcessStartInfo(exe){WorkingDirectory=dir,UseShellExecute=false};
+     start.EnvironmentVariables["CNC_DDRAW_CONFIG_FILE"]=cfg;start.EnvironmentVariables["STEEL_REWORK_QUICK_START"]=p.Quick?"1":"0";
+     using(var process=Process.Start(start)){} status.Text="실행 설정을 저장했습니다.";
+    }finally{gate.ReleaseMutex();}
+   }
+  }catch(Exception ex){MessageBox.Show(this,ex.Message,"실행 안내");}
+ }
  void Check() {
-  if(checking)return;checking=true;update.Enabled=false;run.Enabled=false;status.Text="GitHub 최신 버전을 확인하고 있습니다…";
+  if(checking)return;checking=true;update.Enabled=false;status.Text="GitHub 최신 버전을 확인하고 있습니다…";
   var worker=new BackgroundWorker();string stage=null;ReleaseInfo release=null;string hash=null;
   worker.DoWork+=delegate {
    ServicePointManager.SecurityProtocol=(SecurityProtocolType)3072;
@@ -158,9 +253,10 @@ internal sealed class UpdateLauncher : Form {
   };
   worker.RunWorkerCompleted+=delegate(object sender,RunWorkerCompletedEventArgs e) {
    checking=false;update.Enabled=true;run.Enabled=true;
-   if(e.Error!=null){status.Text="업데이트 확인·설치 준비 실패. 게임 실행은 가능합니다.";MessageBox.Show(this,e.Error.Message,"업데이트 안내",MessageBoxButtons.OK,MessageBoxIcon.Information);return;}
+   if(e.Error!=null){status.Text="업데이트 확인을 마치지 못했습니다. "+e.Error.Message;return;}
    if(release.Version<=new Version(UpdatePackage.CurrentVersion)){status.Text="최신 버전입니다. v"+UpdatePackage.CurrentVersion;Directory.Delete(stage,true);return;}
    try {
+    if(UpdatePackage.GameBusy(dir,Process.GetCurrentProcess().Id)){status.Text="게임 종료 후 업데이트 확인을 눌러 주세요.";Directory.Delete(stage,true);return;}
     string workerPath=Path.Combine(stage,"SteelReworkUpdateWorker.exe");File.Copy(Application.ExecutablePath,workerPath);
     string args="--apply "+UpdatePackage.Quote(stage)+" "+UpdatePackage.Quote(dir)+" "+Process.GetCurrentProcess().Id+" "+hash+" "+release.Version+" "+release.ZipSize;
     Process.Start(new ProcessStartInfo(workerPath,args){UseShellExecute=false,WorkingDirectory=stage});Application.Exit();

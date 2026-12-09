@@ -1,15 +1,25 @@
-﻿"""Private build: no original game bytes or decoded assets enter the output tree."""
+"""Private build: no original game bytes or decoded assets enter the output tree."""
 from pathlib import Path
 import base64, hashlib, json, shutil, struct, subprocess, sys, zipfile
 ROOT=Path(__file__).resolve().parent
 WORK=ROOT.parents[1]/'steel-rework'
-GAME=Path('C:/Games/DGGL/Games/EoSteel_Win')
-VERSION='0.17.0'
+GAME=Path('C:/Games/DGGL/EoSteel_Win')
+VERSION='0.18.15'
+PREVIOUS_TAG='v01814'
 VERSION_TAG='v'+VERSION.replace('.','')
 OUT=ROOT/('output-'+VERSION_TAG)
+RAID_GUIDE='전승과-레이드-플레이가이드.md'
+FIELD_GUIDE='작전-수첩-v0182-변경안내.md'
+VISUAL_GUIDE='현장-그림안내-v0184.md'
 WORLD_GUIDE='연간행사·전설설계도-v0170-사용법.txt'
 OWN_CS_SOURCES=('SaveModel.cs','Editor.cs','EquipmentModel.cs','EquipmentEditor.cs','UpdateLauncher.cs')
-WORLD_EVENT_SOURCES=('world_event_catalog.py','world_event_simple_catalog.py','world_event_state.py','world_event_actions.py','world_event_compile.py','world_events_patch.py','world_event_native.c','test_world_event_catalog.py','test_world_event_simple_catalog.py','test_world_event_simple.py','test_goal_occupation.py','test_world_event_state.py','test_world_event_actions.py','test_world_event_compile.py','test_world_events_patch.py','test_world_events_native.py','test_world_event_integration.py','world_tour_actions.py','test_world_tour_actions.py','test_world_tour.py','test_world_event_notifications.py','world_event_dispatch.py','test_world_event_dispatch.py','test_world_event_queue.py','retraining_notice_patch.py','test_retraining_notice.py','expedition_actions.py','expedition_storage.py','expedition_storage.h','expedition_native.c','expedition_catalog.py','ruin_visits.py','test_expedition_actions.py','test_expedition_storage.py','test_expedition_catalog.py','test_ruin_visits.py','test_expedition_native.py','test_expedition_save.py','test_expedition_reset.py','test_ruin_random.py','test_quest_usability.py','test_expedition_usability.py','test_expedition_auto.py','ruin_guardians.py','test_ruin_guardians.py','test_ruin_guardian_actions.py','quest_encounters.py','quest_encounters.c','test_quest_encounters.py','quest_art.py','quest_art_atlas.png','test_quest_art.py','test_quest_variety.py','seasonal_rewards_patch.py','legend_machines.py','legend_machine_atlas.png','test_monthly_world.py','test_monthly_rewards.py','test_legend_machines.py','test_legend_blueprints.py','xp_share_patch.py','campaign_patch.py')
+WORLD_EVENT_SOURCES=('event_decode.py','test_native_vehicle_shops.py','field_notebook.c','field_interface_patch.py','tavern_upgrade_patch.py','test_field_notebook.py','objectives_overlay.c','research_icons.py','research_sprite_sheet.png','quest_milestone_atlas.png','infantry_auto_equip.py','test_infantry_auto_equip.py','test_equipment_recovery.py','legend_combat_art.py','prepare_legend_combat_art.py','test_objectives_overlay.py','test_legend_combat_art.py','world_event_catalog.py','world_event_simple_catalog.py','world_event_state.py','world_event_actions.py','world_event_compile.py','world_events_patch.py','world_event_native.c','test_world_event_catalog.py','test_world_event_simple_catalog.py','test_world_event_simple.py','test_goal_occupation.py','test_world_event_state.py','test_world_event_actions.py','test_world_event_compile.py','test_world_events_patch.py','test_world_events_native.py','test_world_event_integration.py','world_tour_actions.py','test_world_tour_actions.py','test_world_tour.py','test_world_event_notifications.py','world_event_dispatch.py','test_world_event_dispatch.py','test_world_event_queue.py','retraining_notice_patch.py','test_retraining_notice.py','expedition_actions.py','expedition_storage.py','expedition_storage.h','expedition_native.c','expedition_catalog.py','ruin_visits.py','test_expedition_actions.py','test_expedition_storage.py','test_expedition_catalog.py','test_ruin_visits.py','test_expedition_native.py','test_expedition_save.py','test_expedition_reset.py','test_ruin_random.py','test_quest_usability.py','test_expedition_usability.py','test_expedition_auto.py','ruin_guardians.py','test_ruin_guardians.py','test_ruin_guardian_actions.py','quest_encounters.py','quest_encounters.c','test_quest_encounters.py','quest_art.py','quest_art_atlas.png','test_quest_art.py','test_quest_variety.py','seasonal_rewards_patch.py','legend_machines.py','legend_machine_atlas.png','test_monthly_world.py','test_monthly_rewards.py','test_legend_machines.py','test_legend_blueprints.py','xp_share_patch.py','campaign_patch.py')
+WORLD_EVENT_SOURCES+=(
+ 'raid_legacy.c','eclipse_raid.png','prepare_eclipse_art.py','test_raid_legacy.py',
+ 'field_operations_atlas.png','boss_profiles_atlas.png','event_journal_patch.py',
+ 'deputy_support_patch.py','test_deputy_support.py','test_speed_hud_caranto.py','battle_speed_patch.py','test_battle_speed.py','victory_cheat_patch.py','test_caranto_arrival.py','test_event_journal.py','test_boss_reassign.py','test_campaign.py',
+ 'test_v184_events.py','test_v184_ops.py','test_v184_notebook.py',
+)
 CSC=Path('C:/Windows/Microsoft.NET/Framework/v4.0.30319/csc.exe')
 sys.path.insert(0,str(WORK))
 from archive import entries,decode
@@ -38,7 +48,9 @@ def build():
   archive='Data.pak' if name.endswith('.dat') else 'patch102.pak'
   raw=(GAME/archive).read_bytes();archives[archive]=sha(raw);source=unpack(raw)[name]
   patches.append(dict(name=name,archive=archive,delta=delta(source,b)))
- support=sorted({meta['source_sha256'],meta['output_sha256'],*[sha(p.read_bytes()) for p in WORK.glob('SteelEmpire-v*.exe')]})
+ previous=json.loads((ROOT/('output-'+PREVIOUS_TAG)/'patch-manifest.json').read_text(encoding='utf-8-sig'))
+ # Local pre-release with prestige and the first two reprisal variants.
+ support=sorted({'ae85806beb2967d5b08283cdf6173d5afa1f8967d5d9640b639c848c76907fa3',previous['engine']['target_sha256'],*previous['supported_executable_hashes'],meta['source_sha256'],meta['output_sha256'],*[sha(p.read_bytes()) for p in WORK.glob('SteelEmpire-v*.exe')]})
  assert 'CurrentVersion="'+VERSION+'"' in (WORK/'launcher/UpdateLauncher.cs').read_text(encoding='utf-8-sig')
  subprocess.run([str(CSC),'/nologo','/target:winexe','/platform:x86','/optimize+',
                  '/out:'+str(WORK/'launcher/SteelReworkLauncher.exe'),'/r:System.Windows.Forms.dll',
@@ -88,6 +100,9 @@ def build():
   if name=='CHANGELOG.md':body=body.replace('과거 실행 파일 스냅샷은 소스 ZIP의 역사 자료이며 단독 교체용 설치 패키지가 아닙니다.','원본 실행 파일·게임 데이터·과거 실행 파일 스냅샷은 공개 배포하지 않습니다.')
   text(docs/name,body)
  shutil.copy2(WORK/WORLD_GUIDE,docs/WORLD_GUIDE)
+ shutil.copy2(WORK/FIELD_GUIDE,docs/FIELD_GUIDE)
+ shutil.copy2(WORK/VISUAL_GUIDE,docs/VISUAL_GUIDE)
+ shutil.copy2(WORK/RAID_GUIDE,docs/RAID_GUIDE)
  # Strict allowlist: do not copy previous source bundles, extracted scripts, binaries or dumps.
  public=ROOT/('public-source-'+VERSION_TAG);public.mkdir(exist_ok=True)
  shutil.copy2(OUT/'README.md',public/'README.md')
@@ -104,7 +119,7 @@ def build():
  # Build tooling is useful, but requires the developer's private, owned game inputs.
  shutil.copy2(Path(__file__),public/'build_patch_release.py')
  allowed_public={'README.md','PatchEngine.cs','Install-Patch.ps1','Install-Patch.cmd','Restore-Patch.ps1','build_patch_release.py',*OWN_CS_SOURCES,'Launcher.cs','WideLauncher.cs','WideLauncherQHD.cs','third-party/cnc-ddraw-LICENSE.txt'}
- allowed_public.update('docs/'+name for name in ['CHANGELOG.md','확장캠페인-v090-사용법.txt','보스-아군배치-수정-v091.txt','유적수호대-v0150-사용법.txt','퀘스트개편-v0160-사용법.txt',WORLD_GUIDE])
+ allowed_public.update('docs/'+name for name in ['CHANGELOG.md','확장캠페인-v090-사용법.txt','보스-아군배치-수정-v091.txt','유적수호대-v0150-사용법.txt','퀘스트개편-v0160-사용법.txt',WORLD_GUIDE,FIELD_GUIDE,VISUAL_GUIDE,RAID_GUIDE])
  allowed_public.update('world-events/'+name for name in [*WORLD_EVENT_SOURCES,'README.md'])
  assert {p.relative_to(public).as_posix() for p in public.rglob('*') if p.is_file()}==allowed_public,'Unexpected public source file; inspect the version output before packaging'
  assets=ROOT/('assets-'+VERSION_TAG);assets.mkdir(exist_ok=True)
@@ -118,7 +133,77 @@ def build():
  text(ROOT/'build-report.json',json.dumps({p.name:dict(bytes=p.stat().st_size,sha256=sha(p.read_bytes())) for p in assets.iterdir()},indent=2))
  print((ROOT/'build-report.json').read_text(encoding='utf-8-sig'))
 
-README='''# 강철제국 리워크 — 원본 보유자용 패치 v0.17.0
+README='''# 강철제국 리워크 — 원본 보유자용 패치 v0.18.15
+
+## v0.18.15 전승과 용병단별 보복 레이드
+
+- 전투 중 F2 기본, F3 6배속, F4 10배속으로 행동 사이 대기와 전투 명령 처리를 조절합니다.
+- 포룸 관청에서 99레벨 용병·군단장이 전승해 13개 병과 중 하나의 Lv1로 재출발합니다. 이전 능력치에 따라 새 병과의 기본 능력치에 보너스를 받습니다.
+- 같은 용병단을 네 번째 격파할 때부터 승리마다 12% 확률로 세력별 보복대가 출현합니다. 블랙크로우와 화이트저스는 일반 전차, 레이크데빌은 항공 편대, 블랙파워는 대형 병기를 출격시킵니다.
+- 유적 연간 혜택을 받은 뒤 매월 15% 확률로 지역 보스 ‘일식의 파수기’가 등장합니다. 전용 전투 그림과 출현 삽화를 추가했습니다.
+- [전승과 레이드 플레이 가이드](docs/전승과-레이드-플레이가이드.md)에서 세력별 편성과 출격 방법을 확인할 수 있습니다.
+
+## v0.18.14 전투 대기 단축
+
+F3(6배속)·F4(10배속)에서 대기 중인 유닛의 행동 준비가 빨라집니다. F2는 기본 속도입니다.
+
+## v0.18.13 소장 급행 지시
+
+포룸에서 건축소장이 있으면 신축·증축, 연구소장이 있으면 기존·추가·상업 연구에서 급행을 선택할 수 있습니다. 비용 2배로 기간을 절반으로 줄입니다. 홀수 기간은 올림합니다. 기존 연구의 급행 추가금은 첫 연구비 차감 시점의 예산으로 계산합니다.
+
+## v0.18.12 전투 배속
+
+F2 기본, F3 6배속, F4 10배속입니다. 전투 화면 우측 상단에서 확인하세요.
+
+## v0.18.11 런처 업데이트
+
+최근 패치 요약을 런처에 표시합니다. 전체 패치 내역과 버그 제보 양식을 런처에서 열 수 있습니다.
+
+## v0.18.10 부군단장과 카란토
+
+부군단장의 지휘·특수능력을 군단장과 공유합니다. 댄서 부군단장은 현혹 성공률을 15%포인트 높입니다(최대 95%). 전투 우측 상단에 배속을 표시하며, 카란토 막사와 출격 목록에서 적 수비대를 제외합니다.
+
+## v0.18.9 전투 배속
+
+전투 중 F2 기본, F3 2배, F4 4배. 전투 스킵을 제거하고 카란토 충돌 기록의 이미지 처리 경로를 보완했습니다.
+
+## v0.18.8 카란토 방문 수정
+
+민간 군단이 카란토에 입장할 때 기존 수비대와 점령 상태를 유지합니다.
+
+## 현장 그림 안내
+
+- 의뢰·파견·유적·무역의 주요 선택창에 활동에 맞는 삽화를 표시합니다. 파견 전에는 실제 대장·동료 이름, 인원수와 성공률을 볼 수 있습니다.
+- 파견 현황에서 임무와 남은 날을 확인하고, 무역 센터에서 화물·목적지·담당 군단을 확인할 수 있습니다. 설계도 현황은 일반 19종과 전설 4종을 각각 집계합니다.
+- F8 작전 수첩의 진입 화면과 F9의 보스 제작 선택에 그림 안내를 추가했습니다.
+- 원본 Windows판에는 이 패치 하나로 설치할 수 있습니다. v0.18.3 사용자는 원본 실행 파일 백업이 있는 기존 게임 폴더를 선택하세요.
+
+v0.18.3 — 차량·항공기 판매 목록 복구
+- 원본 구매 화면이 열리는 23개 도시의 상점에 재고를 연결했습니다. 기본 설계도로 차량점의 고블린MK2, 항공점의 와이번MK2를 바로 구매할 수 있습니다. 기존 저장에도 적용됩니다.
+- 설계도를 얻은 추가 기체는 도시별 기존 품목과 지정 판매점에서 구입합니다. 웰크·에볼라쿰·샤르데나는 차량, 로제론·베른·스터핀은 항공 특약점입니다. 용병단 본거지의 별도 구매 메뉴도 이용할 수 있습니다.
+- 작전 수첩의 현지 기체 시장에서 판매 품목과 해금 여부를 조회합니다. 유적의 설계도 보상은 기본 기체를 건너뛰고 미발견 설계도를 지급합니다.
+
+v0.18.2 — 작전 수첩·무역 목적지·런처 편의 개선
+- F8 → 작전 수첩·민간 공연에서 도시와 주둔군을 찾고 이동을 명령할 수 있습니다.
+- 원래 저장 슬롯을 월드맵과 도시에서 열 수 있고, 월말에는 상환 비율을 선택하거나 천 겔더 단위로 직접 입력할 수 있습니다.
+- 공연에서 남은 관객 후보가 없을 때 다음 단계로 넘어갑니다. 세부 사용법은 docs/작전-수첩-v0182-변경안내.md에 있습니다.
+- 무역 계약에서 목적지를 고르고 매입가·판매가·차익을 확인합니다.
+- 런처에 화면 방식과 빠른 시작을 저장하며, 바주카 판매와 전문 소장의 능력 판정을 바로잡았습니다.
+
+v0.18.1 — 일반 기체 탑승·장비 에디터·항공 납품 복구
+
+- 이전 에디터가 빠뜨린 운전병·파일럿 자격을 기체 배치와 저장 불러오기 시 복구합니다.
+- 장비 에디터에서 정비창의 일반 기체도 확인할 수 있습니다. 배치된 장비의 명중·회피·기량 보정을 수정하면 승무원 기록에도 차이를 반영합니다.
+- 납품 후 남은 기체로 출격할 수 없는 항공군단은 포룸으로 귀환합니다. 이미 멈춘 항공군단은 해당 도시 공항의 출격 화면에서 포룸 귀환을 선택할 수 있습니다.
+
+v0.18.0 — 설계도·군단 정비·이벤트 연출
+- 보병 군단 인벤토리를 열면 호환 무기와 문장·훈장으로 빈 슬롯을 채웁니다.
+- 전설 전차·항공기 4종에 전용 전투 외형을 추가했습니다.
+- 도시·월드맵 오른쪽 위에 진행 목표를 표시하고, 파견 브리핑·추가 연구 아이콘·이벤트 삽화를 추가했습니다.
+- 장비 납품·수출에는 포룸 소속 군단에 배치한 기체의 현지 도착이 필요합니다.
+- 조합 기체 판매가는 제작비 환산액과 이동 거리에 따라 달라집니다.
+- 일반 장비는 설계도 해금 후 지정 용병단 수도에서 구매할 수 있습니다.
+
 
 v0.17.0 — 연간 행사·전설 설계도
 - 1·7월에는 점령 보수와 본거지 상납금, 3·9월에는 전투 경험치, 5·11월에는 배송 보수를 두 배로 받습니다.
@@ -330,7 +415,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\\Install-Patch.ps1 -GamePa
 
 설치 도구는 원본의 기존 바이트를 읽고 XOR 변경분·추가 코드를 적용하여 실행 파일을
 생성합니다. 게임 데이터도 원본 PAK에서 읽은 항목에 변경분을 적용하여 patch104.pak를
-생성합니다. 생성 결과는 검증된 v0.17.0 실행 파일 및 데이터 팩과 바이트 단위로 동일합니다.
+생성합니다. 생성 결과는 검증된 v0.18.15 실행 파일 및 데이터 팩과 바이트 단위로 동일합니다.
 인물 에디터용 기준 데이터도 사용자 PC에서 생성하며 에디터에는 내장하지 않습니다.
 ReworkCharacterTemplates.dat는 에디터 옆에 유지하고 재배포하지 마세요.
 
@@ -343,7 +428,7 @@ ReworkCharacterTemplates.dat는 에디터 옆에 유지하고 재배포하지 �
 
 ## 복원
 
-게임·런처·에디터 종료 후 새로 생성된 ReworkBackups/v0.17.0-delta-날짜 폴더의
+게임·런처·에디터 종료 후 새로 생성된 ReworkBackups/v0.18.15-delta-날짜 폴더의
 Restore-Patch.ps1을 PowerShell로 실행합니다. 원래 존재하던 파일을 복구하고
 이번에 추가한 파일을 제거합니다. 저장은 복원하지 않습니다. 구버전 복귀 전
 저장 파일도 별도로 백업하세요.
@@ -371,6 +456,7 @@ PatchSource는 원본 데이터 없는 설치 엔진·런처·에디터의 C# �
 '''
 WORLD_SOURCE_README='''# 신규 전역 이벤트 자체 작성 소스
 
+field_operations_atlas.png와 boss_profiles_atlas.png는 새 현장·기체 그림의 원본입니다. quest_art.py가 게임에서 읽는 QuestScenes.sqa를 생성합니다.
 world_event_simple_catalog.py는 38종의 단일 목표·자동 완료 사건 데이터입니다.
 world_event_catalog.py는 기존 진행 카드·보상의 호환성 유지를 위한 이전 사건 데이터입니다.
 world_event_state.py는 저장 상태, world_event_actions.py는 원본 함수 연결,
