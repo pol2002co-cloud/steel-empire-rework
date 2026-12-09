@@ -19,7 +19,7 @@ internal sealed class ReleaseInfo {
 
 internal static class UpdatePackage {
  public const string Repository="pol2002co-cloud/steel-empire-rework";
- public const string CurrentVersion="0.18.17";
+ public const string CurrentVersion="0.18.17.1";
  public const int MaxZipBytes=64*1024*1024;
  public static ReleaseInfo ParseRelease(string json) {
   var root=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json);
@@ -204,7 +204,7 @@ internal sealed class UpdateLauncher : Form {
   var notes=new GroupBox{Text="최근 패치 노트",Left=24,Top=285,Width=426,Height=124};
   Controls.Add(notes);
   notes.Controls.Add(new Label{Left=12,Top=24,Width=401,Height=48,
-   Text="v0.18.17  전승 병과 초상과 저장 복원\r\nv0.18.16  전투 행동 대기 배속 · 전승 지휘 효과 · 지휘관 13인\r\nv0.18.15  전승 · 용병단별 보복 · 일식의 파수기\r\nv0.18.14  전투 고배속 행동 대기 단축\r\nv0.18.13  소장 급행 건설·연구 (비용 2배, 기간 절반)\r\nv0.18.12  전투 배속 F2 기본 · F3 6배 · F4 10배"});
+   Text="v0.18.17.1  전승 병과 초상 · 기존 런처 업데이트 호환\r\nv0.18.16  전투 행동 대기 배속 · 전승 지휘 효과 · 지휘관 13인\r\nv0.18.15  전승 · 용병단별 보복 · 일식의 파수기\r\nv0.18.14  전투 고배속 행동 대기 단축\r\nv0.18.13  소장 급행 건설·연구 (비용 2배, 기간 절반)\r\nv0.18.12  전투 배속 F2 기본 · F3 6배 · F4 10배"});
   var history=new Button{Text="전체 패치 내역",Left=12,Top=78,Width=190,Height=32};
   var report=new Button{Text="버그 제보",Left=216,Top=78,Width=197,Height=32};
   notes.Controls.Add(history);notes.Controls.Add(report);

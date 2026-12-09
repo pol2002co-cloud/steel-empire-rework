@@ -14,6 +14,14 @@ public static class PatchEngine {
  static byte[] Apply(byte[] original,Dictionary<string,object> d){
   if(Hash(original)!=(string)d["source_sha256"])throw new InvalidDataException("Unsupported original file.");
   int length=Num(d["length"]);if(length<original.Length||length>16000000)throw new InvalidDataException("Invalid delta length.");
+  if(d.ContainsKey("insert_at")){
+   int at=Num(d["insert_at"]), count=Num(d["insert_length"]);
+   if(at<0||at>original.Length||count<1||count>length-original.Length)throw new InvalidDataException("Invalid insertion.");
+   byte[] shifted=new byte[original.Length+count];
+   Buffer.BlockCopy(original,0,shifted,0,at);
+   Buffer.BlockCopy(original,at,shifted,at+count,original.Length-at);
+   original=shifted;
+  }
   byte[] result=new byte[length];Buffer.BlockCopy(original,0,result,0,original.Length);
   int end=0;
   foreach(object entry in (IEnumerable)d["xor"]){

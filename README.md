@@ -1,10 +1,14 @@
-﻿# 강철제국 리워크 · 원본 보유자용 누적 패치 v0.18.17
+﻿# 강철제국 리워크 · 원본 보유자용 누적 패치 v0.18.17.1
+
+## v0.18.17.1 런처 업데이트 호환성
+
+v0.18.17의 전승 초상과 신규 지휘관을 포함한 누적판입니다. 기존 런처에서 읽을 수 있도록 초상 목록의 이동을 짧은 변경 명령으로 기록합니다.
 
 ## v0.18.17 전승 병과 초상
 
 포룸 관청에서 99레벨 대원을 전승시키면 선택한 13개 병과 중 해당 직업의 초상을 사용합니다. 이름과 고유 능력은 유지되며 저장 후 다시 불러와도 같은 직업의 모습으로 표시됩니다.
 
-[그림 통합 가이드 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17/SteelEmpire-Rework-v0.18.17-Guide.html) · [테스트 세이브 9종](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17/SteelEmpire-Rework-v0.18.17-TestSaves.zip)
+[그림 통합 가이드 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17.1/SteelEmpire-Rework-v0.18.17.1-Guide.html) · [테스트 세이브 9종](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17.1/SteelEmpire-Rework-v0.18.17.1-TestSaves.zip)
 
 ## v0.18.16 전승 지휘와 지휘관 영입
 
@@ -306,7 +310,7 @@ ReworkCharacterTemplates.dat는 에디터 옆에 유지하고 재배포하지 �
 
 ## 복원
 
-게임·런처·에디터 종료 후 새로 생성된 ReworkBackups/v0.18.17-delta-날짜 폴더의
+게임·런처·에디터 종료 후 새로 생성된 ReworkBackups/v0.18.17.1-delta-날짜 폴더의
 Restore-Patch.ps1을 PowerShell로 실행합니다. 원래 존재하던 파일을 복구하고
 이번에 추가한 파일을 제거합니다. 저장은 복원하지 않습니다. 구버전 복귀 전
 저장 파일도 별도로 백업하세요.

@@ -4,8 +4,9 @@ import base64, hashlib, json, shutil, struct, subprocess, sys, zipfile
 ROOT=Path(__file__).resolve().parent
 WORK=ROOT.parents[1]/'steel-rework'
 GAME=Path('C:/Games/DGGL/EoSteel_Win')
-VERSION='0.18.17'
-PREVIOUS_TAG='v01815'
+VERSION='0.18.17.1'
+GAMEPLAY_VERSION='0.18.17'
+PREVIOUS_TAG='v01817'
 VERSION_TAG='v'+VERSION.replace('.','')
 OUT=ROOT/('output-'+VERSION_TAG)
 OFFICER_GUIDE='전투배속·전승·지휘관-v01816.txt'
@@ -49,7 +50,20 @@ def build():
  for name,b in updated.items():
   archive='Data.pak' if name.endswith(('.dat','.spr')) else 'patch102.pak'
   raw=(GAME/archive).read_bytes();archives[archive]=sha(raw);source=unpack(raw)[name]
-  patches.append(dict(name=name,archive=archive,delta=delta(source,b)))
+  if name=='portrait.spr':
+   # The 13 new table entries shift all original sprite frames forward.
+   # Insert their width locally before producing XORs, keeping those frames untouched.
+   old_count=struct.unpack_from('<I',source,4)[0]
+   new_count=struct.unpack_from('<I',b,4)[0]
+   index_end=8+old_count*4
+   shift=(new_count-old_count)*4
+   assert source[:4]==b[:4]==b'_RLE' and new_count-old_count==13
+   assert source[index_end:]==b[index_end+shift:len(source)+shift]
+   baseline=source[:index_end]+bytes(shift)+source[index_end:]
+   change=delta(baseline,b)
+   change.update(source_sha256=sha(source),insert_at=index_end,insert_length=shift)
+  else:change=delta(source,b)
+  patches.append(dict(name=name,archive=archive,delta=change))
  previous=json.loads((ROOT/('output-'+PREVIOUS_TAG)/'patch-manifest.json').read_text(encoding='utf-8-sig'))
  # Local pre-release with prestige and the first two reprisal variants.
  support=sorted({'d64899e1cd654632c767c88a88e12f1b09658e3f6dc6e6f26ffc2eb94fecbfe0','ae85806beb2967d5b08283cdf6173d5afa1f8967d5d9640b639c848c76907fa3',previous['engine']['target_sha256'],*previous['supported_executable_hashes'],meta['source_sha256'],meta['output_sha256'],*[sha(p.read_bytes()) for p in WORK.glob('SteelEmpire-v*.exe')]})
@@ -86,7 +100,8 @@ def build():
  payload.append('SteelCharacterEditor.exe')
  subprocess.run([str(CSC),'/nologo','/target:winexe','/platform:x86','/optimize+', '/out:'+str(OUT/'payload/SteelEquipmentEditor.exe'),'/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Core.dll',str(source/'SaveModel.cs'),str(source/'EquipmentModel.cs'),str(source/'EquipmentEditor.cs')],check=True)
  payload.append('SteelEquipmentEditor.exe')
- manifest=dict(version=VERSION,gameplay_version=VERSION,engine=delta(original,engine),archives=archives,entries=patches,pak_sha256=sha(pak),supported_executable_hashes=support,payload={n:sha((OUT/'payload'/n).read_bytes()) for n in payload})
+ manifest=dict(version=VERSION,gameplay_version=GAMEPLAY_VERSION,engine=delta(original,engine),archives=archives,entries=patches,pak_sha256=sha(pak),supported_executable_hashes=support,payload={n:sha((OUT/'payload'/n).read_bytes()) for n in payload})
+ assert len(json.dumps(manifest,ensure_ascii=False,separators=(',',':')))<2097152, 'Previous launchers must be able to parse the manifest'
  text(OUT/'patch-manifest.json',json.dumps(manifest,ensure_ascii=False,separators=(',',':')))
  for name in ['Install-Patch.ps1','PatchEngine.cs']:text(OUT/name,(ROOT/name).read_text(encoding='utf-8-sig'))
  (OUT/'Install-Patch.cmd').write_text('@echo off\r\npowershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "%~dp0Install-Patch.ps1"\r\npause\r\n',encoding='ascii')
@@ -132,21 +147,25 @@ def build():
    for p in sorted(folder.rglob('*')):
     if p.is_file():z.write(p,p.relative_to(folder).as_posix())
   with zipfile.ZipFile(assets/name) as z:assert z.testzip() is None
- guide=WORK.parents[1]/f'강철제국-리워크-v{VERSION}-통합가이드.html'
- saves=WORK.parents[1]/f'강철제국-리워크-v{VERSION}-테스트세이브.zip'
+ guide=WORK.parents[1]/f'강철제국-리워크-v{GAMEPLAY_VERSION}-통합가이드.html'
+ saves=WORK.parents[1]/f'강철제국-리워크-v{GAMEPLAY_VERSION}-테스트세이브.zip'
  shutil.copy2(guide,assets/f'SteelEmpire-Rework-v{VERSION}-Guide.html')
  shutil.copy2(saves,assets/f'SteelEmpire-Rework-v{VERSION}-TestSaves.zip')
  text(assets/'SHA256SUMS.txt',''.join(sha(p.read_bytes())+'  '+p.name+'\n' for p in sorted(assets.iterdir()) if p.name!='SHA256SUMS.txt'))
  text(ROOT/'build-report.json',json.dumps({p.name:dict(bytes=p.stat().st_size,sha256=sha(p.read_bytes())) for p in assets.iterdir()},indent=2))
  print((ROOT/'build-report.json').read_text(encoding='utf-8-sig'))
 
-README='''# 강철제국 리워크 · 원본 보유자용 누적 패치 v0.18.17
+README='''# 강철제국 리워크 · 원본 보유자용 누적 패치 v0.18.17.1
+
+## v0.18.17.1 런처 업데이트 호환성
+
+v0.18.17의 전승 초상과 신규 지휘관을 포함한 누적판입니다. 기존 런처에서 읽을 수 있도록 초상 목록의 이동을 짧은 변경 명령으로 기록합니다.
 
 ## v0.18.17 전승 병과 초상
 
 포룸 관청에서 99레벨 대원을 전승시키면 선택한 13개 병과 중 해당 직업의 초상을 사용합니다. 이름과 고유 능력은 유지되며 저장 후 다시 불러와도 같은 직업의 모습으로 표시됩니다.
 
-[그림 통합 가이드 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17/SteelEmpire-Rework-v0.18.17-Guide.html) · [테스트 세이브 9종](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17/SteelEmpire-Rework-v0.18.17-TestSaves.zip)
+[그림 통합 가이드 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17.1/SteelEmpire-Rework-v0.18.17.1-Guide.html) · [테스트 세이브 9종](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17.1/SteelEmpire-Rework-v0.18.17.1-TestSaves.zip)
 
 ## v0.18.16 전승 지휘와 지휘관 영입
 
@@ -448,7 +467,7 @@ ReworkCharacterTemplates.dat는 에디터 옆에 유지하고 재배포하지 �
 
 ## 복원
 
-게임·런처·에디터 종료 후 새로 생성된 ReworkBackups/v0.18.17-delta-날짜 폴더의
+게임·런처·에디터 종료 후 새로 생성된 ReworkBackups/v0.18.17.1-delta-날짜 폴더의
 Restore-Patch.ps1을 PowerShell로 실행합니다. 원래 존재하던 파일을 복구하고
 이번에 추가한 파일을 제거합니다. 저장은 복원하지 않습니다. 구버전 복귀 전
 저장 파일도 별도로 백업하세요.
