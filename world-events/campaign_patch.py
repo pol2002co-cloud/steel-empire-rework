@@ -154,6 +154,23 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
     accept: jmp 0x41b475;
     defended: jmp 0x41b336;
     ''')
+    # The stock search skipped all aircraft, even the sole occupying force.
+    air_defender=code("""
+      cmp eax,2; jne defend;
+      mov eax,[edi+0x808]; cmp dword ptr [eax],1; jne skip;
+      cmp dword ptr [eax+0x18],3; je skip;
+      mov eax,[ebx+0x7c]; cmp dword ptr [eax+4],1; jb skip;
+      cmp dword ptr [eax+4],62; ja skip;
+      cmp dword ptr [eax+8],2; jb skip;
+      cmp dword ptr [eax+8],11; ja skip;
+      mov eax,[ecx]; cmp dword ptr [eax],12; jb skip;
+      cmp dword ptr [eax],20; ja skip;
+      cmp dword ptr [eax+0x14],0; je skip;
+      cmp dword ptr [eax+0x1c],0; jle skip;
+    defend: jmp 0x41b307;
+    skip: jmp 0x41b2fe
+    """)
+    patch(0x41b2f9,bytes.fromhex('83f8027509'),asm(f'jmp {air_defender}',0x41b2f9))
     patch(0x41b32d,bytes.fromhex('83fd0f0f8d3f010000'),asm(f'jmp {civilian_visit}',0x41b32d)+bytes([0x90])*4)
     # Stock town attachment expels every other faction before inserting an army.
     # A civilian visit must preserve the defenders and the occupation flag.

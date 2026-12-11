@@ -99,7 +99,8 @@ static void legacy_job_portrait(u32 p,u32 m){
  u32 job=V(p+0x38);if(job<1||job>13||job>V(m))return;
  u32 row=V(m+4)+(job-1)*0x4e4;
  if(V(row+0x38)!=job||!V(row+0xa8))return;
- V(p+0xa8)=V(row+0xa8);V(p+0xac)=V(row+0xac);V(p+0xb0)=V(row+0xb0);
+ if(V(p+8)==1)V(p+0xa8)=V(row+0xa8);
+ V(p+0xac)=V(row+0xac);V(p+0xb0)=V(row+0xb0);
 }
 EXPORT void SC we_restore_job_portrait(u32 p){
  legacy_job_portrait(p,V(0x4880e8));

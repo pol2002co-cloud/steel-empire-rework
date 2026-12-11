@@ -155,7 +155,8 @@ for kind in (1,3):
     w(u,candidate+0xa8,priorPortrait)
     assert invoke(u,'we_legacy_apply',candidate,job)
     row=ROWS+(job-1)*0x4e4
-    assert bytes(u.mem_read(candidate+0xa8,12))==bytes(u.mem_read(row+0xa8,12))
+    assert bytes(u.mem_read(candidate+0xac,8))==bytes(u.mem_read(row+0xac,8))
+    assert r(u,candidate+0xa8)==(priorPortrait if kind==3 else r(u,row+0xa8))
     assert r(u,candidate)==(100 if kind==3 else job)
 # Round trip actual native 0xa8 writer and full character reader for every
 # job. Only the empty equipment resolver is a boundary in this fixture.
@@ -172,7 +173,7 @@ for i in range(13):
     flags=r(u,p+0x80);w(u,p+0x80,flags|0x40000000)
     assert cdecl(0x415c90,p,rec)==rec
     assert cdecl(0x415db0,rec,restored)==restored
-    assert r(u,restored+0xa8)==r(u,ROWS+i*0x4e4+0xa8) and r(u,restored)==256+i
+    assert r(u,restored+0xa8)==r(u,p+0xa8) and r(u,restored)==256+i
     w(u,rec+0x80,flags);cdecl(0x415db0,rec,restored)
     assert r(u,restored+0xa8)==r(u,p+0xa8)
 print('PASS 26 class transfers, 13 native encode/decode round trips and ordinary portrait controls')

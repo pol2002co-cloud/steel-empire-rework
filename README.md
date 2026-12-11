@@ -1,4 +1,8 @@
-﻿# 강철제국 리워크 · 원본 보유자용 누적 패치 v0.18.17.1
+﻿# 강철제국 리워크 · 원본 보유자용 누적 패치 v0.18.17.2
+
+## v0.18.17.2 전승 외형과 도시 탈환
+
+전승한 영웅의 얼굴은 유지하고 병과 외형을 적용합니다. 적 항공부대가 점령한 도시에서는 수비대를 전투 대상으로 찾아 탈환 의뢰를 진행합니다.
 
 ## v0.18.17.1 런처 업데이트 호환성
 
@@ -8,7 +12,7 @@ v0.18.17의 전승 초상과 신규 지휘관을 포함한 누적판입니다. �
 
 포룸 관청에서 99레벨 대원을 전승시키면 선택한 13개 병과 중 해당 직업의 초상을 사용합니다. 이름과 고유 능력은 유지되며 저장 후 다시 불러와도 같은 직업의 모습으로 표시됩니다.
 
-[그림 통합 가이드 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17.1/SteelEmpire-Rework-v0.18.17.1-Guide.html) · [테스트 세이브 9종](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17.1/SteelEmpire-Rework-v0.18.17.1-TestSaves.zip)
+[그림 통합 가이드 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17.2/SteelEmpire-Rework-v0.18.17.2-Guide.html) · [테스트 세이브 9종](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.18.17.2/SteelEmpire-Rework-v0.18.17.2-TestSaves.zip)
 
 ## v0.18.16 전승 지휘와 지휘관 영입
 
