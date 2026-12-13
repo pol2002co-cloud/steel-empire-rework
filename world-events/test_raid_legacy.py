@@ -40,6 +40,18 @@ for profile,faction,kind,lead,ids,foot in profiles:
    special=next(m for m in ms if r(u,m+4)==16)
    assert r(u,special+0x54)==9200
    assert bytes(u.mem_read(special+12,32)).split(b"\0")[0].decode("cp949")=="일식의 파수기"
-for code in (20*256+55,29*256+45,28*256,24*256+100):
+for code in (20*256+55,41*256+45,28*256,24*256+100):
  u=guardian_fixture();assert not call(u,"battle",ARMY,code) and not u.frames
 print("PASS prestige and 16 native raid deployments, crew, weapons, faction and level boundaries")
+
+from ruin_guardians import RAIDS
+for raid in RAIDS[8:]:
+ u=guardian_fixture()
+ assert call(u,"battle",ARMY,raid.profile*256+60)
+ enemy=r(u,u.frames[0]+0x50)
+ assert Counter(r(u,m+4) for m in machines(u,enemy))==Counter(raid.machines)
+ assert len(people(u,enemy))==len(raid.machines)+len(raid.foot)
+ if raid.profile<=31:
+  lead=next(m for m in machines(u,enemy) if r(u,m+0x8c)==r(u,enemy+0x34))
+  assert r(u,lead+0x54)==(7500,8500,18000)[raid.profile-29]
+print("PASS 12 frontier deployments")

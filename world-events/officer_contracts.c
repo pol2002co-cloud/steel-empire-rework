@@ -15,7 +15,13 @@ static const char *officer_lines[]={
  "교각은 폭우를 견뎠소. 이젠 포격을 견디는 진지를 짓겠소. 병사들과 함께 가게 해 주시오.",
  "정전된 역전 광장에서 노래를 시작했더니 피란 행렬이 다시 움직였어요. 무대는 어디든 좋아요."
 };
+static int officer_retired(u32 id){
+ if(id<=14||id>277)return 0;
+ EXRuntime *rt=exp_get(0);
+ return rt&&(rt->save.retired[id/32]&(1u<<(id%32)));
+}
 static int officer_owned(u32 t,u32 id){
+ if(officer_retired(id))return 1;
  u32 h=V(t+0x50a4c);if(!h)return 0;
  for(u32 n=V(h),i=0;n&&n!=h&&i<V(t+0x50a50);n=V(n),i++){
   u32 p=V(n+8);if(p&&V(p)==id)return 1;
@@ -28,19 +34,30 @@ static u32 officer_template(u32 index){
  u32 p=V(m+4)+(id-1)*0x4e4;
  return V(p)==id&&V(p+0x38)==index+1?p:0;
 }
-EXPORT u32 SC we_officer_hire(u32 t,u32 index){
- u32 row=officer_template(index);
- if(!row||!t||t!=town(1)||now()<index*5||officer_owned(t,256+index))return 0;
- u32 price=20000+index*5000,h=V(t+0x50a4c);
+static u32 sign_contract(u32 t,u32 row,u32 price){
+ if(!t||!row||officer_owned(t,V(row)))return 0;
+ u32 h=V(t+0x50a4c);
  if(!h||!V(h+4)||V(V(h+4))!=h||V(resource(0))<price)return 0;
  u32 node=((Allocate)0x450452)(12);if(!node)return 0;
  u32 p=((Allocate)0x450452)(0x4e4);
  if(!p){((Release)0x4500e6)(node);return 0;}
  for(int i=0;i<0x4e4;i+=4)V(p+i)=V(row+i);
  V(p+8)=3;V(p+4)=V(p+0x10)=V(p+0x14)=0;
+ if(V(p)==277){
+    u32 manager=V(0x4880ec);
+    set_samurai(p);
+    if(!manager||!((T2)0x4162b0)(manager,83,p+0xb4)){
+        ((Release)0x4500e6)(p);((Release)0x4500e6)(node);return 0;
+    }
+ }
  u32 tail=V(h+4);V(node)=h;V(node+4)=tail;V(node+8)=p;
  V(tail)=node;V(h+4)=node;V(t+0x50a50)++;V(resource(0))-=price;
  return 1;
+}
+EXPORT u32 SC we_officer_hire(u32 t,u32 index){
+ u32 row=officer_template(index);
+ if(!row||!t||t!=town(1)||now()<index*5||officer_owned(t,256+index))return 0;
+ return sign_contract(t,row,20000+index*5000);
 }
 static void officer_menu(u32 parent,u32 t){
  for(int base=0;;){
@@ -48,13 +65,14 @@ static void officer_menu(u32 parent,u32 t){
   for(int j=0;j<n;j++){
    u32 k=base+j,p=officer_template(k);
    FMT(lines[j],"%s / %s / %s",legacy_jobs[k+1],p?(const char *)(p+0x18):"자료 없음",
-       officer_owned(t,256+k)?"계약 완료":now()<k*5?"도착 예정":"면담 가능");choices[j]=lines[j];
+       officer_retired(256+k)?"계약 종료":officer_owned(t,256+k)?"계약 완료":now()<k*5?"도착 예정":"면담 가능");choices[j]=lines[j];
   }
   choices[n]="다음 명단";choices[n+1]="닫기";
   int pick=scene_select(parent,ART_GARRISON,choices,n+2);if(pick<0||pick>n)return;
   if(pick==n){base=base+n<13?base+n:0;continue;}
   u32 k=base+pick,p=officer_template(k);if(!p){message(parent,"인물 자료를 확인하세요.");return;}
   char line[210];const char *name=(const char *)(p+0x18);
+  if(officer_retired(256+k)){scene_say(parent,35+k,name,"계약을 해지한 지휘관입니다.");continue;}
   if(officer_owned(t,256+k)){scene_say(parent,35+k,name,"이미 계약한 지휘관입니다.");continue;}
   if(now()<k*5){FMT(line,"도착까지 %d일. 포룸에 도착하면 이곳에서 면담할 수 있습니다.",k*5-now());scene_say(parent,35+k,name,line);continue;}
   scene_say(parent,35+k,name,officer_lines[k]);
@@ -78,7 +96,7 @@ static int officer_arrivals(u32 parent,EXRuntime *rt){
  int first=0,count=0;
  for(int i=0;i<13;i++)if((newcomers&(1u<<i))&&!officer_owned(town(1),256+i)){if(!count)first=i;count++;}
  if(!count)return 0;
- char line[128];FMT(line,"지휘관 %d명의 지원서가 도착했습니다. 포룸 관청의 의뢰/공연/이벤트에서 지휘관 영입을 선택하세요.",count);
+ char line[128];FMT(line,"지휘관 %d명의 지원서가 도착했습니다. 포룸 주점 또는 관청에서 영입할 수 있습니다.",count);
  scene_say(parent,35+first,"포룸 인사국",line);return 1;
 }
 

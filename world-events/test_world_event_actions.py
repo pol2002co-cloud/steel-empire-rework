@@ -20,10 +20,12 @@ def call(u,pc,*args,this=0):
  return u.reg_read(UC_X86_REG_EAX)
 
 def fixture():
- u=setup();u.mem_map(0,4096);cursor=0x5d0000
+ u=setup();u.mem_map(0,4096)
+ # Isolated emit must never replace live game code as .rework grows.
+ cursor=0x600000;u.mem_map(cursor,0x10000)
  def put(b):
   nonlocal cursor
-  pc=cursor;u.mem_write(pc,b);cursor=(pc+len(b)+15)&~15;return pc
+  pc=cursor;assert pc+len(b)<=0x610000;u.mem_write(pc,b);cursor=(pc+len(b)+15)&~15;return pc
  def patch(pc,old,new):u.mem_write(pc,old);u.mem_write(pc,new)
  if '--integrated' in sys.argv:u.actions=manifest['world_events']['actions']
  else:u.actions=A.emit(put,asm,lambda:cursor,patch)['world_event_actions']

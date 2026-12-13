@@ -1,6 +1,7 @@
 """Concert-only skip input and faster dancer performance progression."""
 
-PATCH_SITES = {0x44F245: 5, 0x44F486: 8, 0x44F939: 5}
+from concert_stage import SITES as STAGE_SITES
+PATCH_SITES = {**STAGE_SITES,0x44F245: 5, 0x44F486: 8, 0x44F939: 5}
 
 
 def emit(put, asm, address, patch):
@@ -43,7 +44,7 @@ def emit(put, asm, address, patch):
         mov dword ptr [esi+0x60],0;
     done:
         popad; popfd;
-        lea edi,[esi+0x40]; mov ebx,7;
+        mov edi,[esi+0x40]; mov ebx,10;
         jmp 0x44f48e
     ''')
     # Check each candidate at most once.  When the tavern's eligible guests

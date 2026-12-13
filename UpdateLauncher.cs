@@ -19,7 +19,7 @@ internal sealed class ReleaseInfo {
 
 internal static class UpdatePackage {
  public const string Repository="pol2002co-cloud/steel-empire-rework";
- public const string CurrentVersion="0.18.17.2";
+ public const string CurrentVersion="0.29.0";
  public const int MaxZipBytes=64*1024*1024;
  public static ReleaseInfo ParseRelease(string json) {
   var root=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json);
@@ -179,46 +179,7 @@ internal sealed class PlayProfile {
  }
 }
 
-internal sealed class UpdateLauncher : Form {
- readonly string dir=AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
- readonly ComboBox resolution=new ComboBox(),display=new ComboBox();
- readonly CheckBox quick=new CheckBox();readonly Button run=new Button(),update=new Button();readonly Label status=new Label();bool checking;
- string ProfilePath {get{return Path.Combine(dir,"SteelReworkLaunch.ini");}}
- public UpdateLauncher() {
-  Font=new Font("맑은 고딕",10);Text="강철제국 리워크 v"+UpdatePackage.CurrentVersion;ClientSize=new Size(476,433);
-  FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;StartPosition=FormStartPosition.CenterScreen;
-  var title=new Label{Text="강철제국 리워크",Left=22,Top=12,Width=280,Height=36,Font=new Font(Font.FontFamily,19,FontStyle.Bold)};
-  Controls.Add(title);Controls.Add(new Label{Text="v"+UpdatePackage.CurrentVersion,Left=330,Top=22,Width=115,TextAlign=ContentAlignment.MiddleRight});
-  foreach(var box in new[]{display,resolution}){box.DropDownStyle=ComboBoxStyle.DropDownList;Controls.Add(box);}
-  Controls.Add(new Label{Text="화면 방식",Left=24,Top=66});display.SetBounds(130,60,320,30);display.Items.AddRange(PlayProfile.Modes);
-  Controls.Add(new Label{Text="화면 비율",Left=24,Top=105});resolution.SetBounds(130,98,320,30);resolution.Items.AddRange(PlayProfile.Shapes);
-  quick.SetBounds(24,140,280,27);quick.Text="빠른 시작 · 오프닝 건너뛰기";Controls.Add(quick);
-  var reset=new Button{Text="기본값 복원"};reset.SetBounds(326,137,124,31);Controls.Add(reset);
-  ApplyProfile(PlayProfile.Read(ProfilePath));reset.Click+=delegate{try{var p=new PlayProfile();p.Save(ProfilePath);ApplyProfile(p);}catch(Exception e){MessageBox.Show(this,e.Message,"설정 저장");}};
-  status.SetBounds(24,180,426,45);Controls.Add(status);
-  run.SetBounds(24,235,250,39);run.Text="게임 실행";Controls.Add(run);run.Click+=delegate{Launch();};AcceptButton=run;
-  update.SetBounds(288,235,162,39);update.Text="업데이트 확인";Controls.Add(update);update.Click+=delegate{Check();};Shown+=delegate{Check();};
- }
- protected override void OnLoad(EventArgs e){
-  base.OnLoad(e);
-  var notes=new GroupBox{Text="최근 패치 노트",Left=24,Top=285,Width=426,Height=124};
-  Controls.Add(notes);
-  notes.Controls.Add(new Label{Left=12,Top=24,Width=401,Height=48,
-   Text="v0.18.17.2  영웅 얼굴 유지 · 항공 수비대 도시 탈환\r\nv0.18.16  전투 행동 대기 배속 · 전승 지휘 효과 · 지휘관 13인\r\nv0.18.15  전승 · 용병단별 보복 · 일식의 파수기\r\nv0.18.14  전투 고배속 행동 대기 단축\r\nv0.18.13  소장 급행 건설·연구 (비용 2배, 기간 절반)\r\nv0.18.12  전투 배속 F2 기본 · F3 6배 · F4 10배"});
-  var history=new Button{Text="전체 패치 내역",Left=12,Top=78,Width=190,Height=32};
-  var report=new Button{Text="버그 제보",Left=216,Top=78,Width=197,Height=32};
-  notes.Controls.Add(history);notes.Controls.Add(report);
-  history.Click+=delegate{OpenProjectPage("/releases");};
-  report.Click+=delegate{
-   string body="게임 버전: v"+UpdatePackage.CurrentVersion+"\r\n\r\n발생한 도시 또는 화면\r\n\r\n재현 순서\r\n1. \r\n\r\n기대한 결과\r\n\r\n실제 결과 및 오류 문구\r\n";
-   OpenProjectPage("/issues/new?title="+Uri.EscapeDataString("[버그] ")+"&body="+Uri.EscapeDataString(body));
-  };
- }
- void OpenProjectPage(string path){
-  try{Process.Start(new ProcessStartInfo("https://github.com/"+UpdatePackage.Repository+path){UseShellExecute=true});}
-  catch(Exception ex){MessageBox.Show(this,"기본 브라우저를 열 수 없습니다.\r\n"+ex.Message,"강철제국 리워크");}
- }
- void ApplyProfile(PlayProfile p){display.SelectedIndex=p.Mode;resolution.SelectedIndex=p.Shape;quick.Checked=p.Quick;}
+internal sealed partial class UpdateLauncher : Form {
  void Launch() {
   try {
    using(var gate=new Mutex(false,"Local\\SteelEmpireWideLauncher")){
@@ -226,45 +187,51 @@ internal sealed class UpdateLauncher : Form {
     if(!held)throw new IOException("다른 런처가 게임을 실행 중입니다.");
     try{
      if(UpdatePackage.GameBusy(dir,Process.GetCurrentProcess().Id,false))throw new IOException("이미 실행 중인 게임을 종료한 뒤 다시 실행해 주세요.");
-     var p=new PlayProfile{Shape=resolution.SelectedIndex,Mode=display.SelectedIndex,Quick=quick.Checked};
+     var p=new PlayProfile{Shape=profile.Shape,Mode=profile.Mode,Quick=profile.Quick};
      string cfg=Path.Combine(dir,"SteelReworkDisplay.ini"),ini=Path.Combine(dir,"ddraw.ini"),exe=Path.Combine(dir,"SteelRework.exe");
      if(!File.Exists(exe)||!File.Exists(ini)||!File.Exists(Path.Combine(dir,"ddraw.dll")))throw new IOException("게임이 설치된 폴더에서 실행해 주세요.");
      PlayProfile.Write(cfg,p.Configure(File.ReadAllText(ini,Encoding.Default),Screen.FromControl(this).WorkingArea),Encoding.Default);
      p.Save(ProfilePath);
      var start=new ProcessStartInfo(exe){WorkingDirectory=dir,UseShellExecute=false};
      start.EnvironmentVariables["CNC_DDRAW_CONFIG_FILE"]=cfg;start.EnvironmentVariables["STEEL_REWORK_QUICK_START"]=p.Quick?"1":"0";
-     using(var process=Process.Start(start)){} status.Text="실행 설정을 저장했습니다.";
+     if(!offline)using(var process=Process.Start(start)){} Status("실행 설정 저장 완료",true);
     }finally{gate.ReleaseMutex();}
    }
   }catch(Exception ex){MessageBox.Show(this,ex.Message,"실행 안내");}
  }
  void Check() {
-  if(checking)return;checking=true;update.Enabled=false;status.Text="GitHub 최신 버전을 확인하고 있습니다…";
+  if(checking||offline)return;checking=true;update.Enabled=false;Status("업데이트 확인 중…",false);
   var worker=new BackgroundWorker();string stage=null;ReleaseInfo release=null;string hash=null;
   worker.DoWork+=delegate {
    ServicePointManager.SecurityProtocol=(SecurityProtocolType)3072;
    stage=Path.Combine(Path.GetTempPath(),"SteelReworkUpdate-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(stage);
    string json=Path.Combine(stage,"release.json");UpdatePackage.Download("https://api.github.com/repos/"+UpdatePackage.Repository+"/releases/latest",json,2*1024*1024);release=UpdatePackage.ParseRelease(File.ReadAllText(json,Encoding.UTF8));
-   if(release.Version<=new Version(UpdatePackage.CurrentVersion))return;
+   if(!Newer(release.Version))return;
    if(UpdatePackage.GameBusy(dir,Process.GetCurrentProcess().Id))throw new IOException("새 버전 "+release.Tag+"이 있습니다. 게임·다른 런처·에디터를 종료한 뒤 업데이트 확인을 눌러 주세요.");
    string sums=Path.Combine(stage,"SHA256SUMS.txt"),zip=Path.Combine(stage,"patch.zip");
    UpdatePackage.Download(release.HashUrl,sums,1024*1024);hash=UpdatePackage.ExpectedHash(File.ReadAllText(sums,Encoding.UTF8),release.ZipName);
    UpdatePackage.Download(release.ZipUrl,zip,UpdatePackage.MaxZipBytes);UpdatePackage.Verify(zip,release.ZipSize,hash);
   };
   worker.RunWorkerCompleted+=delegate(object sender,RunWorkerCompletedEventArgs e) {
-   checking=false;update.Enabled=true;run.Enabled=true;
-   if(e.Error!=null){status.Text="업데이트 확인을 마치지 못했습니다. "+e.Error.Message;return;}
-   if(release.Version<=new Version(UpdatePackage.CurrentVersion)){status.Text="최신 버전입니다. v"+UpdatePackage.CurrentVersion;Directory.Delete(stage,true);return;}
+   if(IsDisposed||Disposing)return;checking=false;update.Enabled=true;
+   if(e.Error!=null){Status("업데이트 확인 실패",false,e.Error.Message);ClearStage(stage);return;}
+   if(!Newer(release.Version)){Status("설치 가능한 새 버전 없음",true);ClearStage(stage);return;}
    try {
-    if(UpdatePackage.GameBusy(dir,Process.GetCurrentProcess().Id)){status.Text="게임 종료 후 업데이트 확인을 눌러 주세요.";Directory.Delete(stage,true);return;}
+    if(UpdatePackage.GameBusy(dir,Process.GetCurrentProcess().Id)){Status("게임 종료 후 다시 확인",false);ClearStage(stage);return;}
     string workerPath=Path.Combine(stage,"SteelReworkUpdateWorker.exe");File.Copy(Application.ExecutablePath,workerPath);
     string args="--apply "+UpdatePackage.Quote(stage)+" "+UpdatePackage.Quote(dir)+" "+Process.GetCurrentProcess().Id+" "+hash+" "+release.Version+" "+release.ZipSize;
     Process.Start(new ProcessStartInfo(workerPath,args){UseShellExecute=false,WorkingDirectory=stage});Application.Exit();
-   }catch(Exception ex){status.Text="자동 설치를 시작하지 못했습니다.";MessageBox.Show(this,ex.Message,"업데이트 오류");}
+   }catch(Exception ex){Status("설치 시작 실패",false,ex.Message);ClearStage(stage);MessageBox.Show(this,ex.Message,"업데이트 오류");}
   };worker.RunWorkerAsync();
  }
+ static void ClearStage(string path){
+  try{if(path!=null&&Path.GetFileName(path).StartsWith("SteelReworkUpdate-",StringComparison.Ordinal)&&
+    String.Equals(Path.GetDirectoryName(path),Path.GetTempPath().TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))
+     Directory.Delete(path,true);}catch(IOException){}catch(UnauthorizedAccessException){}
+ }
+ [DllImport("user32.dll")] internal static extern bool SetProcessDPIAware();
  [STAThread] static int Main(string[] args) {
-  try {if(args.Length>0&&args[0]=="--apply")return UpdatePackage.Apply(args);Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new UpdateLauncher());return 0;}
+  try {if(args.Length>0&&args[0]=="--apply")return UpdatePackage.Apply(args);SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new UpdateLauncher());return 0;}
   catch(Exception ex){MessageBox.Show(ex.Message,"강철제국 업데이트 오류",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
  }
 }

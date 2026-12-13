@@ -149,7 +149,7 @@ assert bytes(u.mem_read(state(u)+340,56))==active
 checks+=1
 # Monthly regional roll requires a previous ruin benefit.
 u=ready_save();s=state(u);advance(u,1);assert r(u,s+340)==0
-w(u,visit(u)+4,1);w(u,s+8,3);advance(u,30)
+w(u,visit(u)+4,1);w(u,s+408,999);w(u,s+8,3);advance(u,30)
 assert r(u,s+340)==3 and 85<=r(u,s+348)<=90
 checks+=1
 # Open both features from the actual office menu. A retreat allows a retry.
@@ -160,13 +160,15 @@ assert invoke(u,'we_building_services',PARENT,office) and not u.data['answers']
 assert r(u,HEROES+0x38)==10 and r(u,HEROES+0x48)==1
 w(u,s+340,3);w(u,s+344,25);w(u,s+348,87)
 station(u,army(1),25)
-for outcome in (2,3):
- u.data['answers']=[4,0]
+for outcome,profile in ((2,23),(3,23)):
+ u.data['answers']=[4,0,0]
  assert invoke(u,'we_building_services',PARENT,office) and not u.data['answers']
- assert u.data['battles'][-1]==(army(1),23*256+87),u.data['battles'][-1]
+ assert u.data['battles'][-1]==(army(1),profile*256+87),u.data['battles'][-1]
  w(u,G+81*4,outcome);invoke(u,'we_tick',PARENT)
- assert r(u,s+340)==(3 if outcome==2 else 0) and r(u,s+392)==0
-assert r(u,s+360)==r(u,HOURS)//24+90
+ assert r(u,s+340)==(0 if outcome==3 else 3) and r(u,s+392)==0
+ if profile==23 and outcome==3:
+  assert save(u);load(u);s=state(u);assert not r(u,s+1056) and r(u,s+1064)==1
+assert r(u,s+404)==r(u,HOURS)//24+90 and r(u,s+1064)==1
 checks+=1
 # For new encounters, only Black Power rolls the two giant variants.
 for home,pressure in ((66,2),(65,1),(67,3),(71,5),(69,4),(63,0)):
@@ -195,7 +197,7 @@ for home,normal,title in ((66,24,"블랙크로우"),(65,25,"화이트저스"),(6
    w(u,s+offset,value)
   assert save(u);load(u);station(u,army(1),25)
   for result in (2,3):
-   u.data['answers']=[4,0]
+   u.data['answers']=[4,0,0]
    assert invoke(u,'we_building_services',PARENT,office)
    assert u.data['battles'][-1]==(army(1),profile*256+36),(home,saved_kind,profile)
    assert title in str(u.data['texts']),u.data['texts']
@@ -305,3 +307,10 @@ load(u)
 assert r(u,state(u)+16)==research|(2<<5)
 assert invoke(u,'we_research_wages',100000)==85000
 print("PASS research and trade flags survive native save/load")
+
+u=ready_save();ptr=state(u)
+w(u,ptr+632,25);w(u,ptr+1012,1+(26<<8));w(u,ptr+664,3400)
+assert save(u)==1
+load(u)
+assert r(u,state(u)+1012)==6657 and r(u,state(u)+632)==25
+print('PASS next destination preserved through integrated save and load')

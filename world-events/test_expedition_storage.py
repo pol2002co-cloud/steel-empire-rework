@@ -50,7 +50,7 @@ typedef u32 (*Allocate)(u32);typedef void (*Release)(u32);
 #define E_NATIVE_SAVE '''+meta['native_save']+'''
 #include "expedition_storage.h"
 __declspec(dllexport) int SC save(u32 slot,u32 p,u32 n){return es_save(slot,(void *)p,n);}
-__declspec(dllexport) int SC load(u32 slot,u32 p,u32 n){return es_load(slot,(void *)p,n);}
+__declspec(dllexport) int SC load(u32 slot,u32 p,u32 n){u32 stored=0;return es_load(slot,(void *)p,n,&stored);}
 __declspec(dllexport) u32 SC crc(u32 p,u32 n){return es_crc((void *)p,n);}
 '''
   (folder/'probe.c').write_text(cp949_source(source),encoding='utf8')
@@ -130,7 +130,16 @@ def call(u,name,*args):
 
 payload=bytes(range(64))
 u=fixture();u.mem_write(DATA,b'123456789');assert call(u,'crc',DATA,9)==zlib.crc32(b'123456789');checks+=1
-for n in (4,64,2048,8192):
+for size in (340,396,400,620,984,1000):
+ u=fixture()
+ prefix=bytes(i%251 for i in range(size))
+ u.mem_write(DATA,prefix)
+ assert call(u,'save',0,DATA,size)==1
+ u.mem_write(OUTPUT,bytes(1080))
+ assert call(u,'load',0,OUTPUT,1080)==1
+ assert bytes(u.mem_read(OUTPUT,1080))==prefix+bytes(1080-size)
+ checks+=1
+for n in (4,64,1000,2048,8192):
  u=fixture();data=bytes(i%251 for i in range(n));u.mem_write(DATA,data);other=bytes(u.q['files']['Steel1.Sav'])
  assert call(u,'save',0,DATA,n)==1
  saved=bytes(u.q['files']['Steel0.Sav']);f=struct.unpack('<8I',saved[-32:]);assert f[:4]==(0x58504553,0x31564153,1,n)
@@ -225,11 +234,11 @@ int main(void){
  lock=CreateFileA(names[0],GENERIC_READ,FILE_SHARE_READ,0,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,0);CHECK(lock!=INVALID_HANDLE_VALUE);
  CHECK(es_save(0,state,sizeof(state))==0);CHECK(CloseHandle(lock));CHECK(exact(names[0],"ORIGINAL"));
  fail_native=1;CHECK(es_save(0,state,sizeof(state))==0);CHECK(exact(names[0],"ORIGINAL"));fail_native=0;
- CHECK(es_save(0,state,sizeof(state))==1);memset(out,0,sizeof(out));CHECK(es_load(0,out,sizeof(out))==1);CHECK(!memcmp(out,state,sizeof(out)));
- f=fopen(names[0],"r+b");CHECK(f!=0);CHECK(fseek(f,200,SEEK_SET)==0);CHECK(fputc('B',f)!=EOF);CHECK(fclose(f)==0);CHECK(es_load(0,out,sizeof(out))==1);
- f=fopen(names[0],"r+b");CHECK(f!=0);CHECK(fseek(f,1296,SEEK_SET)==0);CHECK(fputc('Z',f)!=EOF);CHECK(fclose(f)==0);memset(out,0xcc,sizeof(out));CHECK(es_load(0,out,sizeof(out))==-1);CHECK(out[0]==0xccccccccu);
+ CHECK(es_save(0,state,sizeof(state))==1);memset(out,0,sizeof(out));CHECK(es_load(0,out,sizeof(out),&(u32){0})==1);CHECK(!memcmp(out,state,sizeof(out)));
+ f=fopen(names[0],"r+b");CHECK(f!=0);CHECK(fseek(f,200,SEEK_SET)==0);CHECK(fputc('B',f)!=EOF);CHECK(fclose(f)==0);CHECK(es_load(0,out,sizeof(out),&(u32){0})==1);
+ f=fopen(names[0],"r+b");CHECK(f!=0);CHECK(fseek(f,1296,SEEK_SET)==0);CHECK(fputc('Z',f)!=EOF);CHECK(fclose(f)==0);memset(out,0xcc,sizeof(out));CHECK(es_load(0,out,sizeof(out),&(u32){0})==-1);CHECK(out[0]==0xccccccccu);
  CHECK(es_save(0,state,sizeof(state))==1);f=fopen(names[0],"r+b");CHECK(f!=0);CHECK(fseek(f,0,SEEK_END)==0);CHECK(ftell(f)==1296+sizeof(state)+32);CHECK(fclose(f)==0);
- CHECK(write_native(1,names[1])==1);CHECK(es_load(1,out,sizeof(out))==0);
+ CHECK(write_native(1,names[1])==1);CHECK(es_load(1,out,sizeof(out),&(u32){0})==0);
  search=FindFirstFileA("SEP*.tmp",&found);CHECK(search==INVALID_HANDLE_VALUE);
  printf("PASS real Windows storage: %d checks\n",count);return 0;
 }

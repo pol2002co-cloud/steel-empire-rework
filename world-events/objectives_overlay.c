@@ -190,6 +190,7 @@ EXPORT void SC we_objectives_draw(u32 parent) {
     surface=V(parent+0x14);
     if(!surface) return;
 
+    if(V(parent)==0x461954)route_field(parent,surface);
     lines.count=0;
     hud_native(&lines);
     hud_rework(&lines);

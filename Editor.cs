@@ -8,11 +8,11 @@ namespace SteelEditor {
  public sealed class Editor : Form {
   SaveModel model; Person person; bool loading; int sortColumn=-1; bool descending;
   TextBox search=new TextBox(); ListView list=new ListView();
-  Label title=new Label(), info=new Label(), footer=new Label();
+  Label title=new Label(), lockedJob=new Label(), info=new Label(), footer=new Label();
   ComboBox job=new ComboBox(),state=new ComboBox(); Dictionary<int,NumericUpDown> inputs=new Dictionary<int,NumericUpDown>();
   CheckedListBox leadership=new CheckedListBox(),specials=new CheckedListBox();
   public Editor(string path){
-   Text="강철제국 인물 에디터 v0.10.0";Size=new Size(1120,810);MinimumSize=new Size(1050,760);StartPosition=FormStartPosition.CenterScreen;
+   Text="강철제국 인물 에디터 v0.26.0-dev";Size=new Size(1120,810);MinimumSize=new Size(1050,760);StartPosition=FormStartPosition.CenterScreen;
    Font=new Font("맑은 고딕",10);BackColor=Color.FromArgb(244,247,251);
    var head=new Label{Text="강철제국  /  인물 에디터",Dock=DockStyle.Top,Height=64,BackColor=Color.FromArgb(25,40,64),ForeColor=Color.White,Font=new Font(Font.FontFamily,20,FontStyle.Bold),Padding=new Padding(20,12,0,0)};Controls.Add(head);
    var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=56,Padding=new Padding(12,8,0,0)};
@@ -31,7 +31,10 @@ namespace SteelEditor {
    var right=new Panel{Dock=DockStyle.Fill,Padding=new Padding(18),AutoScroll=true};split.Panel2.Controls.Add(right);
    title.SetBounds(18,12,520,38);title.Font=new Font(Font.FontFamily,16,FontStyle.Bold);right.Controls.Add(title);
    int y=60;
-   right.Controls.Add(new Label{Text="병과 (배치 해제 후 변경)",Left=20,Top=y+4,Width=235});job.SetBounds(270,y,215,30);job.DropDownStyle=ComboBoxStyle.DropDownList;job.Items.AddRange(SaveModel.Classes.Skip(1).ToArray());right.Controls.Add(job);y+=39;
+   right.Controls.Add(new Label{Text="병과 (장비·배치 해제 후 변경)",Left=20,Top=y+4,Width=235});job.SetBounds(270,y,215,30);job.DropDownStyle=ComboBoxStyle.DropDownList;job.Items.AddRange(SaveModel.Classes.Skip(1).ToArray());right.Controls.Add(job);
+   lockedJob.SetBounds(270,y,215,26);lockedJob.TextAlign=ContentAlignment.MiddleLeft;
+   lockedJob.BackColor=Color.FromArgb(226,234,244);lockedJob.ForeColor=Color.FromArgb(25,40,64);
+   lockedJob.Padding=new Padding(6,0,0,0);lockedJob.Visible=false;right.Controls.Add(lockedJob);y+=39;
    foreach(Stat s in SaveModel.Stats){var lab=new Label{Text=s.Name,Left=20,Top=y+4,Width=235,Height=28};var n=new NumericUpDown{Left=270,Top=y,Width=215,Minimum=s.Min,Maximum=s.Max,ThousandsSeparator=true};inputs.Add(s.Offset,n);right.Controls.Add(lab);right.Controls.Add(n);y+=39;}
    foreach(var pair in new[]{new {Box=leadership,Title="지휘능력",Names=SaveModel.Leadership},new {Box=specials,Title="특수능력",Names=SaveModel.Specials}}){
     right.Controls.Add(new Label{Text=pair.Title,Left=20,Top=y+4,Width=130});
@@ -52,9 +55,10 @@ namespace SteelEditor {
    if(path!=null)LoadFile(path);else{title.Text="저장 파일을 열어 주세요";info.Text="게임을 종료하고 Steel0.Sav 등의 저장 파일을 여세요. 이름으로 검색할 수 있습니다.";}
   }
   void AddButton(Control parent,string text,Action action){var b=new Button{Text=text,AutoSize=true,Height=34,Margin=new Padding(4),Padding=new Padding(7,2,7,2)};b.Click+=delegate{try{action();}catch(Exception ex){MessageBox.Show(this,ex.Message,"작업을 완료하지 못했습니다",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};parent.Controls.Add(b);}
-  bool ApplyCurrent(){if(person==null||loading)return true;try{var values=new Dictionary<int,int>();foreach(var pair in inputs)if((int)pair.Value.Value!=model.Get(person,pair.Key))values.Add(pair.Key,(int)pair.Value.Value);if(job.SelectedIndex>=0&&job.SelectedIndex+1!=model.Get(person,0x38))values.Add(0x38,job.SelectedIndex+1);ReadAbilities(values,leadership,0x7c);ReadAbilities(values,specials,0x80);int st=state.SelectedIndex-1;if(values.Count>0||st!=-1||model.NeedsClassRepair(person))model.Apply(person,values,st);SelectPerson(person);UpdateFooter();return true;}catch(Exception e){MessageBox.Show(this,e.Message,"입력 확인");return false;}}
+  bool ApplyCurrent(){if(person==null||loading)return true;try{var values=new Dictionary<int,int>();foreach(var pair in inputs)if((int)pair.Value.Value!=model.Get(person,pair.Key))values.Add(pair.Key,(int)pair.Value.Value);if(job.SelectedIndex>=0&&job.SelectedIndex+1!=model.Job(person))values.Add(0x38,job.SelectedIndex+1);ReadAbilities(values,leadership,0x7c);ReadAbilities(values,specials,0x80);int st=state.SelectedIndex-1;if(values.Count>0||st!=-1||model.NeedsClassRepair(person))model.Apply(person,values,st);SelectPerson(person);UpdateFooter();return true;}catch(Exception e){MessageBox.Show(this,e.Message,"입력 확인");return false;}}
   void ReadAbilities(Dictionary<int,int> values,CheckedListBox box,int offset){int mask=(1<<box.Items.Count)-1;int value=model.Get(person,offset)&~mask;for(int i=0;i<box.Items.Count;i++)if(box.GetItemChecked(i))value|=1<<i;if(value!=model.Get(person,offset))values.Add(offset,value);}
-  void SelectPerson(Person p){loading=true;person=p;title.Text=p.Name+" · "+(p.Outside?"포룸 밖 인물":p.Companion?"동료":"대기 용병");foreach(Stat s in SaveModel.Stats){int v=model.Get(p,s.Offset);inputs[s.Offset].Minimum=Math.Min(s.Min,v);inputs[s.Offset].Maximum=Math.Max(s.Max,v);inputs[s.Offset].Value=v;}for(int i=0;i<leadership.Items.Count;i++)leadership.SetItemChecked(i,(model.Get(p,0x7c)&(1<<i))!=0);for(int i=0;i<specials.Items.Count;i++)specials.SetItemChecked(i,(model.Get(p,0x80)&(1<<i))!=0);job.SelectedIndex=model.Get(p,0x38)-1;job.Enabled=model.CanClass(p);state.SelectedIndex=0;state.Enabled=model.CanState(p);info.Text=model.StateRestriction(p);loading=false;}
+  void SelectPerson(Person p){loading=true;person=p;title.Text=p.Name+" · "+(p.Outside?"포룸 밖 인물":p.Companion?"동료":"대기 용병");foreach(Stat s in SaveModel.Stats){int v=model.Get(p,s.Offset);inputs[s.Offset].Minimum=Math.Min(s.Min,v);inputs[s.Offset].Maximum=Math.Max(s.Max,v);inputs[s.Offset].Value=v;}for(int i=0;i<leadership.Items.Count;i++)leadership.SetItemChecked(i,(model.Get(p,0x7c)&(1<<i))!=0);for(int i=0;i<specials.Items.Count;i++)specials.SetItemChecked(i,(model.Get(p,0x80)&(1<<i))!=0);job.SelectedIndex=model.Job(p)-1;job.Visible=job.Enabled=model.CanClass(p);
+   lockedJob.Text=model.ClassName(p)+"  ·  변경 잠김";lockedJob.Visible=!job.Enabled;state.SelectedIndex=0;state.Enabled=model.CanState(p);info.Text=model.StateRestriction(p);loading=false;}
   void RefreshList(){loading=true;list.BeginUpdate();list.Items.Clear();if(model!=null)foreach(var p in VisiblePeople()){var row=new ListViewItem(new string[]{p.Name,model.ClassName(p),model.Get(p,0x48).ToString(),(p.Outside?"[포룸 밖] ":"")+model.State(p)});row.Tag=p;if(model.IsChanged(p)){row.Text=p.Name+" *";row.ForeColor=Color.DarkBlue;}list.Items.Add(row);if(p==person)row.Selected=true;}list.EndUpdate();loading=false;}
   IEnumerable<Person> VisiblePeople(){
    var people=model.People.Where(p=>p.Name.IndexOf(search.Text,StringComparison.CurrentCultureIgnoreCase)>=0);

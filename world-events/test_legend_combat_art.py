@@ -4,7 +4,7 @@ from test_boss_facing import (
     UC_HOOK_CODE, UC_X86_REG_ESP, UC_X86_REG_EAX, surface, manifest,
 )
 from archive import SRC, decode, entries
-from legend_combat_art import CHASSIS
+from legend_combat_art import VARIANTS
 from legend_machines import MODELS
 import struct
 
@@ -16,7 +16,7 @@ archive = (SRC / 'Machine.pak').read_bytes()
 records = {name.lower(): (f, o, s) for name, f, o, s, _ in entries(archive)}
 cases = 0
 
-for model, chassis in zip((*MODELS, dict(name="일식의 파수기",base_id=16)), (*CHASSIS, "tkk")):
+for model, chassis, prefix in VARIANTS:
     u = setup()
     u.mem_map(resource_base, 0x40000)
     u.mem_map(0, 4096)
@@ -59,7 +59,7 @@ for model, chassis in zip((*MODELS, dict(name="일식의 파수기",base_id=16))
             for action, local in (('std',0x164),('sht',0x1c4)):
                 name = f'{chassis}{direction}{action}.nr2'
                 frame = part+local
-                data = int(assets[("eclipse-" if model["name"]=="일식의 파수기" else "")+name],16) if legendary else cache[name][0]
+                data = int(assets[prefix+name],16) if legendary else cache[name][0]
                 assert r(u,frame+0x58) == data+52 and r(u,frame+0x54) == 0
                 stock = cache[name][1]
                 count = struct.unpack_from('<I',stock,4)[0]

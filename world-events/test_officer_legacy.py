@@ -17,18 +17,18 @@ FAR=NEAR+0x800
 PKT=FAR+0x800
 
 u=ready(heroes=0,generics=0)
-u.mem_map(CM,0x60000);w(u,0x4880e8,CM);w(u,CM,268);w(u,CM+4,ROWS)
+u.mem_map(CM,0x60000);w(u,0x4880e8,CM);w(u,CM,278);w(u,CM+4,ROWS)
 pak=(ROOT/'package/patch104.pak').read_bytes()
 def asset(name):
     nm,flag,pos,n,_=next(e for e in entries(pak) if e[0]==name)
     assert not flag
     return pak[pos:pos+n]
 char=asset("char.dat");faces=asset("portrait.spr")
-assert struct.unpack_from('<I',faces,4)==(268,)
+assert struct.unpack_from('<I',faces,4)==(278,)
 # Execute the stock character/portrait loader. Mock its asset stream and
 # allocator only; all row decoding and RLE frame lookups use the game code.
 loader=setup();loader.mem_map(CM,0x60000);blob=0x1800000;loader.mem_map(blob,0x400000)
-loader.mem_write(blob,faces);figure=(ROOT/'extracted/Data.pak/figure.spr').read_bytes()
+loader.mem_write(blob,faces);figure=asset('figure.spr')
 loader.mem_write(blob+0x300000,figure)
 stream=0x1200000;vtable=stream+0x100;reader=0x511000;w(loader,stream,vtable);w(loader,vtable+4,reader)
 pos=0
@@ -46,7 +46,7 @@ def io_hook(v,pc,size,data):
 for pc in (0x413cd0,0x447c50,reader,0x450452,0x447da0,0x416290):loader.hook_add(UC_HOOK_CODE,io_hook,begin=pc,end=pc)
 loader.reg_write(UC_X86_REG_ECX,CM)
 assert invoke(loader,0x414a00,0,0,0)==1 and pos==len(char)
-u.mem_write(ROWS,bytes(loader.mem_read(ROWS,268*0x4e4)))
+u.mem_write(ROWS,bytes(loader.mem_read(ROWS,278*0x4e4)))
 portraits=[]
 for i,name_ in enumerate(NAMES):
     ident=256+i;row=ROWS+(ident-1)*0x4e4
@@ -177,3 +177,18 @@ for i in range(13):
     w(u,rec+0x80,flags);cdecl(0x415db0,rec,restored)
     assert r(u,restored+0xa8)==r(u,p+0xa8)
 print('PASS 26 class transfers, 13 native encode/decode round trips and ordinary portrait controls')
+
+p=ROWS+255*0x4e4
+w(u,p+0x38,5);w(u,p+0x44,16384)
+cdecl(0x415c90,p,rec);cdecl(0x415db0,rec,restored)
+assert r(u,restored+0x44)==16384 and r(u,restored+0x38)==14
+print('PASS eastern school mask survives native officer save and reload')
+
+passive(0);order(0)
+actor(SRC,0x46320c,A);actor(DEST,0x46320c,FOE,100)
+w(u,SRC+0x15c,restored);w(u,restored+0xb4,83)
+w(u,FOE+0x18,2);hit(DEST)
+assert r(u,DEST+0x54)==1000
+w(u,FOE+0x18,0);w(u,state(u)+996,1);hit(DEST)
+assert r(u,DEST+0x54)==890,r(u,DEST+0x54)
+print('PASS non-chief eastern skills and no damage against aircraft')

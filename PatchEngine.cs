@@ -34,6 +34,18 @@ public static class PatchEngine {
   Buffer.BlockCopy(tail,0,result,original.Length,tail.Length);
   if(Hash(result)!=(string)d["target_sha256"])throw new InvalidDataException("Reconstructed file failed verification.");return result;
  }
+ static byte[] Expand(byte[] original,Dictionary<string,object> d,byte[] changes) {
+  if(Hash(original)!=(string)d["source_sha256"])throw new InvalidDataException("Unsupported original resource.");
+  int length=Num(d["length"]),offset=Num(d["offset"]),at=Num(d["insert_at"]),count=Num(d["insert_length"]);
+  if(length<original.Length||length>16000000||offset<0||offset>changes.Length-length||
+     at<0||at>original.Length||count<0||count>length-original.Length)throw new InvalidDataException("Invalid resource delta.");
+  byte[] result=new byte[length];
+  Buffer.BlockCopy(original,0,result,0,at);
+  Buffer.BlockCopy(original,at,result,at+count,original.Length-at);
+  for(int i=0;i<length;i++)result[i]^=changes[offset+i];
+  if(Hash(result)!=(string)d["target_sha256"])throw new InvalidDataException("Resource verification failed.");
+  return result;
+ }
  static byte[] Extract(byte[] pak,string wanted){
   if(pak.Length<9)throw new InvalidDataException("Invalid archive.");
   int pos=BitConverter.ToInt32(pak,pak.Length-9),count=BitConverter.ToInt32(pak,pak.Length-5);
@@ -61,10 +73,14 @@ public static class PatchEngine {
   foreach(var entry in Obj(manifest["archives"])){
    byte[] b=File.ReadAllBytes(Path.Combine(game,entry.Key));if(Hash(b)!=(string)entry.Value)throw new InvalidDataException("Unsupported original archive: "+entry.Key);archives[entry.Key]=b;
   }
+  var changes=File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(manifestPath),"patch.delta"));
+  if(Hash(changes)!=(string)manifest["changes_sha256"])throw new InvalidDataException("Resource patch checksum failed.");
   var files=new List<KeyValuePair<string,byte[]>>();byte[] templates=null;
   foreach(object value in (IEnumerable)manifest["entries"]){var d=Obj(value);string name=(string)d["name"];
-   byte[] source=Extract(archives[(string)d["archive"]],name);if(name=="char.dat")templates=source;
-   files.Add(new KeyValuePair<string,byte[]>(name,Apply(source,Obj(d["delta"]))));
+   byte[] source=Extract(archives[(string)d["archive"]],name);
+   byte[] updated=Expand(source,Obj(d["delta"]),changes);
+   if(name=="char.dat")templates=updated;
+   files.Add(new KeyValuePair<string,byte[]>(name,updated));
   }
   byte[] pack;
   using(var body=new MemoryStream())using(var index=new MemoryStream()){

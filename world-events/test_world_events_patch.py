@@ -15,7 +15,7 @@ def api_fixture():
     state.update(base="0x48d414", magic=0x57455631, done_address="0x48d42c",
                  last_day_address="0x48d420", next_offer_address="0x48d41c")
     actions = {name: hex(0x53c000+i*16) for i, name in enumerate((
-        "find_item", "take_item", "give_item", "hire", "give_machine", "battle", "known", "find_machine", "take_machine", "perform"))}
+        "find_item", "take_item", "give_item", "hire", "give_machine", "battle", "known", "find_machine", "take_machine", "perform","enemy","destroy"))}
     return state, actions, dict(event_journal=dict(select="0x53d000", speech="0x53d100"))
 
 
@@ -122,7 +122,10 @@ class GenerationTests(unittest.TestCase):
             self.assertEqual(meta['tick'], meta['exports']['we_tick'])
             self.assertEqual(meta['router'], meta['exports']['we_router'])
             self.assertEqual(bytes(image[base-0x53b000:base-0x53b000+2]), b'MZ')
-            self.assertEqual(sorted(patches), sorted([0x4398f6, 0x439a01, 0x401e00, 0x401210, 0x432439,0x401160,0x4206d0,0x4498f5,0x430203,0x43d920,0x42f220,0x42ef09,0x41bdb7]))
+            self.assertEqual(sorted(patches), sorted([0x4398f6, 0x439913, 0x439a01, 0x401e00, 0x401210, 0x432439,0x401160,0x4206d0,0x4498f5,0x430203,0x43d920,0x42f220,0x42ef09,0x41bdb7,
+                0x415f41,0x417cd6,0x417fa2,0x419dba,0x423905,0x430f3a,0x43100a,0x433476,
+                0x4393a0,0x4398dd,0x43be70,0x43e735,0x43fb99,0x4413bd,0x441437,
+                0x463220,0x46327c,0x4632ac]))
             self.assertEqual(meta['events'], len(P.EVENT_CATALOG))
             self.assertEqual(meta['stages'], 41)
             self.assertEqual(meta['choices'], 47)

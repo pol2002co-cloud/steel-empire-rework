@@ -3,7 +3,7 @@ from pathlib import Path
 import struct
 
 ROOT = Path(__file__).resolve().parent
-WIDTH, HEIGHT, SCENES = 218, 172, 48
+WIDTH, HEIGHT, SCENES = 218, 172, 92
 RAW = WIDTH * HEIGHT
 FRAME_BYTES = 53383  # Event.pak / 시작1.Spr, decompressed including the _RLE file header
 HEADER = struct.pack("<4I", int.from_bytes(b"SQA2", "little"), WIDTH, HEIGHT, SCENES)
@@ -52,6 +52,15 @@ def import_atlas():
     from officer_art import portraits
     for portrait in portraits():
         add_panel(ImageOps.fit(portrait,(WIDTH,HEIGHT),centering=(.5,.36)))
+    from frontier_assets import panels
+    for panel in panels():
+        add_panel(panel)
+    with Image.open(ROOT/"dominion_atlas.png") as src:
+        w,h=src.size
+        for i in range(12):
+            x,y=i%4,i//4
+            panel=src.crop((x*w//4+4,y*h//3+4,(x+1)*w//4-4,(y+1)*h//3-4))
+            add_panel(ImageOps.fit(panel.convert("RGB"),(WIDTH,HEIGHT)))
     assert len(payload) == 16 + SCENES * RAW
     (ROOT / "QuestScenes.sqa").write_bytes(payload)
 
@@ -121,7 +130,7 @@ def emit(put, asm, address, stock_speech, stock_select=None):
         cmp dword ptr [esi+2048],{int.from_bytes(b"SQA2","little")}; jne close_file;
         cmp dword ptr [esi+2052],{WIDTH}; jne close_file; cmp dword ptr [esi+2056],{HEIGHT}; jne close_file;
         mov eax,[esi+2060]; cmp eax,{SCENES}; je valid_count;
-        cmp eax,35; je valid_count; cmp eax,34; je valid_count; cmp eax,23; je valid_count; cmp eax,10; jne close_file;
+        cmp eax,80; je valid_count; cmp eax,64; je valid_count; cmp eax,48; je valid_count; cmp eax,35; je valid_count; cmp eax,34; je valid_count; cmp eax,23; je valid_count; cmp eax,10; jne close_file;
       valid_count:
         cmp dword ptr [ebp+8],eax; jae close_file;
         mov ebx,[ebp+8]; imul ebx,{RAW}; add ebx,16;

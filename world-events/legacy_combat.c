@@ -56,11 +56,11 @@ static int lg_stat(u32 a,int base,int mod){
 }
 static void lg_hit(u32 a,const u32 *original,u32 extra,u32 order,u32 pass,u32 src,int secondary,int friendly){
  u32 pkt[13];for(int j=0;j<13;j++)pkt[j]=original[j];
- int defense=lg_stat(a,0x70,0xec),dodge=lg_stat(a,0x78,0xe4);
+ int defense=lg_stat(a,0x70,0xec);
  if(friendly){
   for(int j=3;j<=6;j++)pkt[j]=pkt[j]-pkt[j]/4; /* Architect: allied cover. */
  }else{
-  if(order==3){pkt[2]=dodge+101;pkt[0]=1;}
+  if(order==3){pkt[2]=0x40000000u;pkt[0]=1;}
   else if(pass&2)pkt[2]+=40;
   if((pass&128)&&!pkt[0]&&lg_roll(35))pkt[0]=1;
   for(int j=3;j<=6;j++){
@@ -73,6 +73,71 @@ static void lg_hit(u32 a,const u32 *original,u32 extra,u32 order,u32 pass,u32 sr
 }
 EXPORT void SC we_legacy_impact(u32 a,u32 packet,u32 extra,u32 native){
  u32 b=V(a+4),chief=lg_chief(b);
+ EXRuntime *state=packet&&b&&V(b+0x4c)&&V(V(b+0x4c))==1?exp_get(0):0;
+ u32 adjusted[13];
+ if(state&&packet){
+  EXSave *s=&state->save;
+  u32 ally=V(b+0x4c),type=V(ally+0x18);
+  int defending=V(a+8)==ally;
+  if(type<3&&(defending||(V(a+8)==V(b+0x50)&&lg_source(b,V(packet+0x30))))){
+   for(int j=0;j<13;j++)adjusted[j]=V(packet+4*j);
+   u32 rate=defending?100-s->study[type*2+1]*(type?3:2)-s->study[11]:
+                      100+s->study[type*2]*(type?4:3)+s->study[6]+((s->ancient&8)?10:0);
+   u32 chief_record=V(ally+0x34);
+   u32 captain=chief_record?V(chief_record):0;
+   {
+    u32 actor=defending?a:lg_source(b,V(packet+0x30));
+    u32 fighter=actor&&V(actor)==0x46320c?V(actor+0x15c):0;
+    if(samurai(fighter)&&V(fighter+0xb4)==83){
+     if(!defending&&V(V(b+0x50)+0x18)==2)return;
+     if(defending){
+      if((s->east_tech&2)&&adjusted[2]>30)adjusted[2]-=30;
+     }else{
+      if(s->east_tech&1)rate+=10;
+      if((s->east_tech&4)&&lg_roll(10))adjusted[0]=1;
+      if(s->east_tech&8)adjusted[2]+=30;
+      if((s->east_tech&16)&&adjusted[5])adjusted[5]=120;
+      if(s->east_tech&32)adjusted[3]+=adjusted[3]/2;
+     }
+    }
+   }
+   if(defending&&captain==273)rate=rate*4/5;
+   if(!defending){
+    if(captain==269)adjusted[2]+=20;
+    if(captain==270&&type==0)rate+=20;
+    if(captain==271&&type==1)rate+=25;
+    if(captain==272&&type==2)rate+=20;
+    if(captain==274&&lg_live(a))V(a+0x64)=V(a+0x64)>5?V(a+0x64)-5:0;
+    if(captain==275&&adjusted[0])rate+=40;
+    if(captain==276)rate+=20;
+   }
+   if(state->raid_battle&&!s->war&&s->east_stage!=3&&!s->roaming_battle&&!s->defense_battle){
+    if(s->raid_kind==4&&!defending&&lg_live(a)&&V(a+0x58)==7500&&V(a+0x54)<=3750)rate=rate*3/4;
+    if(s->raid_kind==5&&!defending&&lg_live(a)&&V(a+0x58)==8500)adjusted[2]=adjusted[2]>20?adjusted[2]-20:0;
+    if(s->raid_kind==6&&defending){
+     u32 attacker=V(packet+0x30);
+     for(int k=0;k<81;k++){
+      u32 enemy=lg_actor(b,1,k);
+      if(!lg_live(enemy)||V(enemy+0x58)!=18000)continue;
+      if(enemy!=attacker&&V(enemy+0xf8)!=attacker)continue;
+      u32 remaining=V(enemy+0x54);
+      if(remaining<=12600)rate+=30;
+      if(remaining<=7200)rate+=20;
+      if(remaining<=2700)rate+=30;
+      break;
+     }
+    }
+   }
+   for(int j=3;j<=6;j++)if(adjusted[j]<10000000)adjusted[j]=adjusted[j]*rate/100;
+   if(!defending&&s->study[7]&&lg_roll(s->study[7]))adjusted[0]=1;
+   if(defending){
+    u32 chance=s->study[V(a)==0x46320c?8:9]*2;
+    if(chance&&lg_roll(chance))lg_restore(a,5);
+    if((s->ancient&32)&&V(a)!=0x46320c&&lg_roll(20))lg_restore(a,3);
+   }
+   packet=PTR(adjusted);
+  }
+ }
  if(!chief||!packet){((LGMessage)native)(a,2005,packet,extra);return;}
  u32 pass=V(chief+0x80)&255;
  if(V(a+8)==V(b+0x4c)){

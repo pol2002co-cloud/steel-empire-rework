@@ -1,6 +1,27 @@
 /* Late-campaign activities. Persistent data contains only values and town IDs. */
 static const u32 raid_homes[]={63,65,66,67,69,71};
-static const char *legacy_jobs[]={"","동원병","경보병","중보병","장갑척탄병","해병","장갑보병","중장갑보병","과학자","파일럿","드라이버","기술자","건축가","댄서"};
+/* Native class 14 is distinct from the protagonist's character id 14. */
+#define SAMURAI_JOB 14u
+#define SAMURAI_PERSON 278u
+static int samurai(u32 p){return p&&V(p+0x38)==SAMURAI_JOB;}
+static u32 class_record(u32 m,u32 job){
+ if(!m||!V(m+4)||!job||job>SAMURAI_JOB)return 0;
+ u32 id=job==SAMURAI_JOB?SAMURAI_PERSON:job;
+ if(id>V(m))return 0;
+ u32 row=V(m+4)+(id-1)*0x4e4;
+ return V(row+0x38)==job?row:0;
+}
+static void set_samurai(u32 p){
+ u32 row=class_record(V(0x4880e8),SAMURAI_JOB);
+ if(V(p+8)==1)V(p)=SAMURAI_PERSON;
+ V(p+0x38)=SAMURAI_JOB;V(p+0x44)=1u<<SAMURAI_JOB;
+ if(row){
+   if(V(p+8)==1)V(p+0xa8)=V(row+0xa8);
+   V(p+0xac)=V(row+0xac);V(p+0xb0)=V(row+0xb0);
+   if(!V(p+0x50))V(p+0x50)=V(row+0x50);
+ }
+}
+static const char *legacy_jobs[]={"","동원병","경보병","중보병","장갑척탄병","해병","장갑보병","중장갑보병","과학자","파일럿","드라이버","기술자","건축가","댄서","사무라이"};
 
 static int raid_faction(u32 home){
     for(int i=0;i<6;i++)if(raid_homes[i]==home)return i;
@@ -14,14 +35,31 @@ static void raid_count_levels(u32 army,u32 *sum,u32 *count){
 }
 EXPORT void SC we_raid_contact(u32 player,u32 foe){
     EXRuntime *rt=exp_get(0);
-    if(rt){rt->order_board=0;rt->order=0;rt->enemy_home=0;rt->enemy_level=0;}
+    if(rt){rt->prison_count=rt->prison_foe=0;rt->held_count=rt->candidate=0;rt->order_board=0;rt->order=0;rt->enemy_home=0;rt->enemy_level=0;}
     if(!player||!foe||V(player)!=1||!V(foe+4)||V(foe+0x55ac)==0x57454231)return;
     u32 home=V(foe+4),id=V(home+4);
-    if(raid_faction(id)<0||V(foe)!=id-51)return;
+    int group=raid_faction(id);
+ if(group<0||V(foe)!=id-51){
+    if(V(foe)>=2&&V(foe)<=11&&id>=2&&id<=62){
+        if(!rt)rt=exp_get(1);
+        if(rt)identify_foe(rt,player,foe,6);
+    }
+    return;
+ }
     if(!rt)rt=exp_get(1);
     if(!rt)return;
     u32 sum=0,count=0;
-    raid_count_levels(foe,&sum,&count);
+    identify_foe(rt,player,foe,group);
+ raid_count_levels(foe,&sum,&count);
+    for(int k=0;k<81;k++){
+       u32 p=V(foe+0x60+4*k);
+       if(!p||p==V(foe+0x34)||!alive(p)||!V(p)||V(p)>13||V(p+8)>1)continue;
+       u32 job=V(p+0x38),lv=V(p+0x48);
+       if(job>=1&&job<=13&&lv&&lv<=99){
+    int dup=0;for(int j=0;j<k;j++)if(V(foe+0x60+4*j)==p)dup=1;
+    if(!dup)rt->held[rt->held_count++]=(lv<<8)|job;
+  }
+    }
     for(int i=0;i<15;i++){
         u32 a=V(home+0x50654+4*i);
         if(a&&a!=foe&&V(a)==V(foe)&&V(a+4)==home)raid_count_levels(a,&sum,&count);
@@ -35,10 +73,27 @@ EXPORT void SC we_raid_win(u32 foe){
     if(!foe||!V(foe+4))return;
     EXRuntime *rt=exp_get(0);if(!rt)return;
     EXSave *s=&rt->save;
-    u32 id=V(V(foe+4)+4),avg=rt->enemy_level;
+    commit_heroes(rt,foe);
+ u32 id=V(V(foe+4)+4),avg=rt->enemy_level;
     int faction=raid_faction(id);
     if(faction<0||V(foe)!=id-51||id!=rt->enemy_home||!avg||V(foe+0x55ac)==0x57454231)return;
     rt->enemy_home=rt->enemy_level=0;
+    if(!(s->prefs&4)&&rt->held_count){
+  unsigned char *head=s->captive[faction];int inserted=0;
+  for(u32 k=0;k<rt->held_count;k++){
+    int best=k;
+    for(u32 j=k+1;j<rt->held_count;j++)if(rt->held[j]>rt->held[best])best=j;
+    u32 v=rt->held[best];rt->held[best]=rt->held[k];rt->held[k]=v;
+    unsigned char *slot=head;
+    for(int j=0;j<80&&slot[0];j++)slot=s->stockade[faction][j];
+    if(slot[0]){s->alerts|=(1u<<24);break;}
+    slot[0]=v&255;slot[1]=v>>8;inserted++;
+  }
+  if(inserted)s->alerts|=128;
+ }
+ rt->held_count=0;
+ rt->candidate=0;
+    if(s->crown&&(s->peace&(1u<<faction)))return;
     if(s->pressure[faction]<4)s->pressure[faction]++;
     if(s->pressure[faction]<4||s->raid_kind||now()<s->raid_after||exp_random(s)%100>=12)return;
     u32 city=0,a=V(foe+8);
@@ -47,22 +102,38 @@ EXPORT void SC we_raid_win(u32 foe){
     raid_set(s,id==63?1+exp_random(s)%2:1,city,avg+5);
     s->pressure[faction]=0;s->raid_origin=id;
 }
+static void swap_raid(EXSave *s){
+ u32 kind=s->raid_kind,city=s->raid_town,level=s->raid_level,end=s->boss_deadline;
+ s->raid_kind=s->reserve_kind;s->raid_town=s->reserve_city;
+ s->raid_level=s->reserve_level;s->boss_deadline=s->reserve_deadline;
+ s->reserve_kind=kind;s->reserve_city=city;
+ s->reserve_level=level;s->reserve_deadline=end;
+}
 static void raid_monthly(EXRuntime *rt){
     EXSave *s=&rt->save;u32 month=now()/30+1;
     if(s->raid_month==month)return;
     s->raid_month=month;
-    if(s->raid_kind||now()<s->raid_after)return;
-    u32 best=0;
-    for(int i=0;i<4;i++)if(s->ruins[i].used)best=75;
-    if(!best)return;
-    if(exp_random(s)%100>=15)return;
-    const int sites[]={25,26,27,EX_RUINS[0].town,EX_RUINS[1].town,EX_RUINS[2].town};
-    u32 city=sites[exp_random(s)%6];
-    if(town(city))raid_set(s,3,city,85+exp_random(s)%6);
+    if(s->wave||s->reserve_kind||(s->raid_kind&&s->raid_kind<3)||s->raid_fighting||now()<s->raid_after)return;
+    int cleared=0;
+    for(int i=0;i<4;i++)if(s->ruins[i].used)cleared++;
+    const u32 chances[]={15,20,15,10},levels[]={85,55,70,95};
+    const u32 sites[]={25,26,27,20,41,52};
+    for(int i=3;i>=0;i--){
+        if(i==3&&((s->boss_wins&7)!=7||s->emperor_year==exp_year()))continue;
+        if(s->raid_kind==3+i||cleared<(i==2?2:1)||now()<s->boss_until[i]||exp_random(s)%100>=chances[i])continue;
+        u32 city=sites[exp_random(s)%6];
+        if(!town(city)||(s->raid_kind&&city==s->raid_town))continue;
+        if(s->raid_kind)swap_raid(s);
+        raid_set(s,3+i,city,levels[i]+exp_random(s)%(i==3?5:i==0?6:11));
+        s->boss_deadline=now()+60;
+        if(i==3)s->emperor_year=exp_year();
+        return;
+    }
 }
 /* Old saves stored 1 or 2 for every faction. Resolve the stored home at
    presentation and at dispatch so a pending raid keeps its town and level. */
 static const EXRaid *raid_roster(const EXSave *s){
+    if(s->raid_kind>=4)return &EX_RAIDS[8+s->raid_kind-4];
     if(s->raid_kind==3)return &EX_RAIDS[2];
     if(s->raid_origin==63)return &EX_RAIDS[s->raid_kind==2?1:0];
     for(unsigned i=3;i<sizeof(EX_RAIDS)/sizeof(EX_RAIDS[0]);i++)
@@ -72,45 +143,57 @@ static const EXRaid *raid_roster(const EXSave *s){
 static void raid_report(u32 parent,const EXSave *s){
     const EXRaid *r=raid_roster(s);char line[300];
     FMT(line,"%s 방면 / 적 Lv%d / %s. 해당 도시에 전투군단을 주둔시킨 뒤 레이드 출격을 선택하세요.",town_name(s->raid_town),s->raid_level,r->roster);
-    scene_say(parent,s->raid_kind==3?34:ART_GARRISON,r->name,line);
+    scene_say(parent,s->raid_kind>=4?56+s->raid_kind-4:s->raid_kind==3?34:ART_GARRISON,r->name,line);
 }
-static void raid_menu(u32 parent,EXRuntime *rt){
+static void raid_sortie(u32 parent,EXRuntime *rt){
     EXSave *s=&rt->save;
     if(!s->raid_kind){message(parent,"현재 출현한 레이드가 없습니다.");return;}
+    if(s->reserve_kind&&!s->wave){
+        const EXRaid *second=&EX_RAIDS[s->reserve_kind==3?2:8+s->reserve_kind-4];
+        const char *choices[]={raid_roster(s)->name,second->name,"닫기"};
+        int selected=scene_select(parent,ART_GARRISON,choices,3);
+        if(selected==1)swap_raid(s);
+        else if(selected!=0)return;
+    }
     raid_report(parent,s);
     u32 t=town(s->raid_town);if(!t)return;
     u32 a=choose_army(parent,t,-1);
     if(!army_ok(a)||V(a+8)!=t||V(a+0x18)>=3){message(parent,"목표 도시에 아군 전투군단이 필요합니다.");return;}
     if(G(81)||(G(82)&3)||G(19)||V(0x4880e0)||expedition_battle_active())return;
-    const char *rows[]={"레이드 출격","돌아가기"};
-    if(scene_select(parent,s->raid_kind==3?34:ART_GARRISON,rows,2)!=0)return;
+    const char *rows[]={s->raid_kind>=3?"보스전 / 2턴 증원":"레이드 출격","돌아가기"};
+    if(scene_select(parent,s->raid_kind>=3?90:ART_GARRISON,rows,2)!=0)return;
     rt->raid_battle=s->raid_fighting=1;
-    if(!((F2)A_BATTLE)(a,raid_roster(s)->profile*256+s->raid_level)){
+    u32 profile=raid_roster(s)->profile;
+    if(s->raid_kind>=3)s->wave=1;
+    if(!((F2)A_BATTLE)(a,profile*256+s->raid_level)){
+        s->wave=0;
         rt->raid_battle=s->raid_fighting=0;message(parent,"전투를 시작하지 못했습니다. 편성을 확인하세요.");
     }
 }
 static int legacy_ok(u32 p){
-    return p&&alive(p)&&(V(p+8)==1||V(p+8)==3)&&V(p+0x48)==99&&V(p+0x38)>=1&&V(p+0x38)<=13;
+    return p&&alive(p)&&(V(p+8)==1||V(p+8)==3)&&V(p+0x48)==99&&V(p+0x38)>=1&&V(p+0x38)<=14;
 }
 /* The save format ends at +a8. Sprite handles belong to the current
    process; restore them from the selected job's native character template. */
 static void legacy_job_portrait(u32 p,u32 m){
  if(!p||!(V(p+0x80)&0x40000000u)||!m||!V(m+4))return;
- u32 job=V(p+0x38);if(job<1||job>13||job>V(m))return;
- u32 row=V(m+4)+(job-1)*0x4e4;
- if(V(row+0x38)!=job||!V(row+0xa8))return;
- if(V(p+8)==1)V(p+0xa8)=V(row+0xa8);
+ u32 row=class_record(m,V(p+0x38));if(!row||!V(row+0xa8))return;
+    if(V(p+8)==1)V(p+0xa8)=V(row+0xa8);
  V(p+0xac)=V(row+0xac);V(p+0xb0)=V(row+0xb0);
 }
 EXPORT void SC we_restore_job_portrait(u32 p){
- legacy_job_portrait(p,V(0x4880e8));
+ /* Only the exact former eastern-school sentinel is migrated. */
+    if(p&&(samurai(p)||(V(p+0x38)==5&&V(p+0x44)==0x4000))){
+        set_samurai(p);return;
+    }
+    legacy_job_portrait(p,V(0x4880e8));
 }
 EXPORT u32 SC we_legacy_apply(u32 p,u32 job){
-    if(!legacy_ok(p)||job<1||job>13)return 0;
-    u32 m=V(0x4880e8);
-    if(!m||!V(m+4)||V(m)<job)return 0;
-    u32 row=V(m+4)+(job-1)*0x4e4;
-    if(V(row+0x38)!=job||!V(row+0x50))return 0;
+    if(!legacy_ok(p)||job<1||job>14)return 0;
+    int east=job==14;
+    if(east){EXRuntime *rt=exp_get(0);if(!rt||rt->save.east_stage!=5)return 0;}
+    u32 m=V(0x4880e8),row=class_record(m,job);
+    if(!row||!V(row+0x50))return 0;
     for(int i=0;i<4;i++)if(V(p+0xb4+i*0x10c))return 0;
     const u32 offsets[]={0x58,0x5c,0x60,0x64,0x6c,0x70};
     const u32 minimum[]={20,4,2,2,5,4},maximum[]={40,10,4,4,15,12};
@@ -123,6 +206,7 @@ EXPORT u32 SC we_legacy_apply(u32 p,u32 job){
     V(p+0x54)=V(p+0x58);V(p+0x68)=V(p+0x6c);
     if(V(p+8)==1)V(p)=job;
     V(p+0x38)=job;V(p+0x44)=V(row+0x44)|(1u<<job);
+    if(east)set_samurai(p);
     V(p+0x80)|=0x40000000u;legacy_job_portrait(p,m);
     V(p+0x48)=1;V(p+0x4c)=0;V(p+0x50)=V(row+0x50);
     return 1;
@@ -159,8 +243,17 @@ static void legacy_menu(u32 parent,u32 t){
     }
     for(int i=0;i<4;i++)if(V(p+0xb4+i*0x10c)){message(parent,"전승할 인물의 무기와 보조 장비를 먼저 해제하세요.");return;}
     if(a)for(int i=0;i<9;i++){u32 vehicle=V(a+0x3c+i*4);if(vehicle&&(V(vehicle+0x8c)==p||V(vehicle+0x90)==p)){message(parent,"탑승 장비에서 내린 뒤 전승하세요.");return;}}
-    const char *routes[]={"보병 계열","전문 병과","돌아가기"};
-    int route=scene_select(parent,ART_GARRISON,routes,3);if(route<0||route>1)return;
+    EXRuntime *rt=exp_get(0);int eastern=rt&&rt->save.east_stage==5;
+    const char *routes[]={"보병 계열","전문 병과","돌아가기","사무라이"};
+    int route=scene_select(parent,ART_GARRISON,routes,eastern?4:3);
+    if(route==3&&eastern){
+        const char *confirm[]={"사무라이 전승","취소"};
+        scene_say(parent,91,"동방 전승","레벨 1로 전승합니다. 해병의 기본치에 전승 보정과 회피 20이 더해집니다. 일본도만 사용할 수 있습니다.");
+        if(scene_select(parent,91,confirm,2)==0)
+            message(parent,we_legacy_apply(p,14)?"전승을 마쳤습니다.":"전승 조건을 확인하세요.");
+        return;
+    }
+    if(route<0||route>1)return;
     int first=route?8:1,last=route?13:7;
     for(int base=first;;){
         const char *rows[5];int n=last-base+1;if(n>3)n=3;
@@ -189,14 +282,15 @@ static void legacy_office(u32 parent,u32 t,EXRuntime *rt){
  u32 army=choose_army(parent,t,-1);
  if(!army_ok(army)||V(army+8)!=t)return;
  u32 p=V(army+0x34),m=V(0x4880e8);
- if(!p||V(p)>255||!alive(p)||(V(p+8)!=3&&V(p+8)!=1)||V(p+0x38)<1||V(p+0x38)>13||!m||!V(m+4)||V(m)<V(p+0x38))return;
+ if(!p||V(p)>SAMURAI_PERSON||!alive(p)||(V(p+8)!=3&&V(p+8)!=1)||V(p+0x38)<1||V(p+0x38)>14||!m||!V(m+4)||V(m)<V(p+0x38))return;
  if(V(p+0x80)&0x40000000u){message(parent,"이미 전승 효과를 사용할 수 있습니다.");return;}
- u32 base=V(m+4)+(V(p+0x38)-1)*0x4e4;
+ u32 base=class_record(m,V(p+0x38));if(!base)return;
  if(V(p+0x58)<V(base+0x58)+20||V(p+0x5c)<V(base+0x5c)+4||V(p+0x70)<V(base+0x70)+4){
    message(parent,"선택한 군단장은 이전 전승의 기본 능력 조건을 충족하지 않습니다.");return;
  }
  char line[200];FMT(line,"%s의 이전 전승 여부는 구버전 저장에서 식별할 수 없습니다. 직접 전승시킨 인물이 맞으면 기록을 복구하세요. 현재 레벨과 능력치는 유지됩니다.",(const char *)(p+0x18));
  scene_say(parent,ART_GARRISON,"이전 전승 확인",line);
  const char *confirm[]={"이 인물의 전승 복구","취소"};
- if(scene_select(parent,ART_GARRISON,confirm,2)==0){V(p+0x80)|=0x40000000u;legacy_job_portrait(p,m);message(parent,"전승 지휘 효과를 복구했습니다.");}
+ if(scene_select(parent,ART_GARRISON,confirm,2)==0){
+    V(p+0x80)|=0x40000000u;legacy_job_portrait(p,m);message(parent,"전승 지휘 효과를 복구했습니다.");}
 }

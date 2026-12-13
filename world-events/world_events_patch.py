@@ -12,7 +12,7 @@ from expedition_actions import EXPORTS as EXPEDITION_EXPORTS, PROTOTYPES as EXPE
 
 ROOT = Path(__file__).resolve().parent
 EXPORTS = ("we_training_done", "we_message", "we_load_begin", "we_load_end", "we_window_close", "we_present", "we_idle", "we_tick", "we_router", "we_test_accept", "we_test_claim", "we_test_progress", "we_test_prerequisite", "we_test_tour")
-EXPORTS += ("we_restore_job_portrait","we_officer_hire","we_legacy_order","we_legacy_impact","we_raid_contact","we_raid_win","we_legacy_apply","we_construction_rush", "we_research_rush", "we_repayment", "we_repayment_digit", "we_research_wages", "we_research_marine", "we_city_services", "we_building_services", "we_market_allowed", "we_market_prune", "we_objectives_draw", "we_air_return", "we_mount_qualification", "we_loaded_equipment")
+EXPORTS += ("we_recruit_bar","we_native_lord","we_march_release","we_march_step","we_march_sync","we_compare","custom_guard","we_pin","we_priority","we_target","we_auto_disabled","we_promote","we_party_pick","we_reserves","we_inn_seat","we_inn_sign","we_route_map","we_guard_post","we_restore_job_portrait","we_officer_hire","we_legacy_order","we_legacy_impact","we_raid_contact","we_raid_win","we_legacy_apply","we_construction_rush", "we_research_rush", "we_repayment", "we_repayment_digit", "we_research_wages", "we_research_marine", "we_city_services", "we_building_services", "we_market_allowed", "we_market_prune", "we_objectives_draw", "we_air_return", "we_mount_qualification", "we_loaded_equipment")
 EXPORTS += EXPEDITION_EXPORTS + ("we_world_reset", "we_ruin_visit", "we_load_game", "we_save", "we_test_ex_start", "we_test_ex_guardian", "we_test_ex_bless", "we_test_ex_recipe", "we_test_ex_state")
 KINDS = {name: index for index, name in enumerate(("trade", "delivery", "visit", "battle", "hire", "collection", "chain", "festival"))}
 ROLE_INDICES = {name: index+1 for index, name in enumerate(TARGET_ROLES)}
@@ -176,11 +176,11 @@ def generate_header(state, actions, journal, catalog=EVENT_CATALOG, tour_actions
     journal = journal.get("event_journal", journal)
     macros = {"S_BASE": state["base"], "S_MAGIC": state["magic"], "S_DONE": state["done_address"],
               "S_LAST_DAY": state["last_day_address"], "S_NEXT_OFFER": state["next_offer_address"],
-              "UI_STORY_TABLE": journal.get("table",0), "UI_STORY_COUNT": journal.get("events",0), "UI_JOURNAL": journal.get("main",0), "UI_SELECT": journal["select"], "UI_SPEECH": journal["speech"],
+              "SCHOOL_ALLOWED": journal.get("school_allowed",0), "UI_STORY_TABLE": journal.get("table",0), "UI_STORY_COUNT": journal.get("events",0), "UI_JOURNAL": journal.get("main",0), "UI_SELECT": journal["select"], "UI_SPEECH": journal["speech"],
               "UI_ART_SPEECH": journal.get("quest_art_speech", 0), "UI_ART_SELECT": journal.get("quest_art_select",0)}
     for name in ("getslot", "completed", "count_completed", "tick", "rng", "can_offer", "schedule", "finish", "clear", "reserve_battle"):
         macros["S_"+name.upper()] = state[name]
-    for name in ("find_item", "take_item", "give_item", "hire", "give_machine", "battle", "known", "find_machine", "take_machine"):
+    for name in ("person","enemy","destroy","find_item", "take_item", "give_item", "hire", "give_machine", "battle", "march_battle", "known", "find_machine", "take_machine"):
         macros["A_"+name.upper()] = actions[name]
     macros["A_PERFORM"] = (tour_actions or actions)["perform"]
     from world_event_state import MONTH_NOTICE_SHOWN
@@ -268,7 +268,7 @@ def emit(put, asm, address, patch, journal, build_dir=None, read=None):
     source = cp949_source(chr(10).join((
         EXPEDITION_PROTOTYPES,
         native.replace("/* QUEST_ENCOUNTERS */", encounters),
-        (ROOT/"expedition_native.c").read_text(encoding="utf-8-sig").replace("/* RAID_AND_LEGACY */",chr(10).join((ROOT/f).read_text(encoding="utf-8") for f in ("raid_legacy.c","officer_contracts.c","legacy_combat.c"))),
+        (ROOT/"expedition_native.c").read_text(encoding="utf-8-sig").replace("/* RAID_AND_LEGACY */",__import__("terrain").header()+chr(10).join([""]+[(ROOT/f).read_text(encoding="utf-8").replace("/* NATIVE_MARCH */",(ROOT/"march.c").read_text(encoding="utf-8")) for f in ("raid_legacy.c","officer_contracts.c","frontier.c","dominion.c","legacy_combat.c","command.c","sovereignty.c","hero_council.c")])),
         (ROOT/"field_notebook.c").read_text(encoding="utf-8-sig"),
         (ROOT/"objectives_overlay.c").read_text(encoding="utf-8-sig"),
         EXPEDITION_SOURCE,

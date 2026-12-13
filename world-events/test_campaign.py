@@ -144,6 +144,7 @@ for i,boss in enumerate(BOSSES):
  # Execute the stock complete formation serializer and deserializer. Only the
  # master companion lookup and an empty equipment lookup are external fixtures.
  saved=0x1200000;loaded=0x1210000
+ w(u,NEW+40,0x52574b03)
  cdecl(u,0x419b70,[ARMY,saved])
  assert r(u,saved+0x35a0+4*0xa0)==ident
  lookups=[]
@@ -156,6 +157,7 @@ for i,boss in enumerate(BOSSES):
  handle=u.hook_add(UC_HOOK_CODE,load_hook)
  cdecl(u,0x419ca0,[saved,loaded,TOWN]);u.hook_del(handle)
  assert lookups==[190] and r(u,loaded+0x34)==COMMANDER
+ assert r(u,NEW+40)==0x52574b03
  assert r(u,loaded+0x4c)==NEW and r(u,NEW+4)==ident
  assert r(u,NEW+0x8c)==COMMANDER and r(u,NEW+0x50)==ident-7
  assert r(u,NEW+0x88)==(12 if ident==21 else 0)
@@ -284,6 +286,16 @@ for edit in manifest['patches']:
 visit_off=pe.get_offset_from_rva(0x1b32d)
 assert old[visit_off:visit_off+9]==bytes.fromhex('83fd0f0f8d3f010000')
 allowed.update(range(visit_off,visit_off+9))
+# Additional engine edits since v0.8.3 must match their build records.
+for edit in manifest["patches"]:
+ off=pe.get_offset_from_rva(int(edit["va"],16)-0x400000)
+ patch_bytes=bytes.fromhex(edit["after"])
+ assert binary[off:off+len(patch_bytes)]==patch_bytes
+ allowed.update(range(off,off+len(patch_bytes)))
+for section in pe.sections:
+ if section.get_file_offset()+8==0x270:
+  assert section.Name.startswith(b".data") and section.VirtualAddress+section.Misc_VirtualSize<=pe.sections[3].VirtualAddress
+  allowed.add(0x270)
 assert {i for i in range(len(old)) if old[i]!=binary[i]}<=allowed
 print(f'PASS campaign: {cases} eligibility/unlock cases; six HQ AI gates; once/month income and withdrawal; debt continuation; five native manufacture/save/load paths; 10 battle-board giant routes; F9 confirmation/cancel/locking/gating; same-PC ending scripts; v083 binary isolation')
 

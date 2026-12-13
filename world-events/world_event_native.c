@@ -21,6 +21,7 @@ typedef struct {const char *title,*text;const Choice *choices;int count,min_comp
 typedef struct {const char *key,*title,*conditions;int category,kind,repeat_days,job,facility,country,min_completed;u32 dep_low,dep_high,predicates;int count;const Stage *stages;int early,goal,building,target_fixed,goal_roles;} Event;
 #include "world_event_generated.h"
 #define G(n) V(0x48d398+(n)*4)
+static void records_tick(u32 parent);
 static void expedition_tick(void);
 static int expedition_battle_active(void);
 static void expedition_battle_result(void);
@@ -574,7 +575,7 @@ static int detail(u32 parent,int slot){u32 *c=card(slot);const Event *e;const Ch
     quest_progress(parent,c);if(STATUS(c)!=3){char terms[240];quest_terms(terms,e,ch);scene_say(parent,quest_intro_scene(e),"목표와 보상",terms);}if(STATUS(c)==1){ans=scene_select(parent,quest_intro_scene(e),offer_labels,3);if(ans==0)return accept(parent,slot,0);if(ans==2){if(c[7]&STAGE_REWARDED)message(parent,"앞 단계 보상을 지급한 의뢰는 거절할 수 없습니다. 기존 진행을 유지합니다.");else ((F1)S_CLEAR)(slot);}return 0;}if(STATUS(c)==3)return settle(parent,slot);if(e->goal==1||e->goal==6){ans=scene_select(parent,ART_ROUTE,travel_labels,3);if(ans==0)return quest_move(parent,c);if(ans==1)quest_abandon(parent,slot);}else{ans=scene_select(parent,quest_intro_scene(e),wait_labels,2);if(ans==0)quest_abandon(parent,slot);}return 0;}
 EXPORT void SC we_tick(u32 parent){
  int i,j,id,origin,start,pass;u32 *c,active_goals=0;if(!parent||(V(parent)!=0x462738&&V(parent)!=0x461954)||!world()||G(19)!=0)return;
- sync();expedition_battle_result();if(expedition_battle_active())return;battle_result();if((G(82)&3)&&!G(81))G(82)&=~3u;progress();tour_tick(parent);expedition_tick();
+ sync();expedition_battle_result();if(expedition_battle_active())return;battle_result();if((G(82)&3)&&!G(81))G(82)&=~3u;progress();tour_tick(parent);expedition_tick();records_tick(parent);
  for(i=0;i<3;i++){c=card(i);if(STATUS(c)==3&&(c[5]&READY_SHOWN)&&c[6]&&now()>=c[6]){c[5]&=~READY_SHOWN;c[6]=0;}}
  if(now()<V(S_NEXT_OFFER))return;for(i=0;i<3;i++)if(STATUS(card(i))==0)break;if(i==3)return;
  start=((F0)S_RNG)()%WORLD_EVENT_COUNT;

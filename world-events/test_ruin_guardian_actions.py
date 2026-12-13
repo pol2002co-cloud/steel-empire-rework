@@ -151,7 +151,7 @@ for profile in (0,21,0xffffffff):
  u=guardian_fixture();assert not call(u,'battle',ARMY,profile) and not u.allocs;checks+=1
 
 report=dict(status='passed',cases=checks,engine_sha256=hashlib.sha256(binary).hexdigest() if '--integrated' in sys.argv else None,
- integrated='--integrated' in sys.argv,coverage=['Twelve full ordinary fixed60/70/80 formations with real class/item eligibility',
+ integrated='--integrated' in sys.argv,coverage=['Twelve full ordinary fixed30/40/50 formations with real class/item eligibility',
  'Real43a5a0 deployment:80foot,9air,7armor+18foot, complete visible models and both commanders',
  'Ground/armor/air players against air guards; native world439680/420b70/437fc0 loss,retreat,win',
  'Partial enemy/frame/equipment failures, unique cleanup and unchanged player/city ownership'],

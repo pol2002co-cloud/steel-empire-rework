@@ -25,9 +25,9 @@ static int es_read(ESApi *a,u32 h,u32 position,void *data,u32 n){u32 got=0;retur
 static int es_write(ESApi *a,u32 h,const void *data,u32 n){u32 wrote=0;return a->write(h,PTR(data),n,PTR(&wrote),0)&&wrote==n;}
 static const char *es_filename(u32 slot){return slot<6?(const char *)V(0x469060+slot*4):0;}
 /* The native writer sees a temporary path, so a failed appendix cannot erase a slot. */
-static int es_save(u32 slot,const void *state,u32 n){
+static int es_target(u32 slot,const void *state,u32 n,const char *dest){
  ESApi api;ESFooter f;char temp[260],dir[260];ESByte header[16];u32 i,last=0,h=ES_BAD_HANDLE,size=0;int ok=0;
- const char *dest=es_filename(slot);typedef u32 (*ESSave)(u32,const char *);
+ typedef u32 (*ESSave)(u32,const char *);
  if(!dest||!state||!n||n>ES_MAX||(n&3)||!es_api(&api))return 0;
  for(i=0;dest[i];i++){if(i>=258)return 0;if(dest[i]=='\\'||dest[i]=='/')last=i+1;}
  if(last){for(i=0;i<last;i++)dir[i]=dest[i];dir[last]=0;}else{dir[0]='.';dir[1]=0;}
@@ -47,6 +47,7 @@ done:
  return ok;
 }
 /* Return0 only for an old save without our footer; leave destination untouched on failure. */
+static int es_save(u32 slot,const void *state,u32 n){return es_target(slot,state,n,es_filename(slot));}
 static int es_load(u32 slot,void *state,u32 n,u32 *stored_bytes){
  ESApi api;ESFooter f;ESByte header[16],*copy=0;u32 h=ES_BAD_HANDLE,size,i;int result=-1;const char *filename=es_filename(slot);
  if(!filename||!state||!n||n>ES_MAX||(n&3)||!es_api(&api))return -1;
@@ -54,7 +55,10 @@ static int es_load(u32 slot,void *state,u32 n,u32 *stored_bytes){
  size=api.size(h,0);if(size<1024||size>ES_FILE_MAX)goto done;
  if(!es_read(&api,h,size-sizeof(f),&f,sizeof(f)))goto done;
  if(f.magic0!=ES_MAGIC0||f.magic1!=ES_MAGIC1){result=(f.magic0==ES_MAGIC0||f.magic1==ES_MAGIC1)?-1:0;goto done;}
- if(n==400 && (f.length==340 || f.length==396))n=f.length; /* v0.18 expedition prefix */
+ if(n>=3456 && f.length==2416)n=2416;
+ if(n>=2416 && f.length==1336)n=1336;
+ if(n>=1336 && f.length==1080)n=1080;
+ if(n>=400 && (f.length==340 || f.length==396 || f.length==400 || (n>=984 && f.length==620) || (n>=1000 && (f.length==984 || (n>=1080 && f.length==1000)))))n=f.length; /* v0.18 expedition prefix */
  if(f.version!=1||f.length!=n||f.base_size<1024||f.base_size>ES_FILE_MAX||f.base_size+n+sizeof(f)!=size||f.footer_crc!=es_crc(&f,28))goto done;
  if(!es_read(&api,h,0,header,16)||f.header_crc!=es_crc(header,16))goto done;
  copy=(ESByte *)((Allocate)0x450452)(n);if(!copy)goto done;

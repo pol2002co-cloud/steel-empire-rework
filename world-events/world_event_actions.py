@@ -7,7 +7,7 @@ import struct
 from legend_machines import reject_legendary_delivery
 
 TEMP_MAGIC=0x57454231
-PATCH_SITES={0x4398f6:5,0x439a01:5}
+PATCH_SITES={0x4398f6:5,0x439913:5,0x439a01:5}
 PROFILES={'infantry':1,'armor':2,'air':3,'artillery':4,'elite_armor':5}
 
 
@@ -198,11 +198,22 @@ def emit(put,asm,address,patch,result_address=0x48d398+81*4):
       push esi; call 0x4500e6; add esp,4;
     done: pop esi; ret 4;
     ''')
+    # Never release a registered legion or the city's war map for a private militia.
+    private_loss=code(f"""
+      mov eax,[ebp+0x4c]; cmp dword ptr [eax+0x55ac],{TEMP_MAGIC}; je 0x43995c;
+      mov eax,[ebp+0x48]; cmp eax,edi; jmp 0x439918;
+    """)
+    patch(0x439913,bytes.fromhex('8b45483bc7'),asm(f'jmp {private_loss}',0x439913))
     tail=code(f'''
       pushfd; pushad;
       mov eax,[ebp+0x50]; test eax,eax; jz done;
       cmp dword ptr [eax+0x55ac],{TEMP_MAGIC}; jne done;
       mov edx,[0x48d39c]; inc edx; mov [{result_address}],edx;
+      push eax; call {destroy};
+      mov eax,[ebp+0x4c]; test eax,eax; jz done;
+      cmp dword ptr [eax+0x55ac],{TEMP_MAGIC}; jne done;
+      mov dword ptr [eax],12; mov dword ptr [eax+0x14],15;
+      mov dword ptr [eax+8],0;
       push eax; call {destroy};
     done: popad; popfd;
       mov ecx,[ebp+0x34]; pop edi; pop esi; jmp 0x439a06;
@@ -297,7 +308,7 @@ def emit(put,asm,address,patch,result_address=0x48d398+81*4):
     done:
       add esp,12; pop edi; pop esi; pop ebx; pop ebp; ret 12;
     ''')
-    battle=code(f'''
+    march_battle=code(f'''
       push ebp; mov ebp,esp; push ebx; push esi; push edi;
       mov esi,[ebp+8]; test esi,esi; jz no;
       cmp dword ptr [esi],1; jne no;
@@ -328,24 +339,37 @@ def emit(put,asm,address,patch,result_address=0x48d398+81*4):
     bounded: cmp ecx,20; jle level_ok;
       mov eax,ecx; and eax,255; shr ecx,8;
     level_ok:
+      mov ebx,[ebp+16]; test ebx,ebx; jz fresh;
+      cmp dword ptr [ebx+12],0x4d415243; jne no;
+      mov edx,[ebx+0x808]; test edx,edx; jz no;
+      cmp [edx+0x10],ebx; jne no; cmp dword ptr [edx+0x55ac],{TEMP_MAGIC}; jne no;
+      mov ebx,edx; jmp alloc_board;
+    fresh:
       push eax; push ecx; push edi; call {enemy}; test eax,eax; jz no;
-      mov ebx,eax; push 0xe54; call 0x450452; add esp,4;
+      mov ebx,eax;
+    alloc_board: push 0xe54; call 0x450452; add esp,4;
       test eax,eax; jz release;
+      mov edx,[ebp+16];test edx,edx;jz board;
+      push eax; mov dword ptr [edx+0x808],0; mov dword ptr [ebx+0x10],0;
+      mov ecx,[edx+4]; push edx; call 0x420b70; pop eax;
+    board:
       push 0; push 0; push edi; push ebx; push esi;
       mov ecx,eax; call 0x4393a0;
       mov dword ptr [{result_address}],0;
       push eax; mov ecx,[0x48cc1c]; call 0x4438f0;
       mov eax,1; jmp done;
     release:
+      cmp dword ptr [ebp+16],0; jne no;
       push ebx; call {destroy};
     no: xor eax,eax;
-    done: pop edi; pop esi; pop ebx; pop ebp; ret 8;
+    done: pop edi; pop esi; pop ebx; pop ebp; ret 12;
     ''')
+    battle=code(f'''push 0; push dword ptr [esp+12]; push dword ptr [esp+12]; call {march_battle}; ret 8''')
     return {'world_event_actions':dict(
         find_item=hex(find_item), take_item=hex(take_item), give_item=hex(give_item),
         hire=hex(hire),give_machine=hex(give_machine),known=hex(known),
         find_machine=hex(find_machine),take_machine=hex(take_machine),
-        battle=hex(battle),enemy=hex(enemy),person=hex(person),destroy=hex(destroy),
+        battle=hex(battle),march_battle=hex(march_battle),enemy=hex(enemy),person=hex(person),destroy=hex(destroy),
         dispose=hex(dispose),tail=hex(tail),result_address=hex(result_address),
         profiles=PROFILES,guardian_enemy=hex(guardian_enemy),guardian_profiles=GUARDIANS,results={'loss':1,'retreat':2,'win':3},
         abi='stdcall; give_item(army,id),take_item(army,id),find_item(army,id); hire(town,class,level1..30); give_machine(town,id); find_machine(homeTown,id),take_machine(homeTown,id); battle(army,profile1..20 or raidProfile21..28*256+level1..99);18..20 Axeros;6..17 annual guardians at fixed60/70/80, own-home world context allowed, ordinary equipment only. Grants return1success,2capacity,0invalid/locked. Finds return actual spare record pointer or0. take_machine returns1consumed/0missing; only full-HP crewless undeployed ordinary stock, no active repair reference, no duplicate/malformed links. Battle returns1async started,0invalid; stock result encoded at result_address after cleanup.',

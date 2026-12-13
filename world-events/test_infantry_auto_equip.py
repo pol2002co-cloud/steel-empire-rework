@@ -52,9 +52,9 @@ w(u,PEOPLE+4*0x800+4,1)
 w(u,PEOPLE+5*0x800+0x54,0)
 open_inventory(u)
 assert [r(u,worn(i,0)) for i in range(6)]==[44,1,34,7,0,0]
-assert [r(u,worn(i,1)) for i in range(6)]==[54,0,0,53,0,0]
-assert [r(u,worn(0,slot)) for slot in (1,2,3)]==[54,56,55]
-assert r(u,worn(1,2))==58 and r(u,worn(3,2))==0
+assert [r(u,worn(i,1)) for i in range(6)]==[54,0,56,53,0,0]
+assert [r(u,worn(0,slot)) for slot in (1,2,3)]==[54,0,0]
+assert r(u,worn(1,2))==58 and r(u,worn(1,1))==0 and r(u,worn(3,2))==55
 assert [r(u,bag(i)) for i in range(9)]==[0,0,0,0,0,53,62,41,0]
 assert bytes(u.mem_read(worn(0,0),ITEM_SIZE))==bytes([44])+bytes(u.mem_read(bag(1)+1,ITEM_SIZE-1))
 before=bytes(u.mem_read(ARMY,0x5600)),bytes(u.mem_read(PEOPLE,0x3000))
@@ -62,7 +62,7 @@ open_inventory(u)
 assert before==(bytes(u.mem_read(ARMY,0x5600)),bytes(u.mem_read(PEOPLE,0x3000)))
 
 # Preserve existing medal and consumable slots, then continue to later troops
-# once all three accessory slots on the first eligible troop are occupied.
+# in rounds, starting with troops who have the fewest accessories.
 u=fixture()
 item(u,worn(0,1),53)
 item(u,worn(0,3),58)
@@ -70,7 +70,7 @@ for i in range(5):
     item(u,bag(i),54)
 open_inventory(u)
 assert [[r(u,worn(person,slot)) for slot in (1,2,3)] for person in (0,1,2)]==[
-    [53,54,58],[54,54,54],[54,0,0]]
+    [53,0,58],[54,0,0],[54,0,0]]
 assert all(not r(u,bag(i)) for i in range(5))
 
 for kind,owner,legion in ((1,1,1),(2,1,1),(3,1,1),(0,12,1),(0,1,10),(0,1,0)):
@@ -103,3 +103,28 @@ for site in (0x4188d4, 0x427c3f, 0x429559):
         assert r(u,worn(0,0))==1 and r(u,worn(0,1))==54
         assert not r(u,bag(0)) and not r(u,bag(79)) and not r(u,worn(0,2))
 print('PASS inventory opening and army switching: three additional live bind calls')
+
+u=fixture()
+for i in range(18):item(u,bag(i),54)
+open_inventory(u)
+assert all(r(u,worn(i,k))==54 for i in range(6) for k in (1,2,3))
+assert all(not r(u,bag(i)) for i in range(18))
+print('PASS full accessory distribution')
+
+u=fixture()
+for i in (6,7):
+    p=PEOPLE+i*0x800
+    w(u,ARMY+0x34+4*(i-6),p)
+    w(u,p+0x44,8);w(u,p+0x54,100)
+for i in range(8):item(u,bag(i),54)
+open_inventory(u)
+assert all(r(u,worn(i,1))==54 and not r(u,worn(i,2)) for i in range(8))
+print("PASS detached leaders and fair first round")
+
+u=fixture()
+w(u,PEOPLE,20);w(u,PEOPLE+0x38,14);w(u,PEOPLE+0x44,16384)
+item(u,bag(0),1);item(u,bag(1),83);item(u,bag(2),54)
+open_inventory(u)
+assert r(u,worn(0,0))==83 and r(u,worn(0,1))==54
+assert not r(u,bag(1)) and r(u,worn(1,0))!=83
+print('PASS exclusive automatic sword assignment for a converted hero')

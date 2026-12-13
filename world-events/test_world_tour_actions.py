@@ -102,14 +102,14 @@ write(u,person+8,3) # Named companions and generic dancers share the real class.
 assert perform(u,0xffffffff)==1000
 assert read(u,person+0x4c)==2+2*(0xffffffff%20)
 
-# Eight eligible unique dancers are paid; extra, dead and invalid people stay intact.
-u=fixture();people=[dancer(u,i,10+i,0) for i in range(10)]
+# Ten eligible unique dancers are paid; extra, dead and invalid people stay intact.
+u=fixture();people=[dancer(u,i,10+i,0) for i in range(12)]
 before=[bytes(u.mem_read(p,0xa8)) for p in people]
-assert perform(u,0)==sum(800+200*(10+i) for i in range(8))
-assert u.calls.count(0x414fc0)==8
+assert perform(u,0)==sum(800+200*(10+i) for i in range(10))
+assert u.calls.count(0x414fc0)==10
 for i,p in enumerate(people):
-    assert read(u,p+0x4c)==(2 if i<8 else 0)
-    if i>=8:assert bytes(u.mem_read(p,0xa8))==before[i]
+    assert read(u,p+0x4c)==(2 if i<10 else 0)
+    if i>=10:assert bytes(u.mem_read(p,0xa8))==before[i]
 
 for offset,value in ((0,2),(0x18,0),(0x18,1),(0x18,2),(0x1c,0),(0x34,0)):
     u=fixture();person=dancer(u,0);write(u,ARMY+offset,value);before=bytes(u.mem_read(person,0xa8))
@@ -132,4 +132,4 @@ live=[dancer(u,i,99,0) for i in range(1,9)]
 assert perform(u,19)==8*20600
 assert all(read(u,p+0x4c)==100 and read(u,p+0x48)==99 for p in live)
 assert not u.calls.count(0x45046d) and read(u,dead+0x4c)==0
-print('PASS tour actions:',checks,'native performances; real XP/growth/level99/RNG, 81 slots, unique8 cap, heroes/generics, invalid/dead guards, deterministic seed, cash/position/story RNG preserved, stdcall registers')
+print('PASS tour actions:',checks,'native performances; real XP/growth/level99/RNG, 81 slots, unique10 cap, heroes/generics, invalid/dead guards, deterministic seed, cash/position/story RNG preserved, stdcall registers')

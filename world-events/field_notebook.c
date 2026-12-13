@@ -172,7 +172,7 @@ static void field_market_report(u32 parent,u32 t){
         int is_depot=field_mercenary_hq(city);
         u32 price=is_depot?r->gold+r->gold/3u:EX_RETAIL_PRICE[model];
         if(we_market_allowed(t,model))
-            FMT(line,"%s / %d겔더. %s",EX_MODEL_NAME[model],price,is_depot?"본거지 장비 상점에서 구매하면 포룸 정비창으로 인계합니다.":"현지 판매점에서 기체를 고른 뒤 구입을 누르세요.");
+            FMT(line,"%s / %d겔더. %s",EX_MODEL_NAME[model],price,is_depot?"본거지 장비 상점에서 구매하면 포룸 정비창으로 인계합니다.":"현지 판매점에서 Ctrl 키를 누르고 두 상품을 차례로 선택하면 비교합니다.");
         else if(id>=EX_RECIPE_LEGEND_END)
             FMT(line,"%s / %d겔더. 파견 귀환 정산 %d회에 설계도 해금.",EX_MODEL_NAME[model],price,id-EX_RECIPE_LEGEND_END+1);
         else FMT(line,"%s / %d겔더. 유적 탐험에서 설계도를 얻으면 구매할 수 있습니다.",EX_MODEL_NAME[model],price);
@@ -182,12 +182,20 @@ static void field_market_report(u32 parent,u32 t){
 static int field_city(u32 parent,int id){
     u32 t=town(id),actor=town_actor(id);char text[220];
     if(!t||!actor)return 0;
-    int group=country(t);
+    int group=we_native_lord(t,2);
     const char *faction=group>=1&&group<=21?(const char *)V(0x4609ac+group*4):0;
     if(!faction||!*faction)faction="독립 지역";
     FMT(text,"%s / 좌표 %d, %d / 공항 %s / 타 세력 %d개 군단 / 수송 %d건 / 탈환 %d건 / 전역 목표 %d건",faction,
         V(actor+0x34),V(actor+0x38),facility(t,20)?"있음":"없음",field_other_armies(t),field_orders(id,1),field_orders(id,0),field_event_goals(id));
-    scene_say(parent,ART_ROUTE,(const char *)(t+0x14),text);
+    EXRuntime *rt=exp_get(0);
+    if(rt&&rt->save.fallen==(u32)id){
+      FMT(text,"%s 점령 / 도시 수입 중단 / 포룸 지휘 본부의 방어 상황에서 탈환을 개시하세요.",faction);
+    }else if(rt&&rt->save.invader&&rt->save.alert_city==(u32)id){
+      FMT(text,"%s 침공 / 남은 기간 %d일 / 지도에서 진군 중인 깃발을 눌러 요격하거나 긴급 방어전을 선택하세요.",
+      town_name(raid_homes[rt->save.invader-1]),rt->save.alert_end>now()?rt->save.alert_end-now():0);
+    }
+    char heading[110];FMT(heading,"%s / 영주 %s",(const char*)(t+0x14),lord_name(t));
+    scene_say(parent,ART_ROUTE,heading,text);
     for(;;){
         const char *actions[]={"주둔군/지휘관 확인","이 도시로 군단 이동","뒤로","현지 시세/기체 시장","지도에서 위치 보기"};
         int on_map=V(parent)==0x461954&&V(parent+0x38);

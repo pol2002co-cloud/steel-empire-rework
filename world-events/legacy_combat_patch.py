@@ -2,6 +2,21 @@
 import struct
 
 def emit(put, asm, address, patch, exports):
+    # EDI holds the final percentage immediately before the native RNG.
+    # The guaranteed-hit marker exists only on the private prestige packet.
+    for site, packet in ((0x43e735,"ebx"), (0x43fb99,"ebx"),
+                         (0x4413bd,"ebp"), (0x441437,"ebp")):
+        roll = put(asm(f"""
+            cmp dword ptr [{packet}+8],0x40000000; je guaranteed;
+            cmp edi,15; jge upper; mov edi,15;
+          upper:
+            cmp edi,95; jle sample; mov edi,95; jmp sample;
+          guaranteed:
+            mov edi,100;
+          sample:
+            jmp 0x45046d
+        """, address()))
+        patch(site, asm("call 0x45046d", site), asm(f"call {roll}", site))
     # Other messages, including effects and animation, keep the original ABI.
     for slot, handler in ((0x463220,0x43e2f0),(0x46327c,0x43fa40),(0x4632ac,0x441180)):
         stub=put(asm(f"""

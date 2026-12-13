@@ -1,0 +1,27 @@
+"""Additional boundary test for regular officers, end-of-battle matching, and all seven places."""
+from test_hero_council import *
+u=ready(heroes=0,generics=0)
+s=prepare(u);f=army(7)
+# Field army of a country, not a mercenary HQ. A contact without a win cannot imprison.
+arrive(u,f,66,46)
+w(u,f,3);w(u,f+4,tp(12));w(u,f+8,tp(15))
+invoke(u,'we_raid_contact',army(1),f)
+assert not bar(u,46)
+g=army(8);w(u,g+4,tp(12))
+invoke(u,'we_raid_win',g)
+assert not bar(u,46)
+# A fresh battle supersedes any previous candidates.
+w(u,0x1406000,47)
+invoke(u,'we_raid_contact',army(1),f)
+invoke(u,'we_raid_win',f)
+assert bar(u,47) and not bar(u,46)
+for id in range(48,54):fight(u,f,66,id)
+assert all(bar(u,id) for id in range(47,54))
+cmd(u,2,4,0,3,3,0,1,0)
+assert bar(u,53)
+cmd(u,2,4,0,3,3,0,1,1)
+assert not bar(u,53) and all(bar(u,id) for id in range(47,53))
+fight(u,f,66,54);assert bar(u,54)
+cmd(u,2,4,0,0,1,1)
+assert not bar(u,47) and all(bar(u,id) for id in range(48,53))
+print("PASS regular officer, mismatched victory, next battle reset, last-page cancel/release, reuse")

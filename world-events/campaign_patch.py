@@ -120,7 +120,9 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
     done: pop edi; pop esi; pop ebx; pop ebp; ret 4
     ''')
     # stdcall garrison(town record), living player formations only.
-    garrison=code('''
+    guard = int(world_events['world_events']['exports']['we_guard_post'],16) if world_events else 0
+    reserve = f'push dword ptr [esp+12]; call {guard};' if guard else ''
+    garrison=code(f'''
       push esi; push edi; mov edx,[esp+12]; lea esi,[edx+0x50654];
       mov edi,15;
     scan: mov eax,[esi]; test eax,eax; jz next;
@@ -128,7 +130,7 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
       cmp dword ptr [eax+0x14],0; je next;
       cmp dword ptr [eax+0x1c],0; jle next;
       mov eax,1; jmp done;
-    next: add esi,4; dec edi; jnz scan; xor eax,eax;
+    next: add esi,4; dec edi; jnz scan; xor eax,eax; {reserve}
     done: pop edi; pop esi; ret 4
     ''')
     # At the hostile-town quest gate, replace the test for the six HQs only.
