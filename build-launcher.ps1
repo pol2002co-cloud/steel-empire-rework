@@ -1,4 +1,4 @@
-param([switch]$Test,[switch]$Preview,[switch]$Release)
+param([switch]$Test,[switch]$Preview,[switch]$Release,[string]$CoffeeQr)
 $ErrorActionPreference='Stop'
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
 $refs=@('/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Web.Extensions.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll')
@@ -29,11 +29,25 @@ $inputs=@("$PSScriptRoot\UpdateLauncher.cs","$PSScriptRoot\HangarLogic.cs","$PSS
 $assets=@('sun','moon','iron','tavern','crown','team','guards','shop','medal','study') | ForEach-Object {"/resource:$art\$_.png,$_.png"}
 $options=@('/nologo','/platform:x86','/optimize+','/codepage:65001')
 if($Release){$options+='/define:REWORK_RELEASE'}
+$qrTemp=$null
+try {
+if($CoffeeQr){
+ $qrTemp=[IO.Path]::GetTempFileName()
+ $qrArgs=@('run','--offline','--with','pillow==13.0.0','--with','zxing-cpp==3.2.2','python','-X','utf8',"$PSScriptRoot\coffee_qr.py",(Resolve-Path -LiteralPath $CoffeeQr).Path)
+ & uv @qrArgs $qrTemp
+ if($LASTEXITCODE -ne 0){throw 'Coffee QR validation failed.'}
+ $assets+="/resource:$qrTemp,coffee.qr"
+ $options+='/define:COFFEE_QR'
+}
 if($Test -or $Preview){
  & $compiler @options /target:exe /main:UpdaterTests "/out:$PSScriptRoot\UpdaterTests.exe" @refs @assets @inputs "$PSScriptRoot\UpdaterTests.cs" "$PSScriptRoot\HangarTests.cs"
  if($LASTEXITCODE -ne 0){throw 'Updater test build failed.'}
  & "$PSScriptRoot\UpdaterTests.exe" --ui
  if($LASTEXITCODE -ne 0){throw 'Interface checks failed.'}
+ if($CoffeeQr){
+  & uv @qrArgs --verify
+  if($LASTEXITCODE -ne 0){throw 'Coffee QR render check failed.'}
+ }
  if($Test){
   & "$PSScriptRoot\UpdaterTests.exe"
   if($LASTEXITCODE -ne 0){throw 'Updater tests failed.'}
@@ -45,3 +59,6 @@ if($LASTEXITCODE -ne 0){throw 'Icon build failed.'}
 if($LASTEXITCODE -ne 0){throw 'Icon generation failed.'}
 & $compiler @options /target:winexe "/win32icon:$art\Rework.ico" "/out:$PSScriptRoot\SteelReworkLauncher.exe" @refs @assets @inputs
 if($LASTEXITCODE -ne 0){throw 'Launcher build failed.'}
+}finally{
+ if($qrTemp){Remove-Item -LiteralPath $qrTemp -Force}
+}

@@ -2,11 +2,52 @@ using System;
 using System.IO;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Reflection;
 using System.Windows.Forms;
 internal static class HangarTests {
  static int checks;
  static void Check(bool ok,string note){if(!ok)throw new Exception(note);checks++;}
  static void Click(Form f,string id){((Button)f.Controls[id]).PerformClick();Application.DoEvents();}
+ static void Mouse(Control key,string method){
+  key.GetType().GetMethod(method,BindingFlags.Instance|BindingFlags.NonPublic).Invoke(key,new object[]{EventArgs.Empty});
+ }
+ static void PaintKey(Control key,Bitmap target){
+  using(var g=Graphics.FromImage(target))
+  using(var e=new PaintEventArgs(g,key.ClientRectangle))
+   key.GetType().GetMethod("OnPaint",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(key,new object[]{e});
+ }
+ static bool SamePixels(Bitmap a,Bitmap b){
+  for(int y=0;y<a.Height;y++)for(int x=0;x<a.Width;x++)
+   if(a.GetPixel(x,y)!=b.GetPixel(x,y))return false;
+  return true;
+ }
+ static void Hover(Control key){
+  // Repaint into a reused buffer without a separate WM_ERASEBKGND.
+  using(var before=new Bitmap(key.Width,key.Height))
+  using(var reused=new Bitmap(key.Width,key.Height)){
+   Mouse(key,"OnMouseLeave");
+   PaintKey(key,before);
+   using(var g=Graphics.FromImage(reused))g.Clear(Color.Magenta);
+   Mouse(key,"OnMouseEnter");PaintKey(key,reused);
+   Mouse(key,"OnMouseLeave");PaintKey(key,reused);
+   Check(SamePixels(before,reused),"stale pixels on hover exit: "+key.Name);
+  }
+ }
+ static void CyclePages(UpdateLauncher f){
+  Click(f,"page0");Click(f,"art2");
+  using(var first=new Bitmap(f.Width,f.Height))
+  using(var last=new Bitmap(f.Width,f.Height)){
+   f.DrawToBitmap(first,f.ClientRectangle);
+   for(int i=0;i<4;i++){
+    Control key=f.Controls[new[]{"news0","article2","copy","project"}[i]];
+    Mouse(key,"OnMouseEnter");key.Update();
+    Click(f,"page"+((i+1)%4));
+   }
+   f.DrawToBitmap(last,f.ClientRectangle);
+   Check(SamePixels(first,last),"page transition left an old hover or page behind");
+  }
+  Click(f,"art0");
+ }
  static void Snap(Form f,string name){
   using(var bmp=new Bitmap(f.Width,f.Height)){
    f.DrawToBitmap(bmp,new Rectangle(Point.Empty,bmp.Size));bmp.Save(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,name+".png"),ImageFormat.Png);
@@ -25,7 +66,7 @@ internal static class HangarTests {
    File.Delete(file);
    Check(!UpdateLauncher.Newer(new Version("0.18.17.2")),"reject rollback");
    Check(UpdateLauncher.Newer(new Version(UpdatePackage.CurrentVersion))==UpdateLauncher.VersionLabel.EndsWith("-dev"),"upgrade dev to release only once");
-   Check(UpdateLauncher.Newer(new Version("0.29.0.1")),"hotfix");
+   Check(UpdateLauncher.Newer(new Version("0.29.1.1")),"hotfix");
    foreach(int w in new[]{800,1024,1280,1920,2560,3840}){
     var r=new Rectangle(0,0,w,w*9/16);float z=UpdateLauncher.Fit(192,r);
     Check(z*968<=w && z*646<=r.Height,"screen fit");
@@ -38,9 +79,16 @@ internal static class HangarTests {
      for(int p=0;p<4;p++){
       Click(f,"page"+p);Check(f.page==p,"navigation");
       foreach(Control c in f.Controls)if(c.Visible)Check(f.ClientRectangle.Contains(c.Bounds),"layout bounds "+c.Name);
-      if(z==1 || p==0)Snap(f,"preview-"+(int)(z*100)+"-"+p);
+      foreach(Control c in f.Controls)if(c.Visible && c is Button)Hover(c);
+      if(z==1 || p==0 || p==3)Snap(f,"preview-"+(int)(z*100)+"-"+p);
      }
-     Check(f.Controls["coffee"].Visible==(z!=1),"configured payment visibility");
+#if COFFEE_QR
+     Check(f.HasCoffeeQr && !f.Controls["coffee"].Visible,"QR must suppress external links even when configured");
+#else
+     Check(!f.HasCoffeeQr && f.Controls["coffee"].Visible==(z!=1),"configured payment visibility");
+#endif
+     Check(f.Controls["project"].Visible,"project link available");
+     CyclePages(f);
      Click(f,"page0");Click(f,"news1");Check(f.page==1&&f.article==1,"news deep link");
      Click(f,"article5");Check(f.article==5,"older article");
      Click(f,"page0");Click(f,"art1");Check(f.picture==1,"banner");

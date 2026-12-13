@@ -74,16 +74,27 @@ internal sealed partial class UpdateLauncher {
  sealed class Key:Button {
   public int Page,Kind,Idx,BW,BH;public string Symbol;public bool Hot,Down;public UpdateLauncher Host;
   public Key(){
-   SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.SupportsTransparentBackColor,true);
+   SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint|ControlStyles.Opaque,true);
    UseVisualStyleBackColor=false;FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;
-   BackColor=Color.Transparent;Cursor=Cursors.Hand;UseMnemonic=false;
+   BackColor=C(Ink);Cursor=Cursors.Hand;UseMnemonic=false;
   }
   protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);Hot=true;Invalidate();}
   protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);Hot=Down=false;Invalidate();}
   protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);Down=true;Invalidate();}
   protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);Down=false;Invalidate();}
+  protected override void OnVisibleChanged(EventArgs e){
+   if(!Visible)Hot=Down=false;
+   base.OnVisibleChanged(e);
+  }
+  protected override void OnMouseCaptureChanged(EventArgs e){
+   base.OnMouseCaptureChanged(e);
+   if(!Capture&&Down){Down=false;Invalidate();}
+  }
   protected override void OnPaint(PaintEventArgs e){
-   var g=e.Graphics;var state=g.Save();g.ScaleTransform((float)Width/BW,(float)Height/BH);
+   var g=e.Graphics;var state=g.Save();
+   // Restore the current page at device-pixel coordinates before painting any label.
+   g.DrawImage(Host.Backdrop(),ClientRectangle,Bounds,GraphicsUnit.Pixel);
+   g.ScaleTransform((float)Width/BW,(float)Height/BH);
    g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
    Host.DrawKey(g,this);
    if(Focused&&ShowFocusCues){using(var p=new Pen(C(Kind==8?Ink:Gold))){p.DashStyle=DashStyle.Dot;g.DrawRectangle(p,3,3,BW-7,BH-7);}}
@@ -91,6 +102,10 @@ internal sealed partial class UpdateLauncher {
   }
  }
  readonly Dictionary<string,Bitmap> images=new Dictionary<string,Bitmap>();
+ Bitmap backdrop;
+ bool backdropDirty=true;
+ byte[] coffeeGrid;
+ internal bool HasCoffeeQr {get{return coffeeGrid!=null;}}
  readonly List<Key> keys=new List<Key>();
  readonly ToolTip tips=new ToolTip{AutoPopDelay=18000,InitialDelay=400,ReshowDelay=300};
  internal PlayProfile profile;
@@ -112,17 +127,17 @@ internal sealed partial class UpdateLauncher {
  static readonly string[] pages={"작전 본부","패치 노트","버그 제보","개발자 커피"};
  static readonly string[] planes={"sun","moon","iron"};
  static readonly string[] captions={"천둥새","밤까마귀","철왕"};
- static readonly string[] newsArt={"guards","team","medal","crown","iron","study"};
- static readonly string[] newsTitle={"적 고유 영웅 포획","시나리오 영웅 영구 해고","리워크 화면 개편","국가 점령과 영주 교체","적 정규군의 독립 행군","사무라이 독립 병과"};
- static readonly string[] newsText={"승리 후 적 영웅과 계약해 아군으로 영입하세요.","포룸에서 대기 중인 영웅의 계약을 끝낼 수 있습니다.","시작 메뉴부터 전투 정보창까지 새롭게 바꿨습니다.","수도에 주둔해 현지 통치권을 확보하세요.","월드맵에서 연합군의 이동을 확인하세요.","독립 병과로 분리된 동방의 검사를 만나세요."};
- static readonly string[] versions={"0.29.0","0.29.0","0.29.0","0.28.0","0.27.0","0.26.0"};
+ static readonly string[] newsArt={"tavern","shop","medal","guards","team","medal"};
+ static readonly string[] newsTitle={"포룸 주점 안정화","런처 잔상 개선","개발자 커피","적 고유 영웅 포획","시나리오 영웅 영구 해고","리워크 화면 개편"};
+ static readonly string[] newsText={"주점 주인과 대화하고 진행 중인 의뢰를 확인하세요.","메뉴를 오갈 때 이전 글자와 그림이 남는 현상을 고쳤습니다.","선택 후원용 토스 QR을 런처에서 확인할 수 있습니다.","승리 후 적 영웅과 계약해 아군으로 영입하세요.","포룸에서 대기 중인 영웅의 계약을 끝낼 수 있습니다.","시작 메뉴부터 전투 정보창까지 새롭게 바꿨습니다."};
+ static readonly string[] versions={"0.29.1","0.29.1","0.29.1","0.29.0","0.29.0","0.29.0"};
  static readonly string[][] story={
+  new[]{"주점 주인을 누르고 질문에 예를 선택하세요.","대화 중 같은 확인창이 다시 열리지 않도록 했습니다.","의뢰인의 정보가 비어도 나머지 목록을 볼 수 있습니다.","포룸  ›  주점  ›  주점 주인  ›  예"},
+  new[]{"버튼에서 마우스를 떼면 원래 그림으로 돌아옵니다.","화면을 바꿀 때 이전 메뉴의 글자가 남지 않게 했습니다.","문제가 반복되면 화면 배율과 발생한 메뉴를 알려 주세요.","작전 본부  ›  버그 제보"},
+  new[]{"개발자 커피 탭을 열어 토스 앱으로 QR을 읽어 주세요.","송금 전 받는 분과 금액을 확인해 주세요.","후원 여부와 관계없이 모든 패치를 무료로 이용할 수 있습니다.","작전 본부  ›  개발자 커피"},
   new[]{"격파 후 협상을 켜고 적 고유 영웅이 참전한 전투에서 승리하세요.","용병단 여섯 곳의 본거지에서는 수장도 포획할 수 있습니다.","영입 비용은 레벨당 5,000겔더이며, 최대 7명까지 수용합니다.","포룸  ›  지휘 본부  ›  인사  ›  포로"},
   new[]{"포룸에서 영웅의 장비와 보직을 해제하고 대기시켜 주세요.","비트만은 해고할 수 없습니다. 해고 후에는 다시 영입할 수 없습니다.","관련 사건이 막힐 수 있으니 다른 슬롯에 먼저 저장하세요.","포룸  ›  지휘 본부  ›  인사  ›  제대 / 영구 해고"},
   new[]{"시작 화면의 사물 위에 기능 이름을 표시합니다.","주점과 상점, 연구소, 관청 등에 청색과 금색을 적용했습니다.","기존 버튼과 클릭 위치는 유지했습니다.","시작 메뉴  ›  불러오기  ›  작전 기록"},
-  new[]{"수도에서 국가별 조건을 충족하면 통치권을 얻을 수 있습니다.","지정된 지방의 수비를 강화해 점령지를 안정시키세요.","수도에서 주둔 병력이 철수하면 통치권을 잃을 수 있습니다.","대상 국가 10곳  ·  민간군단은 주둔 전력에서 제외"},
-  new[]{"적 정규군이 월드맵에서 독립적으로 이동합니다.","점령지로 접근하는 부대를 확인하고 수비를 준비하세요.","이동하는 부대와의 접촉은 실제 조우로 이어질 수 있습니다.","월드맵  ›  이동 중인 적 부대 확인"},
-  new[]{"사무라이가 열네 번째 병과로 독립했습니다.","편성 화면과 인물 에디터에서 병과를 확인할 수 있습니다.","기존 영웅의 신원과 초상화는 유지합니다.","동방대륙 파견  ·  사무라이"}
  };
 
  void InitHangar(float scale){
@@ -137,7 +152,11 @@ internal sealed partial class UpdateLauncher {
    using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(n+".png"))
    using(var src=new Bitmap(stream))images[n]=new Bitmap(src);
   }
-  coffee=CoffeeLink(dir);profile=PlayProfile.Read(ProfilePath);
+  // A built-in QR is the only donation route on that build. Ignore local link overrides.
+  using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("coffee.qr")){
+   if(stream!=null)using(var reader=new BinaryReader(stream))coffeeGrid=reader.ReadBytes((int)stream.Length);
+  }
+  coffee=HasCoffeeQr?null:CoffeeLink(dir);profile=PlayProfile.Read(ProfilePath);
   string[] sym={"home","note","bug","cup"};
   for(int i=0;i<4;i++){
    int j=i;Add("page"+i,-1,0,pages[i],sym[i],239+i*142,2,142,55,delegate{ShowPage(j);},i);
@@ -167,7 +186,7 @@ internal sealed partial class UpdateLauncher {
   Add("copy",2,7,"내용 복사","",553,492,149,45,CopyIssue);
   Add("existing",2,7,"기존 제보 보기","external",32,491,302,46,delegate{OpenProjectPage("/issues");});
   detail=Add("coffee",3,7,"후원 페이지 열기","external",483,408,259,51,VisitCoffee);
-  Add("project",3,7,coffee==null?"GitHub 프로젝트 보기":"프로젝트 보기","external",coffee==null?483:758,408,coffee==null?259:176,51,delegate{OpenProjectPage("");});
+  Add("project",3,7,coffee==null?"GitHub 프로젝트 보기":"프로젝트 보기","external",HasCoffeeQr?351:coffee==null?483:758,HasCoffeeQr?407:408,coffee==null?259:176,51,delegate{OpenProjectPage("");});
   update=Add("update",-1,3,"업데이트 확인","sync",231,583,132,46,Check);
   Add("character",-1,7,"인물 에디터","person",391,582,132,46,delegate{Editor("SteelCharacterEditor.exe");});
   Add("equipment",-1,7,"장비 에디터","tool",533,582,132,46,delegate{Editor("SteelEquipmentEditor.exe");});
@@ -256,7 +275,7 @@ internal sealed partial class UpdateLauncher {
  }
  protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.Style|=0x20000;return cp;}}
  protected override void Dispose(bool disposing){
-  if(disposing){foreach(var b in images.Values)b.Dispose();images.Clear();tips.Dispose();}
+  if(disposing){if(backdrop!=null){backdrop.Dispose();backdrop=null;}foreach(var b in images.Values)b.Dispose();images.Clear();tips.Dispose();}
   base.Dispose(disposing);
  }
 
@@ -410,7 +429,40 @@ internal sealed partial class UpdateLauncher {
   Fill(g,0x08141F,379,238,554,182);Border(g,detailText.Focused?Gold:Line,379,238,554,182);
   Print(g,"현재 설정   "+VersionLabel+"   /   "+PlayProfile.Modes[profile.Mode]+"   /   "+PlayProfile.Shapes[profile.Shape],379,451,556,13,Muted);
  }
+ void TossCoffee(Graphics g){
+  Picture(g,"tavern",1,58,358,504);
+  Fade(g,new Rectangle(1,345,358,217),0x07141D,0,219,true);
+  Fade(g,new Rectangle(215,58,145,504),0x0C1B27,0,255);
+  Glyph(g,"cup",371,161,Gold,1.9f);
+  Rule(g,0x786849,411,164,605,164);Gem(g,609,164,4,Gold);
+  Print(g,"개발자에게 커피 한 잔",349,222,305,27,Paper,true);
+  Print(g,"함께 플레이해 주셔서 감사합니다.",351,279,306,16,Gold,true);
+  Print(g,"후원은 자유입니다. 모든 패치는",351,329,301,16,Paper);
+  Print(g,"후원 여부와 관계없이 무료입니다.",351,356,301,16,Paper);
+
+  int cx=792,cy=275;
+  Fill(g,0x182C38,cx-132,cy-132,265,265);
+  Border(g,0x937646,cx-132,cy-132,265,265);
+  foreach(int dx in new[]{-1,1})foreach(int dy in new[]{-1,1}){
+   int x=cx+dx*132,y=cy+dy*132;
+   Rule(g,Gold,x,y,x-dx*19,y);Rule(g,Gold,x,y,x,y-dy*19);
+  }
+  // Draw whole device pixels and keep at least four white modules on all sides.
+  var save=g.Save();g.ResetTransform();g.SmoothingMode=SmoothingMode.None;
+  int side=(int)Math.Sqrt(coffeeGrid.Length);
+  int pitch=Math.Max(1,(int)(246*zoom/(side+8)));
+  int edge=Math.Max((int)(246*zoom),pitch*(side+8));
+  int left=(int)Math.Round(cx*zoom)-edge/2,top=(int)Math.Round(cy*zoom)-edge/2;
+  g.FillRectangle(Brushes.White,left,top,edge,edge);
+  int pad=(edge-pitch*side)/2;
+  for(int i=0;i<coffeeGrid.Length;i++)if(coffeeGrid[i]==0)
+   g.FillRectangle(Brushes.Black,left+pad+i%side*pitch,top+pad+i/side*pitch,pitch,pitch);
+  g.Restore(save);
+  Print(g,"토스 앱으로 QR을 스캔하세요",cx-145,441,290,16,Gold,true,1);
+  Print(g,"송금 전 받는 분과 금액을 확인해 주세요.",cx-150,470,300,14,Muted,false,1);
+ }
  void Coffee(Graphics g){
+  if(HasCoffeeQr){TossCoffee(g);return;}
   Picture(g,"tavern",1,58,443,504);
   Fade(g,new Rectangle(1,345,443,217),0x07141D,0,219,true);
   Fade(g,new Rectangle(285,58,160,504),0x0C1B27,0,255);
@@ -422,8 +474,30 @@ internal sealed partial class UpdateLauncher {
   Print(g,coffee==null?"공식 후원 주소를 준비 중입니다.":"후원처   "+new Uri(coffee).DnsSafeHost,484,367,455,15,Muted);
   Print(g,coffee==null?"GitHub에서 별을 남기거나 플레이 경험을 들려주세요.":"금액과 결제는 외부 후원 페이지에서 직접 결정합니다.",484,488,455,14,Muted);
  }
+ protected override void OnInvalidated(InvalidateEventArgs e){
+  backdropDirty=true;
+  base.OnInvalidated(e);
+ }
+ // One clean, button-free frame shared by the form and all its owner-drawn buttons.
+ Bitmap Backdrop(){
+  var size=ScaleBox(0,0,W,H).Size;
+  if(backdrop==null||backdrop.Size!=size){
+   if(backdrop!=null)backdrop.Dispose();
+   backdrop=new Bitmap(size.Width,size.Height);
+   backdropDirty=true;
+  }
+  if(backdropDirty){
+   using(var g=Graphics.FromImage(backdrop))PaintPage(g);
+   backdropDirty=false;
+  }
+  return backdrop;
+ }
  protected override void OnPaint(PaintEventArgs e){
-  base.OnPaint(e);var g=e.Graphics;var st=g.Save();g.ScaleTransform(zoom,zoom);g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
+  e.Graphics.DrawImageUnscaled(Backdrop(),0,0);
+  base.OnPaint(e);
+ }
+ void PaintPage(Graphics g){
+  g.ScaleTransform(zoom,zoom);g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
   Fill(g,0x0C1B27,0,0,W,H);
   Gloss(g,0x162C39,0x091621,0,0,W,58);
   Glyph(g,"wings",43,28,Gold,1.08f);
@@ -437,6 +511,5 @@ internal sealed partial class UpdateLauncher {
   Print(g,stateText,32,618,200,13,Muted);
   Rule(g,Line,218,588,218,622);
   Border(g,0x546068,0,0,W,H);Border(g,0x07111A,1,1,W-2,H-2);
-  g.Restore(st);
  }
 }

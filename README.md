@@ -1,6 +1,6 @@
-﻿# 강철제국 리워크 v0.29.0
+﻿# 강철제국 리워크 v0.29.1
 
-[누적 패치 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.29.0/SteelEmpire-Rework-v0.29.0-PatchOnly.zip) · [릴리스와 검증 파일](https://github.com/pol2002co-cloud/steel-empire-rework/releases/tag/v0.29.0) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues)
+[누적 패치 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.29.1/SteelEmpire-Rework-v0.29.1-PatchOnly.zip) · [릴리스와 검증 파일](https://github.com/pol2002co-cloud/steel-empire-rework/releases/tag/v0.29.1) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues)
 
 Windows용 강철제국 한국어 원본 보유자를 위한 비공식 누적 패치입니다. 처음 설치할 때도 이전 패치가 필요 없습니다. 게임 본편은 포함되지 않습니다.
 
@@ -16,7 +16,15 @@ Windows용 강철제국 한국어 원본 보유자를 위한 비공식 누적 �
 
 교체 전 파일과 저장은 게임 폴더의 ReworkBackups에 백업합니다. 해당 버전 백업 안의 Restore-Patch.ps1을 게임과 런처가 종료된 상태에서 실행하면 교체 전 파일을 복원합니다. 저장은 자동으로 되돌리지 않습니다. 최신판에서 저장한 기록은 이전 버전에서 정상적으로 열리지 않을 수 있습니다.
 
-## 이번 누적판의 주요 변경
+## v0.29.1 변경 사항
+
+- 포룸에서 주점 주인과 대화할 때 확인창이 겹쳐 열리는 것을 막고, 대기 인물 또는 의뢰인 정보가 없을 때의 예외 처리를 보강했습니다.
+- 런처 버튼과 탭을 오갈 때 이전 글자나 그림이 남는 현상을 개선했습니다.
+- 개발자 커피에 선택 후원용 토스 QR을 넣었습니다. 모든 기능은 후원 없이 이용할 수 있습니다.
+
+[그림으로 보는 플레이 가이드 HTML 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.29.1/SteelEmpire-Rework-v0.29.1-Guide.html)
+
+## 누적판의 주요 기능
 
 - **작전 본부 런처**에서 게임 실행, 화면 설정, 에디터, 패치 노트, 버그 제보와 개발자 커피 안내를 이용할 수 있습니다. 후원은 선택 사항이며 현재 결제 링크는 없습니다.
 - **포로와 영웅**은 지휘 본부의 인사 메뉴에서 관리합니다. 적 고유 영웅을 최대 7명까지 수용하고 레벨당 5,000겔더로 영입합니다. 본거지에서 수장이 빠지면 부관이 대행합니다. **영구 해고 시 해당 인물이 필요한 사건을 진행할 수 없게 될 수 있습니다.**

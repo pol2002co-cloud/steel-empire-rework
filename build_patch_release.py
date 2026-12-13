@@ -1,12 +1,12 @@
 ﻿"""Private build: no original game bytes or decoded assets enter the output tree."""
 from pathlib import Path
-import base64, hashlib, json, shutil, struct, subprocess, sys, zipfile
+import os, base64, hashlib, json, shutil, struct, subprocess, sys, zipfile
 ROOT=Path(__file__).resolve().parent
 WORK=ROOT.parents[1]/'steel-rework'
 GAME=Path('C:/Games/DGGL/EoSteel_Win')
-VERSION='0.29.0'
-GAMEPLAY_VERSION='0.29.0'
-PREVIOUS_TAG='v018172'
+VERSION='0.29.1'
+GAMEPLAY_VERSION='0.29.1'
+PREVIOUS_TAG='v0290'
 VERSION_TAG='v'+VERSION.replace('.','')
 OUT=ROOT/('output-'+VERSION_TAG)
 OFFICER_GUIDE='전투배속·전승·지휘관-v01816.txt'
@@ -32,6 +32,7 @@ CSC=Path('C:/Windows/Microsoft.NET/Framework/v4.0.30319/csc.exe')
 sys.path.insert(0,str(WORK))
 from archive import entries,decode
 
+WORLD_EVENT_SOURCES+=('tavern_safety.py','test_tavern_bartender.py')
 def sha(b):return hashlib.sha256(b).hexdigest()
 def text(p,t):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(t,encoding='utf-8-sig')
 def delta(a,b):
@@ -80,7 +81,8 @@ def build():
  # Local pre-release with prestige and the first two reprisal variants.
  support=sorted({'d64899e1cd654632c767c88a88e12f1b09658e3f6dc6e6f26ffc2eb94fecbfe0','ae85806beb2967d5b08283cdf6173d5afa1f8967d5d9640b639c848c76907fa3',previous['engine']['target_sha256'],*previous['supported_executable_hashes'],meta['source_sha256'],meta['output_sha256'],*[sha(p.read_bytes()) for p in WORK.glob('SteelEmpire-v*.exe')]})
  assert 'CurrentVersion="'+VERSION+'"' in (WORK/'launcher/UpdateLauncher.cs').read_text(encoding='utf-8-sig')
- subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(WORK/'launcher/build.ps1'),'-Release','-Test'],check=True)
+ subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(WORK/'launcher/build.ps1'),'-Release','-Test']+
+                (['-CoffeeQr',os.environ['STEEL_RELEASE_QR']] if os.environ.get('STEEL_RELEASE_QR') else []),check=True)
  payload=['SteelRework.exe','SteelRework169.exe','SteelReworkQHD.exe','ddraw.dll','ddraw.ini','SteelCharacterEditor-사용법.txt','SteelRework169-사용법.txt']
  for name in payload:shutil.copy2(WORK/'package'/name,OUT/'payload'/name)
  for folder,names in [(WORK/'launcher',['SteelReworkLauncher.exe','SteelReworkLauncher-사용법.txt']),
@@ -152,10 +154,11 @@ def build():
  # Build tooling is useful, but requires the developer's private, owned game inputs.
  shutil.copy2(Path(__file__),public/'build_patch_release.py')
  shutil.copy2(WORK/'launcher/build.ps1',public/'build-launcher.ps1')
+ shutil.copy2(WORK/'launcher/coffee_qr.py',public/'coffee_qr.py')
  shutil.copy2(WORK/'SteelRecovery.cs',public/'SteelRecovery.cs')
  launcher_art=('dominion_atlas.png','legend_machine_atlas.png')
  for name in launcher_art:shutil.copy2(WORK/name,public/name)
- allowed_public={'SteelRecovery.cs','build-launcher.ps1',*launcher_art,'README.md','PatchEngine.cs','Install-Patch.ps1','Install-Patch.cmd','Restore-Patch.ps1','build_patch_release.py',*OWN_CS_SOURCES,'Launcher.cs','WideLauncher.cs','WideLauncherQHD.cs','third-party/cnc-ddraw-LICENSE.txt'}
+ allowed_public={'coffee_qr.py','SteelRecovery.cs','build-launcher.ps1',*launcher_art,'README.md','PatchEngine.cs','Install-Patch.ps1','Install-Patch.cmd','Restore-Patch.ps1','build_patch_release.py',*OWN_CS_SOURCES,'Launcher.cs','WideLauncher.cs','WideLauncherQHD.cs','third-party/cnc-ddraw-LICENSE.txt'}
  allowed_public.update('docs/'+name for name in [*guides,'CHANGELOG.md','확장캠페인-v090-사용법.txt','보스-아군배치-수정-v091.txt','유적수호대-v0150-사용법.txt','퀘스트개편-v0160-사용법.txt',WORLD_GUIDE,FIELD_GUIDE,VISUAL_GUIDE,RAID_GUIDE,OFFICER_GUIDE])
  allowed_public.update('world-events/'+name for name in [*WORLD_EVENT_SOURCES,'README.md'])
  assert {p.relative_to(public).as_posix() for p in public.rglob('*') if p.is_file()}==allowed_public,'Unexpected public source file; inspect the version output before packaging'
@@ -170,7 +173,7 @@ def build():
  text(ROOT/'build-report.json',json.dumps({p.name:dict(bytes=p.stat().st_size,sha256=sha(p.read_bytes())) for p in assets.iterdir()},indent=2))
  print((ROOT/'build-report.json').read_text(encoding='utf-8-sig'))
 
-README='# 강철제국 리워크 v0.29.0\n\n[누적 패치 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.29.0/SteelEmpire-Rework-v0.29.0-PatchOnly.zip) · [릴리스와 검증 파일](https://github.com/pol2002co-cloud/steel-empire-rework/releases/tag/v0.29.0) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues)\n\nWindows용 강철제국 한국어 원본 보유자를 위한 비공식 누적 패치입니다. 처음 설치할 때도 이전 패치가 필요 없습니다. 게임 본편은 포함되지 않습니다.\n\n![리워크 런처 작전 본부](docs/launcher.png)\n\n## 설치와 업데이트\n\n1. 게임과 에디터를 종료합니다. 자동 업데이트를 지원하는 기존 런처는 **업데이트 확인**을 누르세요. 수동 설치할 때는 런처도 종료하세요.\n2. 수동 설치는 **PatchOnly.zip**을 게임 폴더 밖에 모두 풀고 `Install-Patch.cmd`를 실행합니다. `SteelEmpire.exe`가 있는 원본 게임 폴더를 선택하세요.\n3. 설치가 끝나면 게임 폴더의 **SteelReworkLauncher.exe**를 실행하세요. 기존 저장을 이어 할 수 있습니다. 주요 사건 전이나 영구 해고 전에는 다른 슬롯에도 저장하세요.\n\n설치기는 원본 실행 파일과 Data.pak, patch102.pak, Bg.pak, Map.pak, MiniGame.pak를 확인합니다. 이전 리워크 사용자는 ReworkBackups 안에 검증 가능한 원본 실행 파일이 있어야 합니다. 변경 데이터인 patch.delta를 설치 파일과 함께 두세요. 별도 수정판 또는 원본이 없는 환경은 설치를 중단합니다.\n\n교체 전 파일과 저장은 게임 폴더의 ReworkBackups에 백업합니다. 해당 버전 백업 안의 Restore-Patch.ps1을 게임과 런처가 종료된 상태에서 실행하면 교체 전 파일을 복원합니다. 저장은 자동으로 되돌리지 않습니다. 최신판에서 저장한 기록은 이전 버전에서 정상적으로 열리지 않을 수 있습니다.\n\n## 이번 누적판의 주요 변경\n\n- **작전 본부 런처**에서 게임 실행, 화면 설정, 에디터, 패치 노트, 버그 제보와 개발자 커피 안내를 이용할 수 있습니다. 후원은 선택 사항이며 현재 결제 링크는 없습니다.\n- **포로와 영웅**은 지휘 본부의 인사 메뉴에서 관리합니다. 적 고유 영웅을 최대 7명까지 수용하고 레벨당 5,000겔더로 영입합니다. 본거지에서 수장이 빠지면 부관이 대행합니다. **영구 해고 시 해당 인물이 필요한 사건을 진행할 수 없게 될 수 있습니다.**\n- **점령과 행군**은 국가별 수도와 영주 교체, 주둔과 탈환, 정규군의 독립 행군을 지원합니다.\n- **사무라이와 전투**에는 독립 병과, 레이드, 떠돌이 용병단과 수비대 등 그동안의 개발판 변경이 포함됩니다.\n- **화면 개편**으로 시작 메뉴, 불러오기, 인물 정보, 시설과 전투 화면의 공통 UI가 바뀝니다.\n\n[포로와 영웅 사용법](docs/포로와-영웅-가이드-v0290.md) · [국가 점령 안내](docs/국가점령-가이드-v0280.md) · [전승 및 레이드](docs/전승과-레이드-플레이가이드.md)\n\n## 배포 구성\n\nPatchOnly가 설치용이며 PatchSource는 공개 가능한 설치·편집 도구와 리워크 소스입니다. 원본 게임 데이터와 개인 저장은 포함하지 않습니다. 소스만으로 게임 전체를 빌드할 수 없습니다. 압축 파일의 SHA-256은 릴리스의 SHA256SUMS.txt에서 확인할 수 있습니다.\n'
+README='# 강철제국 리워크 v0.29.1\n\n[누적 패치 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.29.1/SteelEmpire-Rework-v0.29.1-PatchOnly.zip) · [릴리스와 검증 파일](https://github.com/pol2002co-cloud/steel-empire-rework/releases/tag/v0.29.1) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues)\n\nWindows용 강철제국 한국어 원본 보유자를 위한 비공식 누적 패치입니다. 처음 설치할 때도 이전 패치가 필요 없습니다. 게임 본편은 포함되지 않습니다.\n\n![리워크 런처 작전 본부](docs/launcher.png)\n\n## 설치와 업데이트\n\n1. 게임과 에디터를 종료합니다. 자동 업데이트를 지원하는 기존 런처는 **업데이트 확인**을 누르세요. 수동 설치할 때는 런처도 종료하세요.\n2. 수동 설치는 **PatchOnly.zip**을 게임 폴더 밖에 모두 풀고 `Install-Patch.cmd`를 실행합니다. `SteelEmpire.exe`가 있는 원본 게임 폴더를 선택하세요.\n3. 설치가 끝나면 게임 폴더의 **SteelReworkLauncher.exe**를 실행하세요. 기존 저장을 이어 할 수 있습니다. 주요 사건 전이나 영구 해고 전에는 다른 슬롯에도 저장하세요.\n\n설치기는 원본 실행 파일과 Data.pak, patch102.pak, Bg.pak, Map.pak, MiniGame.pak를 확인합니다. 이전 리워크 사용자는 ReworkBackups 안에 검증 가능한 원본 실행 파일이 있어야 합니다. 변경 데이터인 patch.delta를 설치 파일과 함께 두세요. 별도 수정판 또는 원본이 없는 환경은 설치를 중단합니다.\n\n교체 전 파일과 저장은 게임 폴더의 ReworkBackups에 백업합니다. 해당 버전 백업 안의 Restore-Patch.ps1을 게임과 런처가 종료된 상태에서 실행하면 교체 전 파일을 복원합니다. 저장은 자동으로 되돌리지 않습니다. 최신판에서 저장한 기록은 이전 버전에서 정상적으로 열리지 않을 수 있습니다.\n\n## v0.29.1 변경 사항\n\n- 포룸에서 주점 주인과 대화할 때 확인창이 겹쳐 열리는 것을 막고, 대기 인물 또는 의뢰인 정보가 없을 때의 예외 처리를 보강했습니다.\n- 런처 버튼과 탭을 오갈 때 이전 글자나 그림이 남는 현상을 개선했습니다.\n- 개발자 커피에 선택 후원용 토스 QR을 넣었습니다. 모든 기능은 후원 없이 이용할 수 있습니다.\n\n[그림으로 보는 플레이 가이드 HTML 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.29.1/SteelEmpire-Rework-v0.29.1-Guide.html)\n\n## 누적판의 주요 기능\n\n- **작전 본부 런처**에서 게임 실행, 화면 설정, 에디터, 패치 노트, 버그 제보와 개발자 커피 안내를 이용할 수 있습니다. 후원은 선택 사항이며 현재 결제 링크는 없습니다.\n- **포로와 영웅**은 지휘 본부의 인사 메뉴에서 관리합니다. 적 고유 영웅을 최대 7명까지 수용하고 레벨당 5,000겔더로 영입합니다. 본거지에서 수장이 빠지면 부관이 대행합니다. **영구 해고 시 해당 인물이 필요한 사건을 진행할 수 없게 될 수 있습니다.**\n- **점령과 행군**은 국가별 수도와 영주 교체, 주둔과 탈환, 정규군의 독립 행군을 지원합니다.\n- **사무라이와 전투**에는 독립 병과, 레이드, 떠돌이 용병단과 수비대 등 그동안의 개발판 변경이 포함됩니다.\n- **화면 개편**으로 시작 메뉴, 불러오기, 인물 정보, 시설과 전투 화면의 공통 UI가 바뀝니다.\n\n[포로와 영웅 사용법](docs/포로와-영웅-가이드-v0290.md) · [국가 점령 안내](docs/국가점령-가이드-v0280.md) · [전승 및 레이드](docs/전승과-레이드-플레이가이드.md)\n\n## 배포 구성\n\nPatchOnly가 설치용이며 PatchSource는 공개 가능한 설치·편집 도구와 리워크 소스입니다. 원본 게임 데이터와 개인 저장은 포함하지 않습니다. 소스만으로 게임 전체를 빌드할 수 없습니다. 압축 파일의 SHA-256은 릴리스의 SHA256SUMS.txt에서 확인할 수 있습니다.\n'
 
 WORLD_SOURCE_README='''# 신규 전역 이벤트 자체 작성 소스
 
