@@ -1,6 +1,6 @@
-﻿# 강철제국 리워크 v0.29.3
+﻿# 강철제국 리워크 v0.29.4
 
-[누적 패치 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.29.3/SteelEmpire-Rework-v0.29.3-PatchOnly.zip) · [릴리스와 검증 파일](https://github.com/pol2002co-cloud/steel-empire-rework/releases/tag/v0.29.3) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues)
+[누적 패치 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.29.4/SteelEmpire-Rework-v0.29.4-PatchOnly.zip) · [릴리스와 검증 파일](https://github.com/pol2002co-cloud/steel-empire-rework/releases/tag/v0.29.4) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues)
 
 Windows용 강철제국 한국어 원본 보유자를 위한 비공식 누적 패치입니다. 처음 설치할 때도 이전 패치가 필요 없습니다. 게임 본편은 포함되지 않습니다.
 
@@ -15,6 +15,10 @@ Windows용 강철제국 한국어 원본 보유자를 위한 비공식 누적 �
 설치기는 원본 실행 파일과 Data.pak, patch102.pak, Bg.pak, Map.pak, MiniGame.pak를 확인합니다. 이전 리워크 사용자는 ReworkBackups 안에 검증 가능한 원본 실행 파일이 있어야 합니다. 변경 데이터인 patch.delta를 설치 파일과 함께 두세요. 별도 수정판 또는 원본이 없는 환경은 설치를 중단합니다.
 
 교체 전 파일과 저장은 게임 폴더의 ReworkBackups에 백업합니다. 해당 버전 백업 안의 Restore-Patch.ps1을 게임과 런처가 종료된 상태에서 실행하면 교체 전 파일을 복원합니다. 저장은 자동으로 되돌리지 않습니다. 최신판에서 저장한 기록은 이전 버전에서 정상적으로 열리지 않을 수 있습니다.
+
+## v0.29.4 런처 긴급 수정
+
+v0.29.3 설치 후에도 런처가 v0.29.2로 표시되어 업데이트를 반복하는 문제를 수정했습니다. 게임과 에디터를 종료하고 런처에서 **업데이트 확인**을 누르세요. 자동 설치가 어려우면 런처도 닫고 위 누적 패치를 수동으로 설치하세요. v0.29.3의 게임 수정 사항이 포함됩니다.
 
 ## v0.29.3 변경 사항
 
