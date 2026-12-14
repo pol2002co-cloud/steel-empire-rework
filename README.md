@@ -1,6 +1,6 @@
-﻿# 강철제국 리워크 v0.29.2
+﻿# 강철제국 리워크 v0.29.3
 
-[누적 패치 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.29.2/SteelEmpire-Rework-v0.29.2-PatchOnly.zip) · [릴리스와 검증 파일](https://github.com/pol2002co-cloud/steel-empire-rework/releases/tag/v0.29.2) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues)
+[누적 패치 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.29.3/SteelEmpire-Rework-v0.29.3-PatchOnly.zip) · [릴리스와 검증 파일](https://github.com/pol2002co-cloud/steel-empire-rework/releases/tag/v0.29.3) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues)
 
 Windows용 강철제국 한국어 원본 보유자를 위한 비공식 누적 패치입니다. 처음 설치할 때도 이전 패치가 필요 없습니다. 게임 본편은 포함되지 않습니다.
 
@@ -15,6 +15,12 @@ Windows용 강철제국 한국어 원본 보유자를 위한 비공식 누적 �
 설치기는 원본 실행 파일과 Data.pak, patch102.pak, Bg.pak, Map.pak, MiniGame.pak를 확인합니다. 이전 리워크 사용자는 ReworkBackups 안에 검증 가능한 원본 실행 파일이 있어야 합니다. 변경 데이터인 patch.delta를 설치 파일과 함께 두세요. 별도 수정판 또는 원본이 없는 환경은 설치를 중단합니다.
 
 교체 전 파일과 저장은 게임 폴더의 ReworkBackups에 백업합니다. 해당 버전 백업 안의 Restore-Patch.ps1을 게임과 런처가 종료된 상태에서 실행하면 교체 전 파일을 복원합니다. 저장은 자동으로 되돌리지 않습니다. 최신판에서 저장한 기록은 이전 버전에서 정상적으로 열리지 않을 수 있습니다.
+
+## v0.29.3 변경 사항
+
+- 밀로셰비치·그락쿠스·베브 결투에서 아군 임시 부대를 파견대와 분리했습니다. 첫 파견대가 전투에 대신 나오거나 사건 종료 시 해산되는 문제를 막습니다.
+- 중장갑 해병 교리의 방어력 +15를 아군 해병 인물 정보창에도 표시합니다. 전투 보정은 한 번만 적용되며 저장된 기본 방어력은 바뀌지 않습니다.
+- 기존 저장을 이어서 사용할 수 있습니다. 이미 잘못된 부대로 전투가 시작됐거나 파견대가 사라졌다면 업데이트 후 사건 시작 전 저장을 불러오세요.
 
 ## v0.29.2 변경 사항
 

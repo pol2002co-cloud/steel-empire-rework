@@ -12,7 +12,7 @@ from expedition_actions import EXPORTS as EXPEDITION_EXPORTS, PROTOTYPES as EXPE
 
 ROOT = Path(__file__).resolve().parent
 EXPORTS = ("we_training_done", "we_message", "we_load_begin", "we_load_end", "we_window_close", "we_present", "we_idle", "we_tick", "we_router", "we_test_accept", "we_test_claim", "we_test_progress", "we_test_prerequisite", "we_test_tour")
-EXPORTS += ("we_recruit_bar","we_native_lord","we_march_release","we_march_step","we_march_sync","we_compare","custom_guard","we_pin","we_priority","we_target","we_auto_disabled","we_promote","we_party_pick","we_reserves","we_inn_seat","we_inn_sign","we_route_map","we_guard_post","we_restore_job_portrait","we_officer_hire","we_legacy_order","we_legacy_impact","we_raid_contact","we_raid_win","we_legacy_apply","we_construction_rush", "we_research_rush", "we_repayment", "we_repayment_digit", "we_research_wages", "we_research_marine", "we_city_services", "we_building_services", "we_market_allowed", "we_market_prune", "we_objectives_draw", "we_air_return", "we_mount_qualification", "we_loaded_equipment")
+EXPORTS += ("we_recruit_bar","we_native_lord","we_march_release","we_march_step","we_march_sync","we_compare","custom_guard","we_pin","we_priority","we_target","we_auto_disabled","we_promote","we_party_pick","we_reserves","we_inn_seat","we_inn_sign","we_route_map","we_guard_post","we_restore_job_portrait","we_officer_hire","we_legacy_order","we_legacy_impact","we_raid_contact","we_raid_win","we_legacy_apply","we_construction_rush", "we_research_rush", "we_repayment", "we_repayment_digit", "we_research_wages", "we_marine_preview","we_research_marine", "we_city_services", "we_building_services", "we_market_allowed", "we_market_prune", "we_objectives_draw", "we_air_return", "we_mount_qualification", "we_loaded_equipment")
 EXPORTS += EXPEDITION_EXPORTS + ("we_world_reset", "we_ruin_visit", "we_load_game", "we_save", "we_test_ex_start", "we_test_ex_guardian", "we_test_ex_bless", "we_test_ex_recipe", "we_test_ex_state")
 KINDS = {name: index for index, name in enumerate(("trade", "delivery", "visit", "battle", "hire", "collection", "chain", "festival"))}
 ROLE_INDICES = {name: index+1 for index, name in enumerate(TARGET_ROLES)}
@@ -321,6 +321,11 @@ def emit(put, asm, address, patch, journal, build_dir=None, read=None):
     """,address()))
     patch(wages_site,bytes.fromhex('8be88d542434'),
           asm(f'jmp {wages}',wages_site)+b'\x90')
+    preview=put(asm(f"""
+      push eax; call {exports['we_marine_preview']}; push eax; call 0x45bc37; jmp 0x41572c
+    """,address()))
+    patch(0x415723,bytes.fromhex('8b485c51e80b650400'),
+          asm(f'jmp {preview}',0x415723)+b'\x90'*4)
     marine_site=0x43d920
     marine=put(asm(f"""
       pushfd; push eax; push ecx; push edx; push ecx; call {exports['we_research_marine']};

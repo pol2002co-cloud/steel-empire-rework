@@ -515,6 +515,27 @@ EXPORT u32 SC we_research_marine(u32 actor,u32 defense){
         return defense+15;
     return defense;
 }
+/* Preview the combat modifier without ever writing it to the save. */
+EXPORT u32 SC we_marine_preview(u32 p){
+    u32 defense=V(p+0x5c);
+    if(V(p+0x38)!=5)return defense;
+    EXRuntime *rt=exp_get(0);
+    if(!rt||!(rt->save.artifacts&RESEARCH_MARINE))return defense;
+    u32 t=town(1);
+    if(!t||V(t+8)!=1)return defense;
+    for(int k=0;k<2;k++){
+        u32 h=V(t+0x50a4c+k*12),n=h?V(h):0;
+        for(int j=0;n&&n!=h&&j<10000;j++,n=V(n))
+            if(V(n+8)==p)return defense+15;
+    }
+    u32 id=V(p+0x10);
+    if(id>=1&&id<=13){
+        u32 a=t+0x104+(id-1)*0x55b0;
+        if(V(a)==1&&V(a+0x14)==id)
+            for(int j=0;j<81;j++)if(V(a+0x60+j*4)==p)return defense+15;
+    }
+    return defense;
+}
 static int research_select(u32 parent,const char **labels,int count,int scene){
     return UI_ART_SELECT?((F4)UI_ART_SELECT)(parent,PTR(labels),count,scene):select(parent,labels,count);
 }

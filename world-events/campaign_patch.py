@@ -66,6 +66,19 @@ def patch_scripts(root):
             right=(f'{caliber}mm 바주카'+chr(0)).encode('cp949')
             fixed=fixed.replace(wrong,right)
         if fixed!=data:changes[path.name]=fixed
+    # Native temporary player formations must not use expedition slots 10..13.
+    # Keep enemy formation 10 unchanged, including reversed Caranto ordering.
+    for city,pcs in [('베브',(778,800,835)),('사키로',(1534,1558,1595)),('카란토',(1608,1620,1657))]:
+     path=folder/(city+'.cmp')
+     rows={r['addr']:r for r in decode_script(path)}
+     data=bytearray(changes.get(path.name,path.read_bytes()))
+     for pc,op in zip(pcs,('SallyTroop','Battle','DestroyTroop')):
+      row=rows[pc]
+      assert row['text'].startswith(op+'(') and "'', 10" in row['text']
+      pos=pc+(10 if city=='카란토' and op=='Battle' else 4)
+      assert pos<row['end'] and struct.unpack_from('<4I',data,(pos-3)*4)==(5,0,1,10)
+      struct.pack_into('<I',data,pos*4,14)
+     changes[path.name]=bytes(data)
     return changes
 
 
