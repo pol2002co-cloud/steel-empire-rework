@@ -37,6 +37,11 @@ static void expedition_close(u32);
 #define DELIVERY_MACHINE_TAKEN (1u<<23)
 #define SIMPLE_RULES (1u<<30)
 #define SIMPLE_FORM (1u<<28)
+/* New contracts only. Low 18 bits still hold the field story seed and step.
+   c[3] records the legions already at this destination, never a live pointer. */
+#define FIELD_TRIP (1u<<19)
+#define ON_SITE (1u<<18)
+#define TRAVELLING(c) (((c)[7]&(FIELD_TRIP|LEGACY_FORM))==FIELD_TRIP)
 #define LEGACY_FORM (1u<<29)
 #define AUTO_BUSY (1u<<31)
 /* Accepted day fits 28 bits; upper flags preserve old choice/progress layouts. */
@@ -191,21 +196,57 @@ static int destination(u32 *c,const Choice *ch){
   if(s>score){score=s;best=i;}
  }
  return best;
-}static u32 choose_army(u32 parent,u32 t,int type){const char *labels[5];char names[9][64];u32 list[9];int i,n=0,base=0,ans,count;for(i=0;t&&i<15&&n<9;i++){u32 a=V(t+0x50654+i*4);if(!army_ok(a)||V(a+8)!=t||(type>=0&&V(a+0x18)!=(u32)type))continue;FMT(names[n],"제%d군단 / 인원 %d",V(a+0x14),V(a+0x1c));list[n++]=a;}if(!n){message(parent,"이 도시에 조건을 만족하는 군단이 없습니다. 군단장/병력 상태와 주둔 위치를 확인하세요.");return 0;}if(n==1)return list[0];for(;;){count=n-base;if(count>4)count=4;for(i=0;i<count;i++)labels[i]=names[base+i];if(base+count<n)labels[count++]="다음 군단 목록";ans=scene_select(parent,type==3?ART_STAGE:ART_ROUTE,labels,count);if(ans<0)return 0;if(ans<4&&base+ans<n)return list[base+ans];base+=4;if(base>=n)base=0;}}
+}static u32 choose_army(u32 parent,u32 t,int type){const char *labels[5];char names[9][64];u32 list[9];int i,n=0,base=0,ans,count;for(i=0;t&&i<15&&n<9;i++){u32 a=V(t+0x50654+i*4);if(!army_ok(a)||V(a+8)!=t||(type==-2&&V(a+0x18)>=3)||(type>=0&&V(a+0x18)!=(u32)type))continue;FMT(names[n],"제%d군단 / 인원 %d",V(a+0x14),V(a+0x1c));list[n++]=a;}if(!n){message(parent,"이 도시에 조건을 만족하는 군단이 없습니다. 군단장/병력 상태와 주둔 위치를 확인하세요.");return 0;}if(n==1)return list[0];for(;;){count=n-base;if(count>4)count=4;for(i=0;i<count;i++)labels[i]=names[base+i];if(base+count<n)labels[count++]="다음 군단 목록";ans=scene_select(parent,type==3?ART_STAGE:ART_ROUTE,labels,count);if(ans<0)return 0;if(ans<4&&base+ans<n)return list[base+ans];base+=4;if(base>=n)base=0;}}
 static int move(u32 parent,u32 *c){u32 a=resolve_army(c),t,actor,target,w=world();int i;if(!army_ok(a)||!c[2]||!w)return 0;target=town_actor(c[2]);if(!target)return 0;t=V(a+8);if(t){for(i=0;i<100;i++)if(!V(w+0xac+i*4))break;if(i==100)return 0;((T1)0x4382e0)(t,V(a+0x14));actor=V(a+0x10);if(!actor)return 0;}else actor=V(a+0x10);if(!actor)return 0;V(a+0x55a4)=V(actor+0x34);V(a+0x55a8)=V(actor+0x38);V(a+0x55ac)=20;((T1)0x4200a0)(actor,target);V(w+0x80)=actor;return 1;}
 static const Choice *chosen(u32 *c){const Event *e;u32 s,idx;if(!c||ID(c)>=WORLD_EVENT_COUNT)return 0;if((c[7]&LEGACY_FORM)&&ID(c)>=LEGACY_EVENT_COUNT)return 0;e=(c[7]&LEGACY_FORM)?&LEGACY_EVENTS[ID(c)]:&EVENTS[ID(c)];s=STAGE(c);idx=(c[7]>>24)&3;if(s>=(u32)e->count||idx>=(u32)e->stages[s].count)return 0;return &e->stages[s].choices[idx];}
 static void battle_result(void){u32 result=G(81),slot=G(82)&3;u32 *c;if(!result||slot<1||slot>3)return;c=card(slot-1);if(STATUS(c)==2){if(result==3){c[0]|=2u<<24;c[5]&=~READY_SHOWN;}else c[0]&=~(2u<<24);}G(81)=0;G(82)&=~3u;}
 static u32 item_army(int item){int i,j;u32 w=world();if(!w)return 0;for(i=0;i<100;i++){u32 actor=V(w+0xac+i*4),a=actor?V(actor+0x808):0,t=town(i+1);if(a&&V(a)==1&&((F2)A_FIND_ITEM)(a,item))return a;for(j=0;t&&j<15;j++){a=V(t+0x50654+j*4);if(a&&V(a)==1&&((F2)A_FIND_ITEM)(a,item))return a;}}return 0;}
 static int present_army(u32 t,int military){int i,found=0;if(!t||(military&&(V(t+0x10)&1)))return 0;for(i=0;i<15;i++){u32 a=V(t+0x50654+i*4);if(!a||V(a+8)!=t||!V(a+0x14)||!V(a+0x1c))continue;if(military&&V(a+0x18)==3)continue;if(V(a)!=1){if(military)return 0;continue;}if(army_ok(a))found=1;}return found;}
 static int give_item_any(u32 preferred,int item){int i,j;u32 w=world();if(army_ok(preferred)&&((F2)A_GIVE_ITEM)(preferred,item)==1)return 1;if(!w)return 0;for(i=0;i<100;i++){u32 actor=V(w+0xac+i*4),a=actor?V(actor+0x808):0,t=town(i+1);if(a!=preferred&&army_ok(a)&&((F2)A_GIVE_ITEM)(a,item)==1)return 1;for(j=0;t&&j<15;j++){a=V(t+0x50654+j*4);if(a!=preferred&&army_ok(a)&&((F2)A_GIVE_ITEM)(a,item)==1)return 1;}}return 0;}
-static int goal_target(u32 *c){const Event *e=&EVENTS[ID(c)];int i,j,k,n=0,choices[3]={0,0,0},scores[3]={0,0,0};u32 from=town_actor(c[1]);if(e->target_fixed)return town(e->target_fixed)?e->target_fixed:0;if(e->goal_roles&R_HOME)return town(1)?1:0;if(e->goal_roles&R_CAPITAL)return town(40)?40:0;for(i=1;i<=62;i++){u32 t=town(i),a=town_actor(i);int d;if(!t||!a||i==(int)c[1])continue;if(e->goal==6){if(!(V(t+0x10)&1)||(V(t+0x10)&2))continue;}else if(!acceptable_town(e,t)||(V(t+0x10)&2))continue;if(country(t)==6&&G(11)!=10)continue;if((e->goal_roles&R_AIRPORT)&&!facility(t,20))continue;d=from?dist(from,a):1;if(!(e->goal_roles&R_FAR))d=-d;for(j=0;j<3;j++)if(!choices[j]||d>scores[j]){for(k=2;k>j;k--){choices[k]=choices[k-1];scores[k]=scores[k-1];}choices[j]=i;scores[j]=d;if(n<3)n++;break;}}return n?choices[((F0)S_RNG)()%n]:0;}
-/* A stationed Forum legion proves physical arrival with the exact equipment. */
-static u32 transported_machine(u32 t,int model,u32 *owner,int *seat) {
+static int goal_target(u32 *c){const Event *e=&EVENTS[ID(c)];int i,j,k,n=0,choices[3]={0,0,0},scores[3]={0,0,0};u32 from=town_actor(c[1]);if(e->target_fixed)return town(e->target_fixed)?e->target_fixed:0;if(e->goal_roles&R_HOME)return town(1)?1:0;if(e->goal_roles&R_CAPITAL)return town(40)?40:0;for(i=1;i<=62;i++){u32 t=town(i),a=town_actor(i);int d;if(!t||!a||i==(int)c[1])continue;if((e->goal==2||e->goal==3||e->goal==4||e->goal==7)&&i==1)continue;if(e->goal==6){if(!(V(t+0x10)&1)||(V(t+0x10)&2))continue;}else if(!acceptable_town(e,t)||(V(t+0x10)&2))continue;if(country(t)==6&&G(11)!=10)continue;if((e->goal_roles&R_AIRPORT)&&!facility(t,20))continue;d=from?dist(from,a):1;if(!(e->goal_roles&R_FAR))d=-d;for(j=0;j<3;j++)if(!choices[j]||d>scores[j]){for(k=2;k>j;k--){choices[k]=choices[k-1];scores[k]=scores[k-1];}choices[j]=i;scores[j]=d;if(n<3)n++;break;}}return n?choices[((F0)S_RNG)()%n]:0;}
+static u32 stationed(u32 t);
+static int plan_trip(u32 *c) {
+    const Event *e=&EVENTS[ID(c)];
+    if(c[2])return 1;
+    if(e->goal==2||e->goal==3||e->goal==4||e->goal==7){
+        u32 origin=town(c[1]);
+        if(c[1]!=1&&acceptable_town(e,origin)&&!(V(origin+0x10)&2)&&!stationed(origin))c[2]=c[1];
+        else c[2]=goal_target(c);
+        if(c[2]==1)c[2]=0;
+    }else c[2]=goal_target(c);
+    return c[2]!=0;
+}
+static u32 stationed(u32 t){
+    u32 mask=0;
+    for(int i=0;t&&i<15;i++){
+        u32 a=V(t+0x50654+i*4);
+        if(a&&V(a)==1&&V(a+8)==t&&V(a+0x14)>=1&&V(a+0x14)<=9)
+            mask|=1u<<(V(a+0x14)-1);
+    }
+    return mask;
+}
+static u32 arrived(u32 *c,int item){
+    u32 t=town(c[2]);
+    if(!t||(V(t+0x10)&3))return 0;
+    for(int i=0;i<15;i++){
+        u32 a=V(t+0x50654+i*4);
+        if(!army_ok(a)||V(a+8)!=t||(c[3]&(1u<<(V(a+0x14)-1))))continue;
+        if(EVENTS[ID(c)].goal==6&&V(a+0x18)==3)continue;
+        if(!item||((F2)A_FIND_ITEM)(a,item))return a;
+    }
+    return 0;
+}
+static u32 supply_army(u32 *c,int item){
+    return TRAVELLING(c)?arrived(c,item):item_army(item);
+}
+/* Only the delivering legion can give up a machine. */
+static u32 trip_machine(u32 t,int model,u32 *owner,int *seat,u32 excluded) {
     u32 home=town(1);
     if(!home||!t||t==home||(V(t+0x10)&3))return 0;
     for(int i=0;i<15;i++){
         u32 a=V(t+0x50654+i*4);
         if(!army_ok(a)||V(a+4)!=home||V(a+8)!=t||!V(a+0x20))continue;
+        if(excluded&(1u<<(V(a+0x14)-1)))continue;
         for(int j=0;j<9;j++){
             u32 m=V(a+0x3c+j*4),id;
             if(!m||!V(m+0x54)||V(m+0x54)!=V(m+0x58))continue;
@@ -304,19 +345,52 @@ static int hand_over_machine(u32 army,int seat,u32 machine) {
     return 1;
 }
 
-static u32 equipment_destination(const u32 *c) {
-    return c[2]&&c[2]!=1?town(c[2]):0;
+static u32 transported_machine(u32 t,int model,u32 *owner,int *seat) {
+    return trip_machine(t,model,owner,seat,0);
+}
+static u32 contract_machine(u32 *c,int model,u32 *owner,int *seat){
+    return trip_machine(town(c[2]),model,owner,seat,TRAVELLING(c)?c[3]:0);
 }
 
-static int goal_ready(u32 *c){const Event *e=&EVENTS[ID(c)];const Choice *ch=chosen(c);int i;if(!ch)return 0;for(i=0;i<3;i++)if(!(FLAGS(c)&1)&&V(0x46e5d8+i*4)<(u32)ch->cost[i])return 0;if(ch->cost_item&&!(FLAGS(c)&1)&&!item_army(ch->cost_item))return 0;if(ch->cost_machine&&!(c[7]&DELIVERY_MACHINE_TAKEN)){
- if(e->goal==4){if(e->goal==4&&!c[2]&&!(c[7]&DELIVERY_MACHINE_TAKEN)){
-        u32 origin=town(c[1]);
-        c[2]=origin&&c[1]!=1&&!(V(origin+0x10)&3)?c[1]:goal_target(c);
-        if(c[2]==1)c[2]=0;
-    }if(!transported_machine(equipment_destination(c),ch->cost_machine,0,0))return 0;}
- else if(!((F2)A_FIND_MACHINE)(town(1),ch->cost_machine))return 0;
- }if(e->goal==1||e->goal==6){if((c[7]&LEGACY_FORM)&&(FLAGS(c)&(2|4)))return 1;if(!c[2])c[2]=goal_target(c);return c[2]&&present_army(town(c[2]),e->goal==6);}if(e->goal==5)return facility(town(1),e->building);return 1;}
-static void progress(void){int i;for(i=0;i<3;i++){u32 *c=card(i);if(STATUS(c)!=2)continue;if(goal_ready(c)){c[0]=(c[0]&~(255u<<16))|(3u<<16);c[5]&=~READY_SHOWN;}}}
+static int goal_ready(u32 *c){
+    const Event *e=&EVENTS[ID(c)];
+    const Choice *ch=chosen(c);
+    if(!ch)return 0;
+    if(TRAVELLING(c)){
+        c[3]&=stationed(town(c[2]));
+        if(!arrived(c,0))return 0;
+    }
+    if(!(FLAGS(c)&1)){
+        for(int i=0;i<3;i++)if(V(0x46e5d8+i*4)<(u32)ch->cost[i])return 0;
+        if(ch->cost_item&&!supply_army(c,ch->cost_item))return 0;
+    }
+    if(ch->cost_machine&&!(c[7]&DELIVERY_MACHINE_TAKEN)){
+        if(e->goal==4){
+            if(!plan_trip(c)||!contract_machine(c,ch->cost_machine,0,0))return 0;
+        }else if(!((F2)A_FIND_MACHINE)(town(1),ch->cost_machine))return 0;
+    }
+    if(e->goal==1||e->goal==6){
+        if((c[7]&LEGACY_FORM)&&(FLAGS(c)&(2|4)))return 1;
+        return plan_trip(c)&&present_army(town(c[2]),e->goal==6);
+    }
+    if(e->goal==5)return facility(town(1),e->building);
+    return 1;
+}
+static void progress(void){
+    for(int i=0;i<3;i++){
+        u32 *c=card(i);
+        if(STATUS(c)!=2||ID(c)>=WORLD_EVENT_COUNT||!goal_ready(c))continue;
+        if(EVENTS[ID(c)].goal==7){
+            /* Resume the original choice UI once, on arrival, with the same seed. */
+            c[0]=CONTROL(ID(c),0,1,0);
+            c[7]|=ON_SITE;
+            c[5]&=~OFFER_SHOWN;
+        }else{
+            c[0]=(c[0]&~(255u<<16))|(3u<<16);
+            c[5]&=~READY_SHOWN;
+        }
+    }
+}
 static u32 resource(int i){return 0x46e5d8+i*4;}
 static int army_job(u32 a,int job){int i;if(!job)return 1;for(i=0;a&&i<81;i++){u32 p=V(a+0x60+i*4);if(alive(p)&&V(p+0x38)==(u32)job&&(job==9||job==10||V(p+8)==1))return 1;}return 0;}
 static int healthy_for(u32 a,const Choice *ch){return army_ok(a)&&(ch->army_type<0||V(a+0x18)==(u32)ch->army_type)&&(!ch->profile||V(a+0x18)<3)&&(ch->profile!=3||(V(a+0x18)==2&&V(a+0x20)>0));}
@@ -381,12 +455,12 @@ static void tour_menu(u32 parent){
 static int claim(u32 parent,int slot){
  u32 *c=card(slot),home=town(1),a;const Event *e;const Choice *ch;int i,n,level,next,r,returned_air=0;
  if(!c||STATUS(c)!=3||ID(c)>=WORLD_EVENT_COUNT)return 0;e=&EVENTS[ID(c)];ch=chosen(c);if(!ch)return 0;
- if(!(FLAGS(c)&1)){if(!goal_ready(c))return 0;if(ch->cost_item){u32 donor=item_army(ch->cost_item);if(!donor||!((F2)A_TAKE_ITEM)(donor,ch->cost_item))return 0;}for(i=0;i<3;i++)V(resource(i))-=(u32)ch->cost[i];c[0]|=1u<<24;}
+ if(!(FLAGS(c)&1)){if(!goal_ready(c))return 0;if(ch->cost_item){u32 donor=supply_army(c,ch->cost_item);if(!donor||!((F2)A_TAKE_ITEM)(donor,ch->cost_item))return 0;}for(i=0;i<3;i++)V(resource(i))-=(u32)ch->cost[i];c[0]|=1u<<24;}
 
  if(ch->cost_machine&&!(c[7]&DELIVERY_MACHINE_TAKEN)){
   if(e->goal==4){
    u32 carrier=0,m;int seat=-1;
-   m=transported_machine(equipment_destination(c),ch->cost_machine,&carrier,&seat);
+   m=contract_machine(c,ch->cost_machine,&carrier,&seat);
    if(!m||!hand_over_machine(carrier,seat,m))return 0;
    returned_air=V(carrier+8)==home;
   }else if(!home||!((F2)A_TAKE_MACHINE)(home,ch->cost_machine)){message(parent,"포룸 정비창에 납품 가능한 정상 미배치 장비가 없습니다. 준비한 뒤 정산하세요. 탑승/수리 중인 장비는 납품하지 않습니다.");return 0;}
@@ -427,20 +501,25 @@ static int settle(u32 parent,int slot){
 /* QUEST_ENCOUNTERS */
 static int fight(u32 parent,int slot){u32 *c=card(slot),a;const Choice *ch;if(!c||STATUS(c)!=2||(G(82)&3)||expedition_battle_active())return 0;ch=chosen(c);if(!ch||!ch->profile||(FLAGS(c)&2)||(ch->legs&&!(FLAGS(c)&4)))return 0;a=resolve_army(c);if(!healthy_for(a,ch)||!V(a+8)){message(parent,"건강한 전투군단이 도시에 주둔해야 전투를 시작할 수 있습니다.");return 0;}if(!(c[7]&BATTLE_RESERVED)){if(!((F1)S_RESERVE_BATTLE)(slot)){message(parent,"이번 달의 신규 전투 계약은 이미 진행했습니다. 다음 달에 다시 시도하세요.");return 0;}c[7]|=BATTLE_RESERVED;}G(81)=0;G(82)=(G(82)&~3u)|(slot+1);if(!((F2)A_BATTLE)(a,ch->profile)){G(82)&=~3u;message(parent,"전투를 준비하지 못했습니다. 군단 상태를 확인한 뒤 재시도하세요. 이미 낸 비용은 다시 차감하지 않습니다.");return 0;}return 2;}
 static int accept(u32 parent,int slot,int idx){u32 *c=card(slot);const Event *e;(void)idx;if(!c||STATUS(c)!=1||ID(c)>=WORLD_EVENT_COUNT)return 0;e=&EVENTS[ID(c)];
-    if(e->goal==7){
+    if(e->goal==7&&(c[7]&ON_SITE)){
         int outcome=encounter_choose(parent,c);
         if(outcome<0||outcome>=e->stages[0].count)return 0;
         c[0]=CONTROL(ID(c),0,3,0);
         c[7]=SIMPLE_FORM|((u32)outcome<<24);
         return settle(parent,slot);
     }
-    if(e->goal==4&&!c[2]){
-        u32 origin=town(c[1]);
-        c[2]=origin&&c[1]!=1&&!(V(origin+0x10)&3)?c[1]:goal_target(c);
-        if(c[2]==1)c[2]=0;
-        if(!c[2]){message(parent,"납품 도시가 열릴 때까지 기다리세요.");return 0;}
+    int travel=e->goal!=5||facility(town(1),e->building);
+    if(travel&&!plan_trip(c)){
+        message(parent,"현재 방문 가능한 도시가 없습니다. 나중에 다시 확인하세요.");
+        return 0;
     }
-    if(!c[2]&&(e->goal==1||e->goal==6))c[2]=goal_target(c);if((e->goal==1||e->goal==6)&&!c[2]){message(parent,"현재 표시할 목적지가 없습니다. 다음 소식을 기다리세요.");return 0;}c[0]=CONTROL(ID(c),0,2,0);c[3]=c[4]=0;c[5]=now()|OFFER_SHOWN;c[6]=0;c[7]=SIMPLE_FORM;progress();if(STATUS(c)==3)return settle(parent,slot);return 1;}
+    if(!travel)c[2]=0;
+    c[0]=CONTROL(ID(c),0,2,0);
+    c[3]=travel?stationed(town(c[2])):0;
+    c[4]=0;c[5]=now()|OFFER_SHOWN;c[6]=0;
+    c[7]=SIMPLE_FORM|(travel?FIELD_TRIP:0)|(e->goal==7?(c[7]&0x3ffffu):0);
+    return 1;
+}
 static int catalog_group(const Event *e){
     if(e->goal==1||e->goal==6)return 1;
     if(e->goal==5)return 3;
@@ -490,12 +569,56 @@ static int rebind(u32 parent,u32 *c){u32 t=ui_town(parent),a;const Choice *ch=ch
 static const char *quest_building(int id){return id==6?"창고":id==17?"연구소":id==7?"차량공장":id==19?"정비창":"시설";}
 static const char *quest_item(int id){return id==1?"5mm 권총":id==53?"구급상자":"예비 물품";}
 static const char *quest_machine(int id){return id==6?"고블린MK2":id==1?"드래곤MK2":"일반 장비";}
-static void quest_row(u32 *c,char *text){const Event *e;const Choice *ch;char goal[48],reward[48];int i,remaining;if(!c||!STATUS(c)||ID(c)>=WORLD_EVENT_COUNT){FMT(text,"빈 의뢰 칸 / 새 소식 대기");return;}e=&EVENTS[ID(c)];ch=chosen(c);if(!ch){FMT(text,"진행 기록 확인 필요");return;}if(e->goal==7&&STATUS(c)==1){FMT(text,"현장 %s %s",e->key,e->title);return;}if(e->goal==7)FMT(goal,"선택");else if(e->goal==1)FMT(goal,"방문");else if(e->goal==6)FMT(goal,"점령");else if(e->goal==5)FMT(goal,"%s",quest_building(e->building));else if(ch->cost_machine)FMT(goal,"%s",quest_machine(ch->cost_machine));else if(ch->cost_item)FMT(goal,"물품%d개",ch->cost_count);else{for(i=0;i<3&&!ch->cost[i];i++);if(i<3)FMT(goal,"%s%d",i==0?"금":i==1?"철":"석유",ch->cost[i]);else FMT(goal,"준비");}for(i=0;i<3;i++)if(ch->reward[i]&&!(STATUS(c)==3&&(FLAGS(c)&(8u<<i))))break;if(i<3)FMT(reward,"+%s%d",i==0?"금":i==1?"철":"석유",i?ch->reward[i]:card_gold(c,ch));else if(ch->machine&&!(FLAGS(c)&64))FMT(reward,"+장비1");else if(ch->item&&(remaining=ch->item_count-((c[7]>>20)&3))>0)FMT(reward,"+물품%d",remaining);else if(ch->hire_class&&(remaining=ch->hire_count-((c[7]>>20)&3))>0)FMT(reward,"+병력%d",remaining);else FMT(reward,"완료");FMT(text,"%s %s %s %s",STATUS(c)==1?"수락":STATUS(c)==2?"진행":"정산",e->key,goal,reward);}
-static void quest_progress(u32 parent,u32 *c){const Event *e=&EVENTS[ID(c)];const Choice *ch=chosen(c);char text[200];int i,prepared;if(!ch)return;if(STATUS(c)==3){message(parent,"목표 완료 / 미지급 보상을 자동 정산합니다. 이미 지급한 보상은 다시 지급하지 않습니다.");return;}if(e->goal==1||e->goal==6){if(!c[2])c[2]=goal_target(c);prepared=c[2]&&present_army(town(c[2]),e->goal==6);FMT(text,"목표 도시: %s / %s. %s",town_name(c[2]),prepared?(e->goal==6?"아군 점령 확인":"도착 확인"):(e->goal==6?"전투 군단의 점령 필요":"미도착"),e->goal==6?"원본 전투에서 승리하고 아군 전투 군단을 주둔시키세요.":"어느 아군 군단이든 실제로 도착하면 됩니다.");scene_say(parent,e->goal==6?ART_GARRISON:ART_ROUTE,"목표 진행",text);}else if(e->goal==5){FMT(text,"포룸 %s / %s. 완공하면 자동으로 완료합니다.",quest_building(e->building),facility(town(1),e->building)?"완공":"미완공");scene_say(parent,ART_RESEARCH,"목표 진행",text);}if(!(FLAGS(c)&1)){for(i=0;i<3;i++)if(ch->cost[i]){u32 have=V(resource(i)),need=ch->cost[i];FMT(text,"%s %d/%d / 부족 %d",i==0?"금":i==1?"철":"석유",have,need,have<need?need-have:0);scene_say(parent,ART_HANDOVER,"납품 준비",text);}if(ch->cost_item){prepared=item_army(ch->cost_item)!=0;FMT(text,"예비 %s %d/%d. 아군 어느 군단의 가방이든 인정하며 장착품은 사용하지 않습니다.",quest_item(ch->cost_item),prepared?ch->cost_count:0,ch->cost_count);scene_say(parent,ART_HANDOVER,"납품 준비",text);}}else message(parent,"이 의뢰의 비용은 이미 처리했습니다. 다시 차감하지 않습니다.");if(ch->cost_machine&&e->goal==4){
+static void quest_row(u32 *c,char *text){const Event *e;const Choice *ch;char goal[48],reward[48];int i,remaining;if(!c||!STATUS(c)||ID(c)>=WORLD_EVENT_COUNT){FMT(text,"빈 의뢰 칸 / 새 소식 대기");return;}e=&EVENTS[ID(c)];ch=chosen(c);if(!ch){FMT(text,"진행 기록 확인 필요");return;}if(e->goal==7&&STATUS(c)==1){FMT(text,"현장 %s %s",e->key,(c[7]&ON_SITE)?"도착 / 응답하기":e->title);return;}if(e->goal==7&&STATUS(c)==2){FMT(text,"현장 %s %s 방문",e->key,town_name(c[2]));return;}if(e->goal==7)FMT(goal,"선택");else if(e->goal==1)FMT(goal,"방문");else if(e->goal==6)FMT(goal,"점령");else if(e->goal==5)FMT(goal,"%s",TRAVELLING(c)?"포룸 귀환":quest_building(e->building));else if(ch->cost_machine)FMT(goal,"%s",quest_machine(ch->cost_machine));else if(ch->cost_item)FMT(goal,"물품%d개",ch->cost_count);else{for(i=0;i<3&&!ch->cost[i];i++);if(i<3)FMT(goal,"%s%d",i==0?"금":i==1?"철":"석유",ch->cost[i]);else FMT(goal,"준비");}for(i=0;i<3;i++)if(ch->reward[i]&&!(STATUS(c)==3&&(FLAGS(c)&(8u<<i))))break;if(i<3)FMT(reward,"+%s%d",i==0?"금":i==1?"철":"석유",i?ch->reward[i]:card_gold(c,ch));else if(ch->machine&&!(FLAGS(c)&64))FMT(reward,"+장비1");else if(ch->item&&(remaining=ch->item_count-((c[7]>>20)&3))>0)FMT(reward,"+물품%d",remaining);else if(ch->hire_class&&(remaining=ch->hire_count-((c[7]>>20)&3))>0)FMT(reward,"+병력%d",remaining);else FMT(reward,"완료");const char *where=TRAVELLING(c)&&STATUS(c)==2&&c[2]?town_name(c[2]):e->key;
+    FMT(text,"%s %s %s %s",STATUS(c)==1?"수락":STATUS(c)==2?"진행":"정산",where,goal,reward);}
+static void quest_progress(u32 parent,u32 *c){
+    const Event *e=&EVENTS[ID(c)];
+    const Choice *ch=chosen(c);
+    char text[200];
+    if(!ch)return;
+    if(STATUS(c)==3){
+        message(parent,"목표 완료 / 미지급 보상을 자동 정산합니다. 이미 지급한 보상은 다시 지급하지 않습니다.");
+        return;
+    }
+    int offer=STATUS(c)==1;
+    if(offer&&!plan_trip(c)){message(parent,"아직 방문 가능한 도시가 없습니다.");return;}
+    int travel=offer||TRAVELLING(c);
+    if(e->goal==5){
+        int built=facility(town(1),e->building);
+        travel=offer?built:travel;
+        FMT(text,"포룸 %s / %s. %s",quest_building(e->building),built?"완공":"미완공",
+            travel?"수락 후 군단이 포룸에 귀환하면 인계합니다.":"완공하면 자동으로 완료합니다.");
+        scene_say(parent,ART_RESEARCH,"시설 인계",text);
+    }else if(travel||e->goal==1||e->goal==6){
+        if(!c[2])plan_trip(c);
+        const char *instruction=e->goal==6?"도시를 확보하고 전투 군단을 주둔시키세요.":
+            e->goal==7?"도착하면 현장에서 대화와 선택이 열립니다.":
+            e->goal==2?"군단이 도착하면 공통 재고에서 한 번만 납품합니다.":
+            e->goal==3?"군단 가방에 예비 물품을 싣고 도착하세요.":
+            e->goal==4?"장비를 배치한 군단을 보내세요.":"아군 군단을 보내세요.";
+        FMT(text,"목표 도시 %s / %s",town_name(c[2]),instruction);
+        scene_say(parent,e->goal==6?ART_GARRISON:ART_ROUTE,"목표 진행",text);
+    }
+    if(travel&&(offer?stationed(town(c[2])):c[3]))
+        scene_say(parent,ART_ROUTE,"방문 조건","기존 주둔군은 출발 후 돌아와야 합니다. 다른 군단을 보내도 됩니다.");
+    if(!(FLAGS(c)&1)){
+        for(int i=0;i<3;i++)if(ch->cost[i]){
+            u32 have=V(resource(i)),need=ch->cost[i];
+            FMT(text,"%s %d/%d / 부족 %d",i==0?"금":i==1?"철":"석유",have,need,have<need?need-have:0);
+            scene_say(parent,ART_HANDOVER,"납품 준비",text);
+        }
+        if(ch->cost_item){
+            int prepared=item_army(ch->cost_item)!=0;
+            FMT(text,"예비 %s %d/%d. %s",quest_item(ch->cost_item),prepared?ch->cost_count:0,ch->cost_count,
+                travel?"도착한 군단의 가방에서만 인계합니다. 장착품은 제외합니다.":"아군 어느 군단의 가방이든 인정합니다. 장착품은 제외합니다.");
+            scene_say(parent,ART_HANDOVER,"납품 준비",text);
+        }
+    }else message(parent,"이 의뢰의 비용은 이미 처리했습니다. 다시 차감하지 않습니다.");
+    if(ch->cost_machine&&e->goal==4){
     FMT(text,"포룸에서 완전 수리한 %s를 군단에 배치한 뒤 %s에 주둔시키세요. 해당 기체를 인계하면 자동으로 정산합니다.",
         quest_machine(ch->cost_machine),town_name(c[2]));
     scene_say(parent,ART_HANDOVER,"장비 운송",text);
- }else if(ch->cost_machine){prepared=(c[7]&DELIVERY_MACHINE_TAKEN)||((F2)A_FIND_MACHINE)(town(1),ch->cost_machine);FMT(text,"포룸 정비창 %s %d/1. 배치/승무원을 해제하고 수리를 완료한 예비 장비 1대가 필요합니다.",quest_machine(ch->cost_machine),prepared?1:0);scene_say(parent,ART_HANDOVER,"납품 준비",text);}if(c[7]&LEGACY_FORM)message(parent,"이전 버전에서 진행한 의뢰입니다. 기존 비용/선택 보상을 유지하며 현재 목표 하나만 마치면 됩니다.");}
+ }else if(ch->cost_machine){int prepared=(c[7]&DELIVERY_MACHINE_TAKEN)||((F2)A_FIND_MACHINE)(town(1),ch->cost_machine);FMT(text,"포룸 정비창 %s %d/1. 배치/승무원을 해제하고 수리를 완료한 예비 장비 1대가 필요합니다.",quest_machine(ch->cost_machine),prepared?1:0);scene_say(parent,ART_HANDOVER,"납품 준비",text);}if(c[7]&LEGACY_FORM)message(parent,"이전 버전에서 진행한 의뢰입니다. 기존 비용/선택 보상을 유지하며 현재 목표 하나만 마치면 됩니다.");}
 static int quest_movable(u32 a,int military){return army_ok(a)&&V(a+4)&&(!military||V(a+0x18)!=3);}
 static int quest_add_army(u32 *list,int count,u32 a,int military){int i;if(!quest_movable(a,military)||count>=9)return count;for(i=0;i<count;i++)if(list[i]==a)return count;list[count]=a;return count+1;}
 static int order_city_move(u32 parent,int target,int military,int contract,u32 selected){
@@ -565,14 +688,14 @@ static int field_pick_city(u32 parent,int filter);
 static int quest_abandon(u32 parent,int slot){u32 *c=card(slot);const char *confirm[]={"이 의뢰 포기","계속 진행"};if(!c||STATUS(c)!=2||!(c[7]&SIMPLE_FORM)||(c[7]&(LEGACY_FORM|STAGE_REWARDED))||(FLAGS(c)&1)){message(parent,"이미 비용/보상을 처리했거나 이전 버전에서 진행한 의뢰는 포기할 수 없습니다. 남은 목표와 보상은 유지합니다.");return 0;}message(parent,"아직 납품 비용을 지급하지 않은 의뢰입니다. 포기해도 인원/자원/완료 기록은 바뀌지 않습니다.");if(scene_select(parent,4,confirm,2)!=0)return 0;return ((F1)S_CLEAR)(slot);}
 static int detail(u32 parent,int slot){u32 *c=card(slot);const Event *e;const Choice *ch;const char *offer_labels[]={"이 목표 수락","나중에","소식 거절"};const char *travel_labels[]={"목표 도시로 이동","의뢰 포기","닫기"};const char *wait_labels[]={"의뢰 포기","닫기"};int ans;if(!c||!STATUS(c)||ID(c)>=WORLD_EVENT_COUNT)return 0;e=&EVENTS[ID(c)];ch=chosen(c);if(!ch)return 0;c[5]|=STATUS(c)==1?OFFER_SHOWN:READY_SHOWN;
     if(STATUS(c)==1)scene_say(parent,quest_intro_scene(e),e->title,e->stages[0].text);
-    if(e->goal==7&&STATUS(c)==1){
+    if(e->goal==7&&STATUS(c)==1&&(c[7]&ON_SITE)){
         const char *act[]={"현장에 응답","나중에","소식 거절"};
         ans=scene_select(parent,quest_intro_scene(e),act,3);
         if(ans==0)return accept(parent,slot,0);
         if(ans==2)((F1)S_CLEAR)(slot);
         return 0;
     }
-    quest_progress(parent,c);if(STATUS(c)!=3){char terms[240];quest_terms(terms,e,ch);scene_say(parent,quest_intro_scene(e),"목표와 보상",terms);}if(STATUS(c)==1){ans=scene_select(parent,quest_intro_scene(e),offer_labels,3);if(ans==0)return accept(parent,slot,0);if(ans==2){if(c[7]&STAGE_REWARDED)message(parent,"앞 단계 보상을 지급한 의뢰는 거절할 수 없습니다. 기존 진행을 유지합니다.");else ((F1)S_CLEAR)(slot);}return 0;}if(STATUS(c)==3)return settle(parent,slot);if(e->goal==1||e->goal==6){ans=scene_select(parent,ART_ROUTE,travel_labels,3);if(ans==0)return quest_move(parent,c);if(ans==1)quest_abandon(parent,slot);}else{ans=scene_select(parent,quest_intro_scene(e),wait_labels,2);if(ans==0)quest_abandon(parent,slot);}return 0;}
+    quest_progress(parent,c);if(STATUS(c)!=3&&e->goal!=7){char terms[240];quest_terms(terms,e,ch);scene_say(parent,quest_intro_scene(e),"목표와 보상",terms);}if(STATUS(c)==1){ans=scene_select(parent,quest_intro_scene(e),offer_labels,3);if(ans==0)return accept(parent,slot,0);if(ans==2){if(c[7]&STAGE_REWARDED)message(parent,"앞 단계 보상을 지급한 의뢰는 거절할 수 없습니다. 기존 진행을 유지합니다.");else ((F1)S_CLEAR)(slot);}return 0;}if(STATUS(c)==3)return settle(parent,slot);if(TRAVELLING(c)||e->goal==1||e->goal==6){ans=scene_select(parent,ART_ROUTE,travel_labels,3);if(ans==0)return quest_move(parent,c);if(ans==1)quest_abandon(parent,slot);}else{ans=scene_select(parent,quest_intro_scene(e),wait_labels,2);if(ans==0)quest_abandon(parent,slot);}return 0;}
 EXPORT void SC we_tick(u32 parent){
  int i,j,id,origin,start,pass;u32 *c,active_goals=0;if(!parent||(V(parent)!=0x462738&&V(parent)!=0x461954)||!world()||G(19)!=0)return;
  sync();expedition_battle_result();if(expedition_battle_active())return;battle_result();if((G(82)&3)&&!G(81))G(82)&=~3u;progress();tour_tick(parent);expedition_tick();records_tick(parent);
@@ -588,7 +711,7 @@ for(pass=0;pass<2;pass++)for(j=0;j<WORLD_EVENT_COUNT;j++){
     if(same!=pass||duplicate(id)||!((F3)S_CAN_OFFER)(id,e->repeat_days,is_combat(e)))continue;
     origin=origin_for(e);if(!origin)continue;
     c=card(i);memset(c,0,32);c[0]=CONTROL(id,0,1,is_combat(e)?128:0);c[1]=origin;c[7]=SIMPLE_FORM;
-    if(e->goal==1||e->goal==6){c[2]=goal_target(c);if(!c[2]){((F1)S_CLEAR)(i);continue;}}
+    if(!plan_trip(c)){((F1)S_CLEAR)(i);continue;}
     if(id==38||id==39)c[7]|=1+((F0)S_RNG)()%60000u;
     ((F1)S_SCHEDULE)(now()+7+((F0)S_RNG)()%4);return;
 }
@@ -600,9 +723,17 @@ static u32 world_contract_menu(u32 parent){
  for(;;){char summary[2][80];int active=0;for(i=0;i<3;i++){u32 *c=card(i);quest_row(c,rows[i]);if(STATUS(c)&&ID(c)<WORLD_EVENT_COUNT)active++;labels[i]=rows[i];}FMT(summary[0],"전체 %d종/행사표 / 완료 %d종",WORLD_EVENT_COUNT,total());FMT(summary[1],"닫기 / 의뢰 %d/3",active);labels[3]=summary[0];labels[4]=summary[1];ans=scene_select(parent,4,labels,5);if(ans<0||ans==4)return 1;if(ans==3){catalog(parent);continue;}if(ans>=0&&ans<3&&detail(parent,ans)==2)return 1;}
 }
 static u32 router(u32 parent){
- const char *route[]={"본편 이벤트 진행/조건","전역 의뢰/현장 사건 41종","작전 수첩/민간 공연","해외 파견/유적","닫기"};int ans;
+ char board[64];int pending=0,active=0;
+    const char *route[]={"본편 이벤트 진행/조건",board,"작전 수첩/민간 공연","해외 파견/유적","닫기"};int ans;
  if(!parent||(V(parent)!=0x462738&&V(parent)!=0x461954))return 1;
- ans=scene_select(parent,4,route,5);
+ for(int i=0;i<3;i++){
+        u32 *c=card(i);
+        if(!c||ID(c)>=WORLD_EVENT_COUNT)continue;
+        if(STATUS(c)==1)pending++;
+        if(STATUS(c)==2||STATUS(c)==3)active++;
+    }
+    FMT(board,"전역 의뢰 / 소식 %d 진행 %d",pending,active);
+    ans=scene_select(parent,4,route,5);
  if(ans==0)return 0;
  if(ans==2){
     const char *tools[]={"도시/주둔군 찾기","민간군단 자동 공연","연간 행사표","저장/불러오기","닫기"};
@@ -653,8 +784,9 @@ EXPORT u32 SC we_present(u32 parent){
     char intro[360],terms[240];
     const char *read[]={"지금 이야기 듣기","나중에 확인 / F8에 보관"};
     quest_terms(terms,e,&e->stages[0].choices[0]);
-    const char *goal=e->goal==7?"현장에서 선택한 결과에 따라 보상이 달라집니다.":terms;
-    FMT(intro,"%s에서 온 소식. %s",town_name(c[1]),goal);
+    const char *goal=e->goal==7?((c[7]&ON_SITE)?"현장에 도착했습니다. 지금 응답하거나 의뢰 장부에서 이어가세요.":"군단이 현장에 도착하면 선택에 따라 보상이 달라집니다."):terms;
+    if(c[2]&&e->goal!=5)FMT(intro,"목표 도시 %s / %s",town_name(c[2]),goal);
+    else FMT(intro,"%s에서 온 소식. %s",town_name(c[1]),goal);
     scene_say(parent,quest_intro_scene(e),e->title,intro);
     if(scene_select(parent,quest_intro_scene(e),read,2)==0)detail(parent,i);
 }

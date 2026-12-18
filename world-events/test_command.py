@@ -109,12 +109,12 @@ print('PASS return legs, repeated route and diversion')
 u=ready();ptr=state(u);rows(u)
 panel=0x13b0000;camera=panel+0x400;event=panel+0x800
 w(u,HOURS,120*24)
-for addr,val in [(panel,0x461954),(panel+12,640),(panel+16,480),(panel+0x38,camera),(ptr+460,254),(ap(25)+0x34,4),(ap(25)+0x38,3),(ap(26)+0x34,10),(ap(26)+0x38,3),(event,135),(event+4,114),(event+0x14,2)]:w(u,addr,val)
+for addr,val in [(panel,0x461954),(panel+12,640),(panel+16,480),(panel+0x38,camera),(ptr+460,254),(ap(25)+0x34,4),(ap(25)+0x38,3),(ap(26)+0x34,10),(ap(26)+0x38,3),(event,110),(event+4,152),(event+0x14,2)]:w(u,addr,val)
 u.data['answers']=[1]
 assert invoke(u,'we_party_pick',panel,event) and not u.data['answers']
 shift(u,27)
 assert not invoke(u,'we_party_pick',panel,event)
-w(u,event,231);u.data['answers']=[1]
+w(u,event,231);w(u,event+4,114);u.data['answers']=[1]
 assert invoke(u,'we_party_pick',panel,event) and not u.data['answers']
 print('PASS moving mercenary shield, click position, encounter cancel')
 u=ready();ptr=state(u);rows(u)

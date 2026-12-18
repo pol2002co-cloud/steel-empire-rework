@@ -69,9 +69,9 @@ before=r(u,CASH[0])
 a=army(1);station(u,a,1);w(u,r(u,a+0x34),14)
 route(u,[3,2,4,0,3])
 assert r(u,CASH[0])==before
-route(u,[3,2,4,2,4,1,3])
+route(u,[3,2,4,2,0,4,1,3])
 assert not (r(u,state(u)+16)>>18)&7
-route(u,[3,2,4,2,4,0,0,3])
+route(u,[3,2,4,2,0,4,0,0,3])
 advance(u,8)
 assert r(u,state(u)+20)&16384
 before=r(u,CASH[0])
@@ -94,7 +94,7 @@ route(u,[3,2,4,0,3])
 assert r(u,CASH[0])==after
 print("PASS trade purchase, wrong city, sale and duplicate guard")
 station(u,a,1);w(u,PARENT+0x50,tp(1))
-route(u,[3,2,4,2,4,1,0,3])
+route(u,[3,2,4,2,0,4,1,0,3])
 advance(u,16)
 assert r(u,state(u)+20)&32768
 before=r(u,CASH[0])
@@ -138,7 +138,7 @@ w(u,PARENT+0x50,tp(1))
 s=state(u)
 for index,days in enumerate((10,15,20,15,12)):
  option=0 if index<3 else index-2
- route(u,[3,2,4,2,option,0,3])
+ route(u,[3,2,4,2,0,option,0,3])
  assert (r(u,s+16)>>18)&7==index+1
  assert u.data['art_menus'][-3:]==[16,18 if index<3 else index+16,14],(index,u.data['art_menus'])
  advance(u,days-1)
@@ -166,7 +166,7 @@ print("PASS research queue, wages, marine defense and daily repairs")
 
 u=ready()
 w(u,PARENT+0x50,tp(1))
-u.data['answers']=[0,0,0]
+u.data['answers']=[0,0,0,0]
 assert invoke(u,'we_city_services',PARENT)==1
 assert (r(u,state(u)+16)>>18)&7==1
 u.data['answers']=[1,3]
@@ -178,7 +178,7 @@ w(u,0x4880e0,1)
 assert invoke(u,'we_city_services',PARENT)==0
 print("PASS separate city services entry, research, expedition, remote commerce and modal guard")
 
-for kind,answers,expected in ((17,[1,0,0],1),(6,[1,2],1),(20,[1,3],1),(1,[1,3],1),(17,[0],0),(19,[],0)):
+for kind,answers,expected in ((17,[1,0,0,0],1),(6,[1,2],1),(20,[1,3],1),(1,[1,3,3],1),(17,[0],0),(19,[0],0)):
  u=ready();home=tp(1);building=home+0x53000
  w(u,PARENT+0x50,home);w(u,building+4,home);w(u,building+8,1);w(u,building+0xc,kind)
  u.data['answers']=answers

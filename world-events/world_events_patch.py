@@ -12,8 +12,9 @@ from expedition_actions import EXPORTS as EXPEDITION_EXPORTS, PROTOTYPES as EXPE
 
 ROOT = Path(__file__).resolve().parent
 EXPORTS = ("we_training_done", "we_message", "we_load_begin", "we_load_end", "we_window_close", "we_present", "we_idle", "we_tick", "we_router", "we_test_accept", "we_test_claim", "we_test_progress", "we_test_prerequisite", "we_test_tour")
-EXPORTS += ("we_recruit_bar","we_native_lord","we_march_release","we_march_step","we_march_sync","we_compare","custom_guard","we_pin","we_priority","we_target","we_auto_disabled","we_promote","we_party_pick","we_reserves","we_inn_seat","we_inn_sign","we_route_map","we_guard_post","we_restore_job_portrait","we_officer_hire","we_legacy_order","we_legacy_impact","we_raid_contact","we_raid_win","we_legacy_apply","we_construction_rush", "we_research_rush", "we_repayment", "we_repayment_digit", "we_research_wages", "we_marine_preview","we_research_marine", "we_city_services", "we_building_services", "we_market_allowed", "we_market_prune", "we_objectives_draw", "we_air_return", "we_mount_qualification", "we_loaded_equipment")
+EXPORTS += ("we_recruit_bar","we_native_lord","we_march_release","we_march_step","we_march_sync","we_compare","custom_guard","we_pin","we_priority","we_target","we_auto_disabled","we_promote","we_party_pick","we_reserves","we_inn_seat","we_inn_sign","we_route_map","we_guard_post","we_restore_job_portrait","we_officer_hire","we_legacy_order","we_legacy_impact","we_raid_contact","we_raid_win","we_legacy_apply","we_construction_rush", "we_research_rush", "we_repayment", "we_repayment_digit", "we_research_wages", "we_marine_preview","we_research_marine", "we_city_services", "we_forum_command", "we_building_services", "we_market_allowed", "we_market_prune", "we_objectives_draw", "we_air_return", "we_mount_qualification", "we_loaded_equipment")
 EXPORTS += EXPEDITION_EXPORTS + ("we_world_reset", "we_ruin_visit", "we_load_game", "we_save", "we_test_ex_start", "we_test_ex_guardian", "we_test_ex_bless", "we_test_ex_recipe", "we_test_ex_state")
+EXPORTS += ("we_inn_roster",)
 KINDS = {name: index for index, name in enumerate(("trade", "delivery", "visit", "battle", "hire", "collection", "chain", "festival"))}
 ROLE_INDICES = {name: index+1 for index, name in enumerate(TARGET_ROLES)}
 ROLE_MASKS = {name: 1 << index for index, name in enumerate(TARGET_ROLES)}
@@ -91,14 +92,14 @@ def condition_text(event, catalog=EVENT_CATALOG):
     if "goal" in event:
         goal = event["goal"]
         if goal["type"] == "encounter":
-            return "본편 도중 현장 소식에서 선택 / 중단한 선택은 F8에서 재개 / 결정한 결과는 자동 정산"
-        text = ["본편 도중에도 발동 / 목표 하나만 확인하여 자동 완료·정산"]
+            return "수락 후 목표 도시를 방문하면 현장 선택 / 보류한 선택은 F8에서 재개"
+        text = ["수락 후 행동하면 자동 정산 / 기존 주둔은 재방문 필요"]
         descriptions = {
             "visit": "어느 아군 군단이든 표시된 도시 한 곳 방문",
-            "supply": "표시된 자원 한 종류를 확보하면 자동 납품; 부족하면 대기",
-            "item": "어느 아군 군단이든 가방의 지정 예비 물품 한 개 준비; 장착품 제외",
-            "equipment": "포룸 정비창의 완전히 수리된 미배치·무승무원 일반 장비 한 대 준비",
-            "build": "포룸에 "+FACILITY_NAMES.get(goal["building_id"], "해당 건물")+" 완공; 이미 지은 건물도 인정",
+            "supply": "목표 도시 도착 시 공통 재고에서 납품 / 부족하면 대기",
+            "item": "예비 물품을 군단 가방에 싣고 목표 도시 방문 / 장착품 제외",
+            "equipment": "포룸에서 완전히 수리한 기체를 군단에 배치하고 납품 도시 방문",
+            "build": "포룸에 "+FACILITY_NAMES.get(goal["building_id"], "해당 건물")+" 완공 / 이미 지었다면 포룸 귀환",
             "occupy": "표시된 적 도시를 기존 게임 규칙으로 점거; 임시 전투나 편성 제한 없음",
         }
         if goal["type"] not in descriptions:
@@ -107,7 +108,7 @@ def condition_text(event, catalog=EVENT_CATALOG):
         if goal["target_fixed"]:
             text.append("목표 도시: "+{1: "포룸", 40: "카란토"}.get(goal["target_fixed"], "표시된 도시"))
         text.append("최소 반복 간격 %d일" % event["repeat_days"] if event["repeat_days"] else "한 번만 정산")
-        text.append("병과·군단 종류·선행 사건·종전·수동 수령 조건 없음")
+        text.append("선행 사건·종전·수동 수령 조건 없음")
         return " / ".join(text)
     text = ["본편 도중에도 발동 / 지역 소식에서 수락" if event["early"] else "최후의결전 승리 이후 / 지역 소식에서 수락"]
     if event["min_completed"]:
@@ -176,7 +177,7 @@ def generate_header(state, actions, journal, catalog=EVENT_CATALOG, tour_actions
     journal = journal.get("event_journal", journal)
     macros = {"S_BASE": state["base"], "S_MAGIC": state["magic"], "S_DONE": state["done_address"],
               "S_LAST_DAY": state["last_day_address"], "S_NEXT_OFFER": state["next_offer_address"],
-              "SCHOOL_ALLOWED": journal.get("school_allowed",0), "UI_STORY_TABLE": journal.get("table",0), "UI_STORY_COUNT": journal.get("events",0), "UI_JOURNAL": journal.get("main",0), "UI_SELECT": journal["select"], "UI_SPEECH": journal["speech"],
+              "UI_WORKSHOP_CELL":journal.get("workshop_cell",0), "SCHOOL_ALLOWED": journal.get("school_allowed",0), "UI_STORY_TABLE": journal.get("table",0), "UI_STORY_COUNT": journal.get("events",0), "UI_JOURNAL": journal.get("main",0), "UI_SELECT": journal["select"], "UI_SPEECH": journal["speech"],
               "UI_ART_SPEECH": journal.get("quest_art_speech", 0), "UI_ART_SELECT": journal.get("quest_art_select",0)}
     for name in ("getslot", "completed", "count_completed", "tick", "rng", "can_offer", "schedule", "finish", "clear", "reserve_battle"):
         macros["S_"+name.upper()] = state[name]
@@ -268,7 +269,7 @@ def emit(put, asm, address, patch, journal, build_dir=None, read=None):
     source = cp949_source(chr(10).join((
         EXPEDITION_PROTOTYPES,
         native.replace("/* QUEST_ENCOUNTERS */", encounters),
-        (ROOT/"expedition_native.c").read_text(encoding="utf-8-sig").replace("/* RAID_AND_LEGACY */",__import__("terrain").header()+chr(10).join([""]+[(ROOT/f).read_text(encoding="utf-8").replace("/* NATIVE_MARCH */",(ROOT/"march.c").read_text(encoding="utf-8")) for f in ("raid_legacy.c","officer_contracts.c","frontier.c","dominion.c","legacy_combat.c","command.c","sovereignty.c","hero_council.c")])),
+        (ROOT/"expedition_native.c").read_text(encoding="utf-8-sig").replace("/* RAID_AND_LEGACY */",__import__("terrain").header()+chr(10)+__import__("field_sprites").header()+chr(10).join([""]+[(ROOT/f).read_text(encoding="utf-8").replace("/* NATIVE_MARCH */",(ROOT/"march.c").read_text(encoding="utf-8")) for f in ("raid_legacy.c","officer_contracts.c","frontier.c","dominion.c","legacy_combat.c","command.c","sovereignty.c","hero_council.c")])),
         (ROOT/"field_notebook.c").read_text(encoding="utf-8-sig"),
         (ROOT/"objectives_overlay.c").read_text(encoding="utf-8-sig"),
         EXPEDITION_SOURCE,

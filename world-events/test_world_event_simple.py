@@ -73,9 +73,9 @@ def set_building(u,ident,state):
 
 def fulfill(u,event,visitor=4):
  kind=event['goal']['type']
- if kind in ('visit','occupy'):
+ if kind in ('visit','occupy','item','supply') or (kind=='build' and slot(u)[2]):
   target=slot(u)[2];assert target,(event['key'],'target')
-  station(u,army(visitor if kind=='visit' else 3),target)
+  station(u,army(3 if kind=='occupy' else visitor),target)
   if kind=='occupy':w(u,tp(target)+0x10,0);w(u,ap(target)+0x14,0)
  elif kind=='equipment':
   target=slot(u)[2];assert target and target!=1
@@ -107,6 +107,8 @@ def run_simple(ident):
  if event['goal']['type'] in ('supply','equipment','build'):no_armies(u)
  if event['goal']['type']=='item':no_armies(u,(4,))
  before=money(u);invoke(u,'we_test_accept',PARENT,0,0)
+ invoke(u,'we_test_progress')
+ assert status(u)==2 and money(u)==before,(event['key'],'completed by reading')
  if actions.get('cost_machine_id'):
   assert status(u)==2 and money(u)==before
   invoke(u,'we_test_progress')
@@ -239,10 +241,27 @@ def natural_goals():
  for visitor in (1,2,3,4):
   u=fresh();event=simple_card(u,6);invoke(u,'we_test_accept',PARENT,0,0)
   target=slot(u)[2];assert target and status(u)==2
-  w(u,CARD+12,73);w(u,CARD+16,9)
+  w(u,CARD+16,9)
   station(u,army(visitor),target);invoke(u,'we_test_progress')
   assert status(u)==3 and invoke(u,'we_present',PARENT)==1 and status(u)==0
   checks+=1;gc.collect()
+ # Existing garrisons (even after save/load) must leave and return.
+ for ident in (13,3,32):
+  u=fresh();simple_card(u,ident);target=40 if ident==32 else 1
+  station(u,army(1),target);w(u,tp(target)+0x10,0)
+  before=money(u);invoke(u,'we_test_accept',PARENT,0,0)
+  saved=bytes(u.mem_read(CARD,32))
+  u=fresh();station(u,army(1),target);u.mem_write(CARD,saved)
+  if ident==32:station(u,army(4),target)  # civilian arrival cannot replace the military visit
+  invoke(u,'we_test_progress');assert status(u)==2 and money(u)==before
+  station(u,army(1),2);invoke(u,'we_test_progress');assert status(u)==2
+  station(u,army(1),target);invoke(u,'we_test_progress')
+  assert status(u)==3 and invoke(u,'we_test_claim',PARENT,0)==1
+  checks+=1
+ # A pre-update supply contract already accepted keeps its delivery terms.
+ u=fresh();simple_card(u,0);w(u,CARD,2<<16);before=money(u)
+ invoke(u,'we_test_progress');assert status(u)==3 and invoke(u,'we_test_claim',PARENT,0)==1
+ assert money(u)==(before[0]+24000,before[1]-40,before[2]);checks+=1
  # Construction in Porum needs neither personnel nor a visiting army.
  for ident in (3,4,5,34):
   u=fresh();event=simple_card(u,ident);no_armies(u);building=event['goal']['building_id']
@@ -396,7 +415,7 @@ if __name__=='__main__':
   version=manifest['version'],test='test_world_event_simple.py',tested_at_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),
   scoped_mocks=['Native world fixture UI and atomic grant/battle adapters; separately tested by native action suite','Windows notice APIs and heap boundaries; compiled queue/present/claim execute'],
   coverage=['All38 single-goal paths without extra story/job/formation prerequisites','Old OFFER conversion and accepted/pending stage/choice/cost/reward preservation',
-   'Rewarded follow-up offers close without new rewards; no old extra stages, duplicate money/items/recruits, or completion/cooldown reset','Any-army visits, army-free resources/buildings and ordinary conquest',
+   'Rewarded follow-up offers close without new rewards; no old extra stages, duplicate money/items/recruits, or completion/cooldown reset','Physical visits, deliveries, construction and ordinary conquest',
    'Posted-message automatic claims without extra confirmation, one-day capacity retry','Readonly first-slot save-bank migration fixture'],not_checked=['Hardware visual playtest','Full real save-file rewrite'])
  (ROOT/'test-world-simple-report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
  print('PASS simple world contracts:',count,'native C cases; all38 goals, legacy migration and reward deduplication')

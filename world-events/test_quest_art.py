@@ -234,7 +234,7 @@ def run_all(integrated, preview=None, preview_scenes=(0,)):
         assert events.index("speech")<events.index("text")<events.index("speech_close")
         if "open" in events and mode!="absent":assert events.count("close")==1
         if "preflight" in events and mode!="no_frame":assert events.count("archive_close")==1
-        success=(not mode or mode=="unavailable_surface") and file_scenes in (10,23,34,35,48,64,80,SCENES) and 0<=scene<file_scenes
+        success=(not mode or mode=="unavailable_surface") and file_scenes in (10,23,34,35,48,64,80,92,SCENES) and 0<=scene<file_scenes
         if success:
             assert events.index("picture_open")<events.index("speech")<events.index("speech_close")<events.index("picture_close")
         elif mode in ("bad_row","bad_sprite"):
@@ -264,13 +264,13 @@ def run_all(integrated, preview=None, preview_scenes=(0,)):
                  "read_error","unavailable_surface","no_frame","bad_size","bad_sprite","bad_row"):
         run(2,mode);cases+=1
     for invalid in (SCENES,0xffffffff):run(invalid);cases+=1
-    for version in (10,23,34,35,48,64,80):
+    for version in (10,23,34,35,48,64,80,92):
         for scene in (0,version-1,version,SCENES-1):
             run(scene,file_scenes=version);cases+=1
     for version in (0,11,24,49):
         run(0,file_scenes=version);cases+=1
     if integrated:
-        for scene in (23,24,25,26,27,28,29,30,31,32,33):
+        for scene in (23,24,25,26,27,28,29,30,31,32,33,92,99,100,107,108,115,116,119):
             run(scene,selection=True);cases+=1
         for mode in ("","absent"):
             run(16,mode,selection=True);cases+=1
@@ -286,7 +286,16 @@ def render_preview(u,write,surface,sf,pitch,resource,output,scene=0):
         u.mem_write(base,resource(name,number))
     write(0x4880dc,controls+8)
     dialog=0x11b0000;head=dialog+0x200;node=head+0x40
-    if scene in (80,81,83,86,91):
+    if 92<=scene<116:
+        from ruin_guardians import RAIDS
+        title=RAIDS[11+(scene-92)%8].title
+        lines=[["전투군단으로 두 칸 이내 접근하세요.","승리하면 지휘관을 포룸 감옥에 수감합니다."],
+               ["지휘관을 포룸 감옥에 수감했습니다.","석방 후 포룸 주점에서 90일간 영입할 수 있습니다."],
+               ["석방한 지휘관이 주점에서 기다립니다.","계약 후 포룸 막사에 합류합니다."]][(scene-92)//8]
+    elif 116<=scene<120:
+        title=["독립 상단","독립 수송대","순회 공연단","순회 공연"][scene-116]
+        lines=["포룸에 도착했습니다." if scene==119 else "다음 목적지를 선택하세요."]
+    elif scene in (80,81,83,86,91):
         title,lines={
             80:('제국 선포',['여섯 용병단이 연합했습니다.','포룸에서 전선을 선택하세요. 승리하면 보복이','멈추고 점령지 수비 비용이 면제됩니다.']),
             81:('전선 속보',['포상금 50만 엘더. 해당 세력의 추가 보복 출격이','중단되며 점령한 본거지는 협약 수비로 전환됩니다.']),

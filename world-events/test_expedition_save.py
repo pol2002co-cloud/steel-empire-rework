@@ -155,13 +155,13 @@ checks+=1
 # Open both features from the actual office menu. A retreat allows a retry.
 u=ready_save(heroes=1,generics=0,level=99);s=state(u);w(u,PARENT+0x50,tp(1))
 office=0x13a8000;w(u,office+4,tp(1));w(u,office+8,1);w(u,office+12,1)
-u.data['answers']=[3,0,1,2,0];u.data['default_answer']=-1
+u.data['answers']=[1,3,0,0,1,2,0];u.data['default_answer']=-1
 assert invoke(u,'we_building_services',PARENT,office) and not u.data['answers']
 assert r(u,HEROES+0x38)==10 and r(u,HEROES+0x48)==1
 w(u,s+340,3);w(u,s+344,25);w(u,s+348,87)
 station(u,army(1),25)
 for outcome,profile in ((2,23),(3,23)):
- u.data['answers']=[4,0,0]
+ u.data['answers']=[1,3,1,0,0]
  assert invoke(u,'we_building_services',PARENT,office) and not u.data['answers']
  assert u.data['battles'][-1]==(army(1),profile*256+87),u.data['battles'][-1]
  w(u,G+81*4,outcome);invoke(u,'we_tick',PARENT)
@@ -197,7 +197,7 @@ for home,normal,title in ((66,24,"블랙크로우"),(65,25,"화이트저스"),(6
    w(u,s+offset,value)
   assert save(u);load(u);station(u,army(1),25)
   for result in (2,3):
-   u.data['answers']=[4,0,0]
+   u.data['answers']=[1,3,1,0,0]
    assert invoke(u,'we_building_services',PARENT,office)
    assert u.data['battles'][-1]==(army(1),profile*256+36),(home,saved_kind,profile)
    assert title in str(u.data['texts']),u.data['texts']

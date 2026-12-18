@@ -2,7 +2,7 @@
 import gc
 from itertools import permutations
 from test_world_event_simple import (CARD, CASH, PARENT, STATE, fresh, invoke,
-                                     money, r, slot, status, w)
+                                     money, r, slot, status, w, travel, army, station)
 from quest_encounters import ENCOUNTERS
 
 SIMPLE_FORM=1<<28
@@ -15,6 +15,14 @@ def offer(u,ident,seed=None):
     w(u,CARD+28,SIMPLE_FORM|(0 if seed is None else 1+seed))
     u.data['answers'].clear()
     u.data['default_answer']=-1
+    before=money(u)
+    assert invoke(u,'we_test_accept',PARENT,0,0)
+    invoke(u,'we_test_progress')
+    assert status(u)==2 and slot(u)[2] and money(u)==before
+    station(u,army(1),2)
+    invoke(u,'we_test_progress')
+    travel(u)
+    assert status(u)==1 and money(u)==before
 
 
 def play(u,*answers):

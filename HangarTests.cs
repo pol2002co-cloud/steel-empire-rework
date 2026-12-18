@@ -66,7 +66,7 @@ internal static class HangarTests {
    File.Delete(file);
    Check(!UpdateLauncher.Newer(new Version("0.18.17.2")),"reject rollback");
    Check(UpdateLauncher.Newer(new Version(UpdatePackage.CurrentVersion))==UpdateLauncher.VersionLabel.EndsWith("-dev"),"upgrade dev to release only once");
-   Check(UpdateLauncher.Newer(new Version("0.29.4.1")),"hotfix");
+   Check(UpdateLauncher.Newer(new Version("0.30.1.1")),"hotfix");
    foreach(int w in new[]{800,1024,1280,1920,2560,3840}){
     var r=new Rectangle(0,0,w,w*9/16);float z=UpdateLauncher.Fit(192,r);
     Check(z*968<=w && z*646<=r.Height,"screen fit");

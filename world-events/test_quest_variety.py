@@ -39,7 +39,8 @@ def run():
         assert u.data['art_scenes']==[scene] and slot(u)[7]==saved and money(u)==before
         assert not invoke(u,'we_present',PARENT)
         inspect(u,(1,0,1,4))
-        assert u.data['art_scenes'][-1]==scene and slot(u)[7]==saved and money(u)==before
+        assert scene in u.data['art_scenes'][1:] and 26 in u.data['art_scenes'][1:]
+        assert slot(u)[7]==saved and slot(u)[2]>0 and money(u)==before
 
     u=fresh();simple_card(u,31);invoke(u,'we_test_accept',PARENT,0,0)
     station(u,army(1),slot(u)[2]);invoke(u,'we_test_progress');assert status(u)==3

@@ -17,7 +17,7 @@ FONT=0x1160000
 ASCII_FONT=0x1180000
 
 
-def draw(site, vtable, statuses=(), rework=0, modal=0, story=0):
+def draw(site, vtable, statuses=(), rework=0, modal=0, story=0, trip=None):
     u=setup()
     trace=[]
     background=bytes([52])*(640*480)
@@ -48,6 +48,9 @@ def draw(site, vtable, statuses=(), rework=0, modal=0, story=0):
     if rework:
         event=next(i for i,e in enumerate(EVENT_CATALOG) if e['goal']['type']=='visit')
         w(u,BASE,MAGIC)
+        if trip is not None:
+            event=trip
+            w(u,CARDS+28,(1<<28)|(1<<19))
         w(u,CARDS,event | (rework<<16))
         w(u,CARDS+8,47)
 
@@ -112,6 +115,8 @@ for site,vtable in ((0x42ef09,0x462738),(0x41bdb7,0x461954)):
     assert shown==[0x403a70,'탈환 렛샴','수송 렛샴',
                    '탈환 렛샴','수송 렛샴','+2',0x403a90,0x413c20]
     assert draw(site,vtable,(),3)==[0x413c20]
+    for trip,line in ((0,'철40 렛샴'),(1,'5mm 권총 렛샴'),(3,'포룸 귀환 창고'),(39,'현장 렛샴')):
+        assert draw(site,vtable,rework=2,trip=trip)[1]==line
     assert draw(site,vtable,story=1)[1:2]==['구조 후 포룸 대화 대기']
     assert draw(site,vtable,story=10)==[0x413c20]
 print('PASS native font raster and pixel transparency; right alignment, brief CP949 text and unchanged game state')

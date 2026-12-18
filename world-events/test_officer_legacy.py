@@ -70,7 +70,7 @@ assert len(set(portraits))==13
 # authored portrait. Decline the contract and leave the menu.
 w(u,PARENT+0x50,tp(1));office=0x13aa000
 for off,value in ((4,tp(1)),(8,1),(12,1)):w(u,office+off,value)
-u.data['answers']=[1,4,0,1,-1];u.data['default_answer']=-1
+u.data['answers']=[1,3,2,0,1,-1];u.data['default_answer']=-1
 assert invoke(u,'we_building_services',PARENT,office)
 assert not u.data['answers'] and 35 in u.data['art_scenes'] and r(u,tp(1)+0x50a50)==0
 w(u,HOURS,0);state(u)

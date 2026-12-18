@@ -15,6 +15,8 @@ static void write_cell(EXSave *s,int k,u32 x){
     for(int j=0;j<3;j++,x>>=6)p[j]=(x&7)|((x&56)<<1);
 }
 static int valid_prison(const EXSave *s){
+ for(int i=0;i<8;i++)if(s->recruit_until[i]==ROAM_PRISON&&
+     (!(s->prison&(1u<<i))||(s->contracts&(1u<<i))))return 0;
     u32 seen[8]={0};
     for(int k=0;k<HERO_CELLS;k++){
         u32 value=read_cell((EXSave *)s,k);
@@ -87,20 +89,30 @@ static void identify_foe(EXRuntime *rt,u32 player,u32 foe,int faction){
     candidate_add(rt,V(foe+0x38),faction,0);
     for(int j=0;j<81;j++)candidate_add(rt,V(foe+0x60+j*4),faction,0);
 }
-static void commit_heroes(EXRuntime *rt,u32 foe){
+/* One shared roll per real victory. A larger army must not get more rolls. */
+static void commit_prisoner(EXRuntime *rt,u32 foe,int faction){
     if(!rt->prison_foe||foe!=rt->prison_foe)return;
-    rt->prison_foe=0;
     EXSave *s=&rt->save;
-    if(!(s->prefs&4)&&V(foe+0x55ac)!=0x57454231){
-        for(u32 j=0;j<rt->prison_count;j++){
-            u32 x=rt->prison[j],id=x&255;
-            if(missing_chief(s,id))continue;
-            int k=0;while(k<HERO_CELLS&&read_cell(s,k))k++;
-            if(k>=HERO_CELLS){rt->prison_full=1;s->alerts|=128;break;}
-            write_cell(s,k,x);s->alerts|=128;rt->prison_news=1;
-        }
+    u32 count=rt->prison_count,ordinary=rt->candidate,hero=0;
+    rt->prison_foe=rt->prison_count=rt->candidate=0;
+    if(s->prefs&4)return;
+    for(u32 j=0;j<count;j++){
+        u32 x=rt->prison[j];
+        if((x>>15)==(u32)faction&&!missing_chief(s,x&255)){hero=x;break;}
     }
-    rt->prison_count=0;
+    if(!hero&&(!ordinary||faction>=6))return;
+    if(exp_random(s)%100>=5)return;
+    if(hero){
+        int k=0;while(k<HERO_CELLS&&read_cell(s,k))k++;
+        if(k>=HERO_CELLS)rt->prison_full=1;
+        else {write_cell(s,k,hero);rt->prison_news=1;}
+    }else{
+        unsigned char *slot=s->captive[faction];
+        for(int j=0;j<80&&slot[0];j++)slot=s->stockade[faction][j];
+        if(slot[0]){s->alerts|=1u<<24;return;}
+        slot[0]=ordinary&255;slot[1]=ordinary>>8;
+    }
+    s->alerts|=128;
 }
 static int hero_grade(u32 id,u32 row){
     if(V(row+0x54)&&V(row+0x58)&&V(row+0x38)>=1&&V(row+0x38)<=13)return V(row+0x38);
@@ -164,10 +176,46 @@ static void hero_board(u32 parent,EXRuntime *rt){
 }
 static void prison_menu(u32 parent,EXRuntime *rt){
     EXSave *s=&rt->save;
-    if(!hero_count(s)){captives(parent,s);return;}
-    char line[70];FMT(line,"고유 영웅 포로 %d/7",hero_count(s));
-    const char *opts[]={line,"일반 포로","닫기"};
-    int k=scene_select(parent,88,opts,3);
-    if(!k)hero_board(parent,rt);
-    if(k==1)captives(parent,s);
+ int heroes=hero_count(s),soldiers=soldier_count(s),captains=roaming_count(s);
+ if(!heroes&&!soldiers&&!captains){
+  message(parent,s->prefs&4?"포로가 없습니다. 일반·영웅 포획은 꺼져 있습니다. 떠돌이 지휘관은 격파 시 수감됩니다.":"포로가 없습니다. 떠돌이 지휘관은 격파 시 수감되며 일반·영웅 포획 확률은 5%입니다.");
+        return;
+    }
+ char h[56],c[56],r[56],all[56],warning[180];
+    FMT(h,"고유 영웅 포로 %d/7",heroes);
+    FMT(c,"일반 포로 %d명",soldiers);
+ FMT(r,"떠돌이 지휘관 %d명",captains);
+ FMT(all,"전원 석방 / %d명",heroes+soldiers+captains);
+    const char *opts[5];int n=0;
+    if(heroes)opts[n++]=h;
+    if(soldiers)opts[n++]=c;
+ if(captains)opts[n++]=r;
+ if((heroes||captains)&&soldiers)opts[n++]="일반 포로만 석방";
+    int everyone=n;
+ opts[n++]=all;if(n<5)opts[n++]="닫기";
+    int k=scene_select(parent,88,opts,n);
+    if(k<0||k>everyone)return;
+    if(opts[k]==h){hero_board(parent,rt);return;}
+    if(opts[k]==c){captives(parent,s);return;}
+ if(opts[k]==r){negotiate(parent,s,1);return;}
+    int release_heroes=k==everyone?heroes:0;
+ int release_captains=k==everyone?captains:0;
+ if(k!=everyone)FMT(warning,"일반 포로 %d명만 석방할까요? 나머지 %d명은 남습니다.",soldiers,heroes+captains);
+ else if(captains)FMT(warning,"포로 %d명을 모두 석방할까요? 떠돌이 지휘관 %d명만 포룸 주점에 90일간 남습니다.",soldiers+heroes+captains,captains);
+    else FMT(warning,"포로 %d명을 모두 석방할까요? 이번 영입 기회를 포기합니다.",soldiers+heroes);
+    scene_say(parent,88,"석방 확인",warning);
+    const char *confirm[]={"보류","석방 확정"};
+ if(scene_select(parent,88,confirm,2)!=1||heroes!=hero_count(s)||soldiers!=soldier_count(s)||captains!=roaming_count(s))return;
+ if(release_captains)for(int i=0;i<8;i++)if(s->recruit_until[i]==ROAM_PRISON)release_company(s,i);
+    memset(s->captive,0,sizeof(s->captive));
+    memset(s->stockade,0,sizeof(s->stockade));
+    s->alerts&=~(1u<<24);
+    if(release_heroes){
+        for(int i=0;i<HERO_CELLS;i++)write_cell(s,i,0);
+        nation_sync(rt);
+    }
+    if(!hero_count(s)){rt->prison_news=rt->prison_full=0;s->alerts&=~128u;}
+ if(release_captains)FMT(warning,"%d명 석방. 떠돌이 지휘관은 90일 안에 포룸 주점 주인에게 문의하세요.",soldiers+release_heroes+captains);
+ else FMT(warning,"포로 %d명을 석방했습니다.",soldiers+release_heroes);
+    message(parent,warning);
 }

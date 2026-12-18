@@ -28,7 +28,7 @@ static int field_event_goals(int id){
         u32 *c=card(i);
         if(!c||STATUS(c)!=2||ID(c)>=WORLD_EVENT_COUNT)continue;
         int goal=EVENTS[ID(c)].goal;
-        if((goal==1||goal==4||goal==6)&&c[2]==(u32)id)count++;
+        if((TRAVELLING(c)||goal==1||goal==4||goal==6)&&c[2]==(u32)id)count++;
     }
     return count;
 }

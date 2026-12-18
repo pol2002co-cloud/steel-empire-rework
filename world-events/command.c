@@ -54,9 +54,9 @@ static void route_plan(u32 parent,EXSave *s,int i){
  char msg[220];u32 *trip=s->trips[i];int n=0;while(n<4&&trip[n])n++;
  FMT(msg,"예약 %s / 노선 %d/4 / %s · %s · %s · %s",s->origin[i]>>8?town_name(s->origin[i]>>8):"없음",n,
  trip[0]?town_name(trip[0]):"-",trip[1]?town_name(trip[1]):"-",trip[2]?town_name(trip[2]):"-",trip[3]?town_name(trip[3]):"-");
- scene_say(parent,84+i/3,route_names[i],msg);
+ scene_say(parent,116+i/3,route_names[i],msg);
  const char *opts[]={"반복 경유지 추가","마지막 경유지 삭제","한 구간 예약 취소","자동 순회로 초기화","닫기"};
- int k=scene_select(parent,84+i/3,opts,5);
+ int k=scene_select(parent,116+i/3,opts,5);
  if(k==0){
     if(n>=4){message(parent,"최대 네 곳까지 지정할 수 있습니다.");return;}
     int city=next_stop(parent,i,n?trip[n-1]:0);if(!city)return;
@@ -164,6 +164,13 @@ static int add_reserve(u32 t,u32 job,u32 lv,u32 cost){
 static int enroll(u32 t,u32 job){
  return school_allowed(t,job)&&add_reserve(t,job,school_level(t,job),20000);
 }
+static int soldier_count(EXSave *s){
+ int held=0;
+ for(int f=0;f<6;f++)if(s->captive[f][0]){
+   held++;for(int j=0;j<80&&s->stockade[f][j][0];j++)held++;
+ }
+ return held;
+}
 static void captives(u32 parent,EXSave *s){
  int list[6],n=0;
  for(int i=0;i<6;i++)if(s->captive[i][0])list[n++]=i;
@@ -174,9 +181,9 @@ static void captives(u32 parent,EXSave *s){
       int i=list[b+j];int total=1;while(total<=80&&s->stockade[i][total-1][0])total++;
    FMT(line[j],"%s %d명 / %s Lv%d",town_name(raid_homes[i]),total,legacy_jobs[s->captive[i][0]],s->captive[i][1]);opts[j]=line[j];
    }
-   opts[count]="다음 명단";opts[count+1]="닫기";
-   int k=scene_select(parent,88,opts,count+2);
-   if(k==count){b=b+count>=n?0:b+count;continue;}
+   opts[count]=n>3?"다음 명단":"닫기";opts[count+1]="닫기";
+   int k=scene_select(parent,88,opts,count+1+(n>3));
+   if(n>3&&k==count){b=b+count>=n?0:b+count;continue;}
    if(k<0||k>=count)return;
    int i=list[b+k],lv=s->captive[i][1];char cost[64];
    FMT(cost,"영입 / %d 엘더",lv*2000);
@@ -246,7 +253,7 @@ static int command_news(u32 parent,EXSave *s){
  for(int i=0;i<8;i++)if(s->alerts&(256u<<i)){
     s->alerts&=~(256u<<i);
     if((s->prefs&PREF_NO_ROAM)||(s->contracts&(1u<<i))||s->recruit_until[i]>now())continue;
-    char line[130];FMT(line,"%s 부근에서 조우 / 지도 방패를 눌러 출격 / 보상 %d 엘더",town_name(company_site(i)),companies[i].reward/((s->defeated&(1u<<i))?2:1));
+    char line[130];FMT(line,"%s 부근에서 조우 / 지도에서 적 부대 클릭 / 보상 %d 엘더",town_name(company_site(i)),companies[i].reward/((s->defeated&(1u<<i))?2:1));
     scene_say(parent,48+i,EX_RAIDS[11+i].name,line);return 1;
  }
  return 0;
@@ -465,30 +472,37 @@ static void repeat_menu(u32 parent,EXSave *s){
  scene_say(parent,87,r->name,text);
  int n=count_order(parent,87);if(n)add_order(s,1,id+1,n);
 }
-static void negotiate(u32 parent,EXSave *s){
+static void negotiate(u32 parent,EXSave *s,int prisoners_only){
  int ids[8],n=0;
- for(int i=0;i<8;i++)if((s->prison&(1u<<i))&&!(s->contracts&(1u<<i))&&s->recruit_until[i]>now())ids[n++]=i;
- if(!n){message(parent,"격파 후 협상 가능한 떠돌이 지휘관이 없습니다.");return;}
+ for(int i=0;i<8;i++)if(s->recruit_until[i]==ROAM_PRISON||
+   (!prisoners_only&&(s->prison&(1u<<i))&&!(s->contracts&(1u<<i))&&s->recruit_until[i]>now()))ids[n++]=i;
+ if(!n){message(parent,"포룸 감옥에 떠돌이 지휘관이 없습니다. 야전에서 떠돌이 용병단을 격파하세요.");return;}
  for(int b=0;;){
-   const char *opts[5];int ct=n-b>3?3:n-b;
-   for(int j=0;j<ct;j++)opts[j]=EX_RAIDS[11+ids[b+j]].name;
+  const char *opts[5];char name[3][80];int ct=n-b>3?3:n-b;
+  for(int j=0;j<ct;j++){
+   int i=ids[b+j];u32 row=guest_row(i);
+   FMT(name[j],"%s / %s",row?(const char *)(row+0x18):EX_RAIDS[11+i].name,s->recruit_until[i]==ROAM_PRISON?"수감":"협상");
+   opts[j]=name[j];
+  }
    opts[ct]="다음 명단";opts[ct+1]="닫기";int sel=scene_select(parent,88,opts,ct+2);
    if(sel==ct){b=b+ct>=n?0:b+ct;continue;}
    if(sel<0||sel>=ct)return;
    int i=ids[b+sel];u32 fee=companies[i].fee/2;char text[148];
-   FMT(text,"계약금 %d 엘더 / %d일 남음 / 석방하면 원래 주점에서 정상가로 영입합니다.",fee,s->recruit_until[i]-now());
-   scene_say(parent,88,opts[sel],text);
+  if(s->recruit_until[i]==ROAM_PRISON){release_captain(parent,s,i);return;}
+  /* Saves from before captivity retain their remaining half-price offer. */
+  FMT(text,"계약금 %d 엘더 / %d일 남음 / 석방하면 포룸 주점에서 90일간 정상가로 영입합니다.",fee,s->recruit_until[i]-now());
+  scene_say(parent,48+i,opts[sel],text);
    const char *a[]={"포룸에 영입","석방","보류"};int action=scene_select(parent,88,a,3);
    if(action==0){
      if(!sign_contract(town(1),guest_row(i),fee)){message(parent,"자금 또는 영입 명단을 확인하세요.");return;}
-     s->contracts|=1u<<i;s->recruit_until[i]=0;
+   s->contracts|=1u<<i;s->recruit_until[i]=0;s->prison&=~(1u<<i);
    }
-   if(action==0||action==1)s->prison&=~(1u<<i);
+  if(action==1)release_company(s,i);
    return;
  }
 }
 static void settings_menu(u32 parent,EXSave *s){
- const char *name[]={"주간 자동 저장","제국 침공","격파 후 협상","전직 성장 보정","자동 장착","조우 안내"};
+ const char *name[]={"주간 자동 저장","제국 침공","일반·영웅 포획","전직 성장 보정","자동 장착","조우 안내"};
  for(int page=0;;){
    const char *opt[5];char line[3][64];
    for(int j=0;j<3;j++){int i=page*3+j;FMT(line[j],"%s / %s",name[i],((s->prefs>>i)&1)==(i==0)?"켬":"끔");opt[j]=line[j];}
@@ -618,15 +632,12 @@ EXPORT u32 SC we_target(u32 a,u32 target,u32 allow_focus){
 }
 static void command_menu(u32 parent,EXRuntime *rt){
  EXSave *s=&rt->save;
- char defense[80],personnel[62],factory[60];int held=0,part=0;
- for(int f=0;f<6;f++)if(s->captive[f][0]){
-   held++;for(int j=0;j<80&&s->stockade[f][j][0];j++)held++;
- }
+ char defense[80],personnel[62],factory[60];int held=soldier_count(s),part=0;
  for(int i=0;i<10&&s->part_queue[i][0];i++)part++;
  if(s->fallen)FMT(defense,"탈환 / %s",town_name(s->fallen));
  else if(s->alert_city)FMT(defense,"방어 / %s",town_name(s->alert_city));
  else FMT(defense,"방어 상황");
- FMT(personnel,"인사 / 포로 %d명",held+hero_count(s));
+ FMT(personnel,"인사 / 포로 %d명",held+hero_count(s)+roaming_count(s));
  FMT(factory,"기체 생산 / 부품 %d건",part);
  const char *opts[]={"훈련 예상 / 예약",factory,personnel,defense,"설정 / 자동 저장"};
  int k=scene_select(parent,80,opts,5);
@@ -640,10 +651,10 @@ static void command_menu(u32 parent,EXRuntime *rt){
    }else repeat_menu(parent,s);
  }
  if(k==2){
-   const char *rows[]={"격파 지휘관 협상","제대 / 영구 해고",s->formation?"보병 집중 공격 / 켬":"보병 집중 공격 / 끔","닫기","포로 / 영웅·일반"};
+  const char *rows[]={"떠돌이 포로 / 협상","제대 / 영구 해고",s->formation?"보병 집중 공격 / 켬":"보병 집중 공격 / 끔","닫기","포룸 감옥 / 일괄 석방"};
    int act=scene_select(parent,88,rows,5);
     if(act==4)prison_menu(parent,rt);
-   if(act==0)negotiate(parent,s);
+  if(act==0)negotiate(parent,s,0);
    if(act==1)discharge(parent);
    if(act==2){s->formation^=1;message(parent,s->formation?"같은 방향에서 사거리 안의 같은 유형 적을 함께 공격합니다.":"개별 공격으로 돌아갑니다.");}
  }

@@ -240,19 +240,21 @@ for ident,choices,locked,produced in [
   assert boss[1] in speeches[0] and f'{boss[4]:,}' in speeches[0] and confirmations
 
 # Hotkey input is limited to idle city screens; F8's separate hook is intact.
-for vt,busy,key in [(0x462738,0,1),(0x462738,0,0),(0x462738,1,1),(0x461954,0,1),(0,0,1)]:
+keys={0x75:int(manifest['world_events']['exports']['we_forum_command'],16),
+      0x76:int(manifest['world_events']['exports']['we_city_services'],16),0x78:int(C['main'],16)}
+for vt,busy,key in [(0x462738,0,k) for k in (*keys,0)]+[(0x462738,1,0x75),(0x461954,0,0x76),(0,0,0x78)]:
  u=fixture();toolbar=0x1280000;parent=0x1290000
  w(u,toolbar+0x18,parent);w(u,parent,vt);w(u,0x4880e0,busy);w(u,0x487f3c,0x1234)
  u.reg_write(UC_X86_REG_ESI,toolbar);opened=[]
  def key_hook(u,a,n,d):
   sp=u.reg_read(UC_X86_REG_ESP)
   if a==0x406390:
-   assert r(u,sp+4) in (0x76,0x78);u.reg_write(UC_X86_REG_EAX,key if r(u,sp+4)==0x78 else 0);ret(u,8)
-  elif a==int(C['main'],16):opened.append(True);ret(u,4)
+   assert r(u,sp+4) in keys;u.reg_write(UC_X86_REG_EAX,int(key==r(u,sp+4)));ret(u,8)
+  elif a in keys.values():opened.append(a);ret(u,4)
   elif a==int(manifest['world_events'].get('idle',manifest['world_events']['tick']),16):u.reg_write(UC_X86_REG_EAX,0);ret(u,4) # World scheduler has its own complete fixture.
   elif a==0x40a461:u.emu_stop()
  u.hook_add(UC_HOOK_CODE,key_hook);u.emu_start(0x40a45b,STOP,count=10000)
- assert bool(opened)==bool(vt==0x462738 and not busy and key)
+ assert opened==([keys[key]] if vt==0x462738 and not busy and key else [])
  assert u.reg_read(UC_X86_REG_ESI)==toolbar and u.reg_read(UC_X86_REG_ESP)==0x13f0000
 
 # Ending overrides touch exactly one opcode each; all original dialogue,

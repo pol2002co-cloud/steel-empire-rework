@@ -45,7 +45,7 @@ static u32 route_pick(EXSave *s,int i);
 
 static void records_tick(u32 parent);
 typedef struct {u32 town,resident,acting,owner;} LordSeat;
-typedef struct {EXSave save;u32 world,warning,contact_army,contact_x,contact_y,axeros_battle,repair_day,raid_battle,enemy_home,enemy_level,order_board,order,reserve_board,reserve_slot[4],reserve_unit[4],candidate,pin_target,pin_board,compare_shop,compare_kind,compare_price;char compare_row[120];u32 held[81],held_count;LordSeat seats[72];u32 prison_foe,prison_count,prison_level,prison_full,prison_news,prison[81];u32 regent[6][0x4e4/4];} EXRuntime;
+typedef struct {EXSave save;u32 world,warning,contact_army,contact_x,contact_y,axeros_battle,repair_day,raid_battle,enemy_home,enemy_level,order_board,order,reserve_board,reserve_slot[4],reserve_unit[4],candidate,pin_target,pin_board,compare_shop,compare_kind,compare_price;char compare_row[120];LordSeat seats[72];u32 prison_foe,prison_count,prison_level,prison_full,prison_news,prison[81];u32 regent[6][0x4e4/4];} EXRuntime;
 static void nation_menu(u32,EXSave *);
 static int nation_battle(const EXSave *);
 static void nation_end(EXSave *,u32);
@@ -54,7 +54,7 @@ static void nation_reset(EXRuntime *);
 static u32 ruler_model(u32);
 static const unsigned char faction_chiefs[]={113,21,93,100,38,82};
 static void identify_foe(EXRuntime *,u32,u32,int);
-static void commit_heroes(EXRuntime *,u32);
+static void commit_prisoner(EXRuntime *,u32,int);
 static int hero_count(EXSave *);
 static int valid_prison(const EXSave *);
 static int missing_chief(EXSave *,u32);
@@ -580,7 +580,7 @@ EXPORT void SC we_research_rush(u32 b,u32 record,u32 duration){
 
 static void military_school(u32 parent,EXSave *s);
 static void exp_research(u32 parent,EXRuntime *rt){
-    const char *tabs[]={"기존 연구","군사 연구","닫기"};
+    const char *tabs[]={"군단 교리 / 상업 연구","군사 연구","닫기"};
     int tab=scene_select(parent,ART_RESEARCH,tabs,3);
     if(tab==1&&ui_town(parent)==town(1))military_school(parent,&rt->save);
     if(tab!=0)return;
@@ -636,6 +636,8 @@ static void exp_research(u32 parent,EXRuntime *rt){
     V(resource(0))-=gold;V(resource(1))-=iron;V(resource(2))-=oil;
     s->artifacts|=(project<<18)|(((now()+days)&2047u)<<21);
 }
+/* A captive's recruitment clock starts only when the player releases them. */
+#define ROAM_PRISON 0xffffffffu
 /* RAID_AND_LEGACY */
 static void expedition_tick(void){EXRuntime *rt=exp_get(0);int i;if(!rt)return;command_tick(&rt->save);campaign_tick(&rt->save);we_march_sync(&rt->save);raid_monthly(rt);nation_sync(rt);research_tick(rt);axeros_income(&rt->save);for(i=0;i<4;i++){EXRun *r=&rt->save.runs[i];if(r->status==1&&now()>=r->due){if(r->outcome==3){r->due+=7;r->status=now()>=r->due?3:2;r->retry=0;}else{r->status=3;r->retry=0;}}else if(r->status==2&&now()>=r->due){r->status=3;r->retry=0;}}}
 static int exp_axeros_news(const EXSave *s){
@@ -886,7 +888,7 @@ static u32 expedition_menu(u32 parent){
 EXPORT void SC we_ruin_visit(u32 ctx,u32 id){EXRuntime *rt;EXVisit *v;u32 a=0,t=0,p;int i;if(!ctx||id>=4)return;p=V(ctx);if(id<3){if(!p||V(p)!=0x462738)return;t=V(p+0x50);if(!t||V(t+4)!=EX_RUINS[id].town)return;for(i=0;i<15;i++){u32 q=V(t+0x50654+i*4);if(army_ok(q)&&V(q+8)==t){a=q;break;}}}else a=V(ctx+0x1e0);if(!army_ok(a)||!V(a+4))return;rt=exp_get(1);if(!rt)return;v=&rt->save.ruins[id];{u32 stage=exp_guard_state(v);if(v->visited!=exp_year()){v->seen=0;stage=0;}v->visited=exp_year();exp_ruin_tier(&rt->save,v);if(stage!=3||v->used==exp_year()){v->home=V(V(a+4)+4);exp_guard_set(v,stage);v->legion=V(a+0x14);}if(stage<3&&v->used<exp_year())v->seen&=~EX_SEEN_YEAR;if(id==3){u32 actor=V(a+0x10);rt->contact_army=a;rt->contact_x=actor?V(actor+0x34):0;rt->contact_y=actor?V(actor+0x38):0;}}}
 static void expedition_close(u32 hwnd){NoticeApi api;u32 p;if(!notice_api(&api))return;p=api.remove(hwnd,PTR(EXP_KEY));if(p){nation_reset((EXRuntime *)p);((Release)0x4500e6)(p);}}
 EXPORT void SC we_world_reset(void){if(MAIN_HWND)expedition_close(MAIN_HWND);}
-EXPORT void SC we_load_game(u32 slot,u32 success){EXRuntime *rt;EXSave saved;u32 stored_bytes=0;int result,i;if(!success)return;rt=exp_get(1);if(!rt)return;nation_reset(rt);rt->prison_news=rt->prison_count=rt->prison_full=rt->prison_foe=0;rt->held_count=rt->compare_kind=rt->pin_board=rt->pin_target=rt->candidate=0;memset(&saved,0,sizeof(saved));result=es_load(slot,&saved,sizeof(saved),&stored_bytes);memset(&rt->save,0,sizeof(rt->save));rt->save.magic=EXP_MAGIC;rt->save.version=1;rt->save.rng=0x51e7a931u^now();if(result==1&&exp_valid(&saved)){memcpy(&rt->save,&saved,sizeof(saved));if(stored_bytes==396)rt->save.officer_letters|=0x80000000u;}else if(result<0||result==1)rt->warning=1;rt->world=world();if(stored_bytes==2416&&rt->save.invader&&rt->save.fallen&&open_district(rt->save.fallen))rt->save.former=country(town(rt->save.fallen));invasion_control(&rt->save);rt->prison_news=hero_count(&rt->save)!=0;for(u32 x=15;x<256;x++)if(out_of_service(&rt->save,x))withdraw_guest(x);rt->reserve_board=0;rt->order_board=rt->order=0;rt->enemy_home=rt->enemy_level=0;rt->raid_battle=rt->save.raid_fighting=((nation_battle(&rt->save)||rt->save.war||rt->save.raid_kind||rt->save.roaming_battle||rt->save.defense_battle||rt->save.east_stage==3)&&rt->save.raid_fighting&&G(81))?1:0;if(!rt->raid_battle&&rt->save.east_stage==3)rt->save.east_stage=2;if(!rt->raid_battle){
+EXPORT void SC we_load_game(u32 slot,u32 success){EXRuntime *rt;EXSave saved;u32 stored_bytes=0;int result,i;if(!success)return;rt=exp_get(1);if(!rt)return;nation_reset(rt);rt->prison_news=rt->prison_count=rt->prison_full=rt->prison_foe=0;rt->compare_kind=rt->pin_board=rt->pin_target=rt->candidate=0;memset(&saved,0,sizeof(saved));result=es_load(slot,&saved,sizeof(saved),&stored_bytes);memset(&rt->save,0,sizeof(rt->save));rt->save.magic=EXP_MAGIC;rt->save.version=1;rt->save.rng=0x51e7a931u^now();if(result==1&&exp_valid(&saved)){memcpy(&rt->save,&saved,sizeof(saved));if(stored_bytes==396)rt->save.officer_letters|=0x80000000u;}else if(result<0||result==1)rt->warning=1;rt->world=world();if(stored_bytes==2416&&rt->save.invader&&rt->save.fallen&&open_district(rt->save.fallen))rt->save.former=country(town(rt->save.fallen));invasion_control(&rt->save);rt->prison_news=hero_count(&rt->save)!=0;for(u32 x=15;x<256;x++)if(out_of_service(&rt->save,x))withdraw_guest(x);rt->reserve_board=0;rt->order_board=rt->order=0;rt->enemy_home=rt->enemy_level=0;rt->raid_battle=rt->save.raid_fighting=((nation_battle(&rt->save)||rt->save.war||rt->save.raid_kind||rt->save.roaming_battle||rt->save.defense_battle||rt->save.east_stage==3)&&rt->save.raid_fighting&&G(81))?1:0;if(!rt->raid_battle&&rt->save.east_stage==3)rt->save.east_stage=2;if(!rt->raid_battle){
 rt->save.war=rt->save.field=0;
 for(int k=0;k<NS_COUNT;k++)rt->save.guards[0][k]&=~NS_FIGHT;
 if(rt->save.wave==1)rt->save.wave=0;
@@ -1010,14 +1012,37 @@ static void exp_capital_market(u32 parent,u32 t){
     V(resource(0))-=price;
     message(parent,"구매한 기체를 포룸 정비창에 인계했습니다.");
 }
+static int city_ready(u32 t){
+    return t&&world()&&!G(19)&&!V(0x4880e0)&&!expedition_battle_active()&&!(G(82)&AUTO_BUSY);
+}
+static void forum_services(u32 parent,EXRuntime *rt);
+EXPORT u32 SC we_forum_command(u32 parent){
+    u32 t=ui_town(parent);
+    if(!city_ready(t)||t!=town(1))return 0;
+    EXRuntime *rt=exp_get(1);if(!rt)return 0;
+    sync();G(82)|=AUTO_BUSY;
+    command_menu(parent,rt);
+    G(82)&=~AUTO_BUSY;
+    return 1;
+}
+static void forum_journal(u32 parent){
+    if(!router(parent)&&UI_JOURNAL)((F1)UI_JOURNAL)(parent);
+}
+static void commerce_menu(u32 parent,EXSave *s){
+    const char *trade[]={"일반 무역","조합 전차/항공기 수출","닫기"};
+    int sale=scene_select(parent,ART_TRADE,trade,3);
+    if(sale==0)exp_trade(parent,s);
+    else if(sale==1)exp_export(parent);
+}
 EXPORT u32 SC we_building_services(u32 parent,u32 building){
     u32 t=ui_town(parent),kind;
     int group=-1,option;
     const char *research[]={"기존 연구 지시","추가 연구 지시","닫기"};
     const char *trade[]={"창고 관리","무역 센터","닫기"};
     const char *expedition[]={"공항 관리","해외 파견/유적","닫기"};
-    const char *office[]={"관청 업무","의뢰/공연/이벤트","닫기","전승 훈련","레이드/영지/주점"};
-    if(!building||!t||!world()||G(19)||V(0x4880e0)||expedition_battle_active()||(G(82)&AUTO_BUSY))return 0;
+    char command[60];
+    const char *office[]={"관청 업무","도시 업무 / F7","닫기",command,"의뢰와 작전 수첩 / F8"};
+    if(!building||!city_ready(t))return 0;
     if(V(building+4)!=t||(*(u16 *)(building+8)!=1&&*(u16 *)(building+8)!=3))return 0;
     kind=V(building+0xc);
     if(kind==6)group=1;
@@ -1041,10 +1066,11 @@ EXPORT u32 SC we_building_services(u32 parent,u32 building){
     if(kind==19){
             EXRuntime *state=exp_get(1);
             if(!state)return 0;
-            const char *repair[]={"기존 정비창","기체 강화","닫기"};
+            const char *repair[]={"기존 정비창","기체 강화","닫기","특수병기 제작 / F9"};
             G(82)|=AUTO_BUSY;
-            int pick=scene_select(parent,ART_GARRISON,repair,3);
+            int pick=scene_select(parent,ART_GARRISON,repair,4);
             if(pick==1)workshop(parent,&state->save);
+            if(pick==3&&UI_WORKSHOP_CELL&&V(UI_WORKSHOP_CELL))((F1)V(UI_WORKSHOP_CELL))(parent);
             G(82)&=~AUTO_BUSY;
             return pick!=0;
         }
@@ -1055,35 +1081,49 @@ EXPORT u32 SC we_building_services(u32 parent,u32 building){
     if(group<0)return 0;
     EXRuntime *rt=exp_get(1);if(!rt)return 0;
     sync();G(82)|=AUTO_BUSY;
+    if(group==3){
+ int held=soldier_count(&rt->save)+hero_count(&rt->save)+roaming_count(&rt->save);
+        if(held)FMT(command,"지휘 본부 / F6 포로 %d명",held);
+        else FMT(command,"지휘 본부 / F6");
+    }
     option=scene_select(parent,group==0?ART_RESEARCH:group==1?ART_TRADE:group==2?ART_DEPARTURE:ART_GARRISON,group==0?research:group==1?trade:group==2?expedition:office,group==3?5:3);
-    if(group==3&&option==3)legacy_office(parent,t,rt);
-    if(group==3&&option==4)raid_menu(parent,rt);
-    if(option==1){
+    if(group==3){
+        if(option==1)forum_services(parent,rt);
+        if(option==3)command_menu(parent,rt);
+        if(option==4)forum_journal(parent);
+    }else if(option==1){
         if(group==0)exp_research(parent,rt);
-        else if(group==1){
-            const char *choices[]={"일반 무역","조합 전차/항공기 수출","닫기"};
-            int sale=scene_select(parent,ART_TRADE,choices,3);
-            if(sale==0)exp_trade(parent,&rt->save);
-            else if(sale==1)exp_export(parent);
-        }else if(group==2)expedition_menu(parent);
-        else{
-            const char *choices[]={"전역 의뢰/현장 사건","민간군단 자동 공연","본편 이벤트 진행/조건","닫기","지휘관 영입"};
-            int service=scene_select(parent,ART_GARRISON,choices,5);
-            if(service==4)officer_menu(parent,t);
-            if(service==0)world_contract_menu(parent);
-            else if(service==1)tour_menu(parent);
-            else if(service==2&&UI_JOURNAL)((F1)UI_JOURNAL)(parent);
-        }
+        else if(group==1)commerce_menu(parent,&rt->save);
+        else expedition_menu(parent);
     }
     G(82)&=~AUTO_BUSY;
     return option!=0;
 }
+static void forum_services(u32 parent,EXRuntime *rt){
+    EXSave *s=&rt->save;
+    char personnel[52],dispatch[50];
+    int active=0;
+    for(int i=0;i<4;i++)active+=s->runs[i].status!=0;
+    FMT(dispatch,"해외 파견 %d/4 / 유적",active);
+ FMT(personnel,"지휘 본부 / 포로 %d명",soldier_count(s)+hero_count(s)+roaming_count(s));
+    const char *root[]={"연구 지시",dispatch,"무역 / 기체 수출","전승 / 레이드 / 영입",personnel};
+    int option=scene_select(parent,ART_GARRISON,root,5);
+    if(option==0)exp_research(parent,rt);
+    if(option==1)expedition_menu(parent);
+    if(option==2)commerce_menu(parent,s);
+    if(option==3){
+        const char *choices[]={"전승 훈련","레이드 / 영지 / 주점","지휘관 영입","닫기","의뢰 / 공연 / 수첩"};
+        int service=scene_select(parent,80,choices,5);
+        if(service==0)legacy_office(parent,town(1),rt);
+        if(service==1)raid_menu(parent,rt);
+        if(service==2)officer_menu(parent,town(1));
+        if(service==4)forum_journal(parent);
+    }
+    if(option==4)command_menu(parent,rt);
+}
 EXPORT u32 SC we_city_services(u32 parent){
-    const char *root[]={"연구 지시","해외 파견/유적","상업/군수 수출","의뢰/공연/이벤트","지휘 본부 / 설정"};
-    const char *office[]={"전역 의뢰/현장 사건","민간군단 자동 공연","본편 이벤트 진행/조건","닫기","전승/레이드"};
-    const char *trade[]={"일반 무역","조합 전차/항공기 수출","닫기"};
     u32 t=ui_town(parent);
-    if(!t||!world()||G(19)||V(0x4880e0)||expedition_battle_active()||(G(82)&AUTO_BUSY))return 0;
+    if(!city_ready(t))return 0;
     EXRuntime *rt=exp_get(1);if(!rt)return 0;
     sync();G(82)|=AUTO_BUSY;
     if(t!=town(1)){
@@ -1094,23 +1134,7 @@ EXPORT u32 SC we_city_services(u32 parent){
 
         if(option==0)exp_trade(parent,&rt->save);
         else if(option==1)exp_export(parent);
-    }else{
-        int option=scene_select(parent,ART_GARRISON,root,5);
-        if(option==4)command_menu(parent,rt);
-        if(option==0)exp_research(parent,rt);
-        else if(option==1)expedition_menu(parent);
-        else if(option==2){
-            int sale=scene_select(parent,ART_TRADE,trade,3);
-            if(sale==0)exp_trade(parent,&rt->save);
-            else if(sale==1)exp_export(parent);
-        }else if(option==3){
-            int service=scene_select(parent,ART_GARRISON,office,5);
-            if(service==4){const char *opts[]={"전승 훈련","레이드/영지/주점","닫기","지휘 본부"};int v=scene_select(parent,ART_GARRISON,opts,4);if(v==3)command_menu(parent,rt);if(v==0)legacy_office(parent,t,rt);if(v==1)raid_menu(parent,rt);}
-            if(service==0)world_contract_menu(parent);
-            else if(service==1)tour_menu(parent);
-            else if(service==2&&UI_JOURNAL)((F1)UI_JOURNAL)(parent);
-        }
-    }
+    }else forum_services(parent,rt);
     G(82)&=~AUTO_BUSY;
     return 1;
 }

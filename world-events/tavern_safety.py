@@ -4,7 +4,7 @@ SITES = {0x42ba66:5, 0x42bbf1:5, 0x42c18f:6, 0x42c1ad:24, 0x42c1fc:6,
          0x449379:6, 0x448b7f:6}
 
 
-def emit(put, asm, here, patch):
+def emit(put, asm, here, patch, roster):
     hooks = {}
 
     def redirect(site, expected, body, opcode='jmp'):
@@ -89,13 +89,23 @@ def emit(put, asm, here, patch):
 
     # 442a20 runs its own message loop. Suppress re-entry on this inn only.
     # Its normal portrait-free mode still allows the player to view orders.
-    redirect(0x42c1ad, '8b567c8bce8b82a8000000506a046884d94600e85b680100', '''
+    redirect(0x42c1ad, '8b567c8bce8b82a8000000506a046884d94600e85b680100', f'''
         mov ecx,[esi+0xac]
         test ecx,ecx
         jz 0x42c4a3
         cmp dword ptr [ecx+0x4f0],0
         jne 0x42c4a3
         mov dword ptr [ecx+0x4f0],1
+        push esi
+        call {roster}
+        test eax,eax
+        jz orders
+        mov ecx,[esi+0xac]
+        test ecx,ecx
+        jz 0x42c4a3
+        mov dword ptr [ecx+0x4f0],0
+        jmp 0x42c4a3
+        orders:
         mov eax,[esi+0x7c]
         test eax,eax
         jz prompt

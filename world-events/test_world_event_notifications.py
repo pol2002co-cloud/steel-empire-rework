@@ -40,9 +40,11 @@ check(idle(u)==0 and len(u.data['selections'])==seen,'acknowledged offer does no
 saved=bytes(u.mem_read(BASE,54*4));v=prepared();v.mem_write(BASE,saved)
 check(idle(v)==0 and not v.data['selections'],'acknowledgement survives serialized bank reload')
 
-# Accepting a ready resource goal settles directly, with no claim/army UI.
+# Even with ample stock, no payment until an actual arrival.
 u=prepared();before=tuple(r(u,p) for p in CASH)
-check(idle(u,0,0)==1 and status(u)==0,'one goal acceptance completes ready supply contract')
+check(idle(u,0,0)==1 and status(u)==2 and tuple(r(u,p) for p in CASH)==before,'supply acceptance waits for travel')
+travel(u)
+check(idle(u)==1 and status(u)==0,'arriving army completes ready supply contract')
 check(r(u,CASH[0])==before[0]+24000 and r(u,CASH[1])==before[1]-40,'supply cost and reward paid once')
 check(len(u.data['selections'])==2,'only introduction and accept/defer/refuse menus appear')
 check(invoke(u,int(STATE['completed'],16),0)==1,'automatic settlement records completion')
@@ -57,6 +59,8 @@ check(idle(u,0,0)==1 and status(u)==2 and r(u,CASH[1])==39,'insufficient resourc
 seen=len(u.data['selections'])
 check(idle(u)==0 and len(u.data['selections'])==seen,'waiting resource does not create repeated prompts')
 w(u,CASH[1],40)
+check(idle(u)==0 and r(u,CASH[1])==40,'stock alone cannot deliver')
+travel(u)
 check(idle(u)==1 and status(u)==0 and r(u,CASH[0])==before+24000 and r(u,CASH[1])==0,'resource arrival triggers automatic settlement')
 check(len(u.data['selections'])==seen,'automatic completion has no manual claim selection')
 

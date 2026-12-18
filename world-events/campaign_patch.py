@@ -568,6 +568,7 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
       push dword ptr [ebp+8]; call {speech}; jmp list;
     done: add esp,600; pop edi; pop esi; pop ebx; pop ebp; ret 4
     ''')
+    command=int(world_events["world_events"]["exports"]["we_forum_command"],16) if world_events else 0
     city_services=int(world_events['world_events']['exports']['we_city_services'],16) if world_events else 0
     hotkey=code(f'''
       pushfd; pushad;
@@ -583,6 +584,7 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
       {f'push edi; call {process}; test eax,eax; jnz done;' if process else ''}
       cmp dword ptr [edi],0x462738; jne done;
       mov ecx,[0x487f3c]; test ecx,ecx; jz done;
+      {f"push 1; push 0x75; call 0x406390; test eax,eax; jz check_city; push edi; call {command}; jmp done; check_city: mov ecx,[0x487f3c];" if command else ""}
       {f"push 1; push 0x76; call 0x406390; test eax,eax; jz stock_key; push edi; call {city_services}; jmp done; stock_key: mov ecx,[0x487f3c];" if city_services else ""}
       push 1; push 0x78; call 0x406390; test eax,eax; jz done;
       push edi; call {main};

@@ -9,7 +9,7 @@ static int dominion_news(u32 parent,EXSave *s){
  for(int k=0;k<2;k++)if(s->show[k]){
     char line[170];u32 city=s->show[k];s->show[k]=0;
     FMT(line,"%s에 %s이 도착했습니다. 광장에 불이 켜집니다.",town_name(city),route_names[6+k]);
-    scene_say(parent,86,"순회 공연",line);
+    scene_say(parent,119,"순회 공연",line);
     scene_say(parent,47,"커튼콜","마지막 곡을 마치자 관객들이 일제히 박수를 보냅니다. 공연 수익 22,000 엘더가 정산 장부에 올랐습니다.");
     return 1;
  }
@@ -121,19 +121,21 @@ EXPORT void SC we_inn_seat(u32 ui){
  if(!head||!V(head+4)||V(V(head+4))!=head)return;
  for(int i=0;i<6;i++){u32 p=V(ui+0x88+4*i);if(p&&V(p)>=256&&V(p)<=276)return;}
  int n=0;
- for(int j=0;j<(city==1?13:8)&&n<3;j++){
-    int i=city==1?(j+now()%13)%13:j;
-    if(city==1?now()<i*5:(companies[i].inn!=city||rt->save.recruit_until[i]<=now()||(rt->save.contracts&(1u<<i))))continue;
-    u32 row=city==1?officer_template(i):guest_row(i);
+ /* Released captains take the first available seats. Keep a place for
+    Forum officers, and never replace an existing patron in a full room. */
+ for(int j=0;j<(city==1?21:8)&&n<3;j++){
+    int i=j<8?j:(j-8+now()%13)%13;
+    if(j<8?(n>=2||!company_hireable(&rt->save,i,city)):now()<i*5)continue;
+    u32 row=j<8?guest_row(i):officer_template(i);
     if(!row||officer_owned(town(1),V(row)))continue;
     int slot=-1;
     for(int k=2;k<6;k++)if(!V(ui+0x88+4*k)){slot=k;break;}
-    if(slot<0){if(n)break;slot=5;}
+    if(slot<0)break;
     u32 node=((Allocate)0x450452)(12+0x4e4);if(!node)return;
     u32 p=node+12;
     memcpy((void*)p,(void*)row,0x4e4);V(p+0xa4)=0;
     u32 tail=V(head+4);V(node)=head;V(node+4)=tail;V(node+8)=p;V(tail)=node;V(head+4)=node;V(ui+0xb0)++;
-    if(!V(ui+0x88+4*slot))V(ui+0x60)++;
+    V(ui+0x60)++;
     V(ui+0x88+4*slot)=p;V(ui+0x64+4*slot)=0;n++;
  }
 }
@@ -143,17 +145,64 @@ EXPORT u32 SC we_inn_sign(u32 ui,u32 p){
  u32 id=V(p),city=V(V(ui+0x50)+4),i=id<269?id-256:id-269;
  EXRuntime *rt=exp_get(1);if(!rt)return 1;
  u32 fee=id<269?20000+i*5000:companies[i].fee;
- if(id<269?(city!=1||now()<i*5):(city!=companies[i].inn||rt->save.recruit_until[i]<=now()||(rt->save.contracts&(1u<<i))))return 1;
+ if(id<269?(city!=1||now()<i*5):!company_hireable(&rt->save,i,city))return 1;
  if(officer_owned(town(1),id)){message(ui,"이미 계약했습니다.");return 1;}
  char line[120];FMT(line,"%s Lv%d / 계약금 %d 엘더 / 포룸 합류",(const char *)(p+0x18),V(p+0x48),fee);
- scene_say(ui,35+id-256,"영입 계약",line);
- const char *opts[]={"계약","취소"};if(scene_select(ui,35+id-256,opts,2)!=0)return 1;
+ scene_say(ui,id>=269?108+i:35+i,"영입 계약",line);
+ const char *opts[]={"계약","취소"};if(scene_select(ui,id>=269?108+i:35+i,opts,2)!=0)return 1;
  /* Tavern holds the player's cash until exit. Charge that wallet only on success. */
  u32 owner=V(ui+0xa0),wallet=owner?owner+0xa4:resource(0);
  if((int)V(wallet)<(int)fee||!sign_contract(town(1),id<269?officer_template(i):guest_row(i),0)){message(ui,"계약금과 명단을 확인하세요.");return 1;}
  V(wallet)-=fee;
  if(id>=269){rt->save.contracts|=1u<<i;rt->save.prison&=~(1u<<i);rt->save.recruit_until[i]=0;}
- scene_say(ui,88,"계약 성사","포룸 막사에 합류했습니다.");return 1;
+ scene_say(ui,35+id-256,"계약 성사","포룸 막사에 합류했습니다.");return 1;
+}
+/* Called under the bartender's modal guard. Return zero for native orders. */
+EXPORT u32 SC we_inn_roster(u32 ui){
+ EXRuntime *rt=exp_get(0);
+ if(!rt||!ui||!V(ui+0x50)||!town(1))return 0;
+ u32 rows[8],city=V(V(ui+0x50)+4);
+ int total=0;
+ for(int i=0;i<8;i++){
+    if(!company_hireable(&rt->save,i,city))continue;
+    u32 row=guest_row(i);
+    if(row&&!officer_owned(town(1),V(row)))rows[total++]=row;
+ }
+ if(!total)return 0;
+ const char *menu[]={"주점 주인과 대화","석방 지휘관 영입","닫기"};
+ int mode=scene_select(ui,88,menu,3);
+ if(mode!=1)return mode!=0;
+ for(int base=0;;){
+    char line[3][72];const char *opts[5];
+    int count=total-base;if(count>3)count=3;
+    for(int j=0;j<count;j++){
+        u32 row=rows[base+j];
+        FMT(line[j],"%s Lv%d / %d일",(const char *)(row+0x18),V(row+0x48),rt->save.recruit_until[V(row)-269]-now());
+        opts[j]=line[j];
+    }
+    int n=count;
+    if(total>3)opts[n++]="다음 명단";
+    opts[n++]="닫기";
+    int pick=scene_select(ui,108+V(rows[base])-269,opts,n);
+    if(pick<0||pick>=n-1)return 1;
+    if(pick<count)return we_inn_sign(ui,rows[base+pick]);
+    base=base+count<total?base+count:0;
+ }
+}
+/* Slots 0..7 are the travelling companies, 8 and 9 are the two raid sites.
+   This is the one visibility test for the field, minimap and mouse. */
+#define FOE_W 56
+#define FOE_H 40
+static int foe_position(EXSave *s,int i,int *x,int *y){
+ if(i<8)return !(s->contracts&(1u<<i))&&s->recruit_until[i]<=now()&&patrol_xy(i,x,y);
+ u32 kind=i==8?s->raid_kind:s->reserve_kind;
+ u32 deadline=i==8?s->boss_deadline:s->reserve_deadline;
+ if(!kind||kind>6||!s->raid_kind||s->raid_fighting||s->wave||
+    (i==9&&(kind<3||s->raid_kind<3))||(kind>=3&&deadline&&now()>=deadline))return 0;
+ u32 site=town_actor(i==8?s->raid_town:s->reserve_city);
+ if(!site)return 0;
+ *x=32*(int)V(site+0x34);*y=32*(int)V(site+0x38);
+ return 1;
 }
 /* Independent parties use the same half-scale town positions as the stock minimap. */
 typedef void (TC *RouteBox)(u32,int,int,int,int,int,int);
@@ -163,7 +212,16 @@ EXPORT void SC we_route_map(u32 panel){
  if(!surface||!mini||V(mini)!=0x460a6c||V(mini+0x28)!=world())return;
  EXRuntime *rt=exp_get(0);if(!rt)return;
  EXSave *s=&rt->save;int locked=0;
- for(int i=0;i<8;i++){
+ for(int i=-10;i<8;i++){
+    int x,y;
+    if(i<0){
+       int slot=i+10;
+       if(!foe_position(s,slot,&x,&y))continue;
+       x=x/64+(int)V(mini+0x3c);
+       y=y/64+(int)V(mini+0x40);
+       if(slot>=8)y-=3;
+       else if(V(0x48d388)%720<=576){x+=slot%2?3:-3;y+=3;}
+    }else{
     if(!s->route[i])continue;
     u32 src=town_actor((s->origin[i]&255)?(s->origin[i]&255):1),dst=town_actor(s->route[i]);
     if(!src||!dst)continue;
@@ -171,14 +229,15 @@ EXPORT void SC we_route_map(u32 panel){
     int remain=(int)(s->arrival[i]*24-V(0x48d388));
     if(remain<0)remain=0;if(remain>hours)remain=hours;
     if(i>=6&&(s->origin[i]&255)>1)remain=remain>hours-24?hours:remain*hours/(hours-24);
-    int x=((int)V(src+0x34)*remain+(int)V(dst+0x34)*(hours-remain))/(2*hours)+(int)V(mini+0x3c);
-    int y=((int)V(src+0x38)*remain+(int)V(dst+0x38)*(hours-remain))/(2*hours)+(int)V(mini+0x40);
+    x=((int)V(src+0x34)*remain+(int)V(dst+0x34)*(hours-remain))/(2*hours)+(int)V(mini+0x3c);
+    y=((int)V(src+0x38)*remain+(int)V(dst+0x38)*(hours-remain))/(2*hours)+(int)V(mini+0x40);
+    }
     if(x<2||y<2||x>93||y>74)continue;
     x+=(int)V(mini+4)-(int)V(panel+4);y+=(int)V(mini+8)-(int)V(panel+8);
     if(x<2||y<2||x+2>=(int)V(panel+12)||y+2>=(int)V(panel+16))continue;
     if(!locked){((u32 (TC *)(u32))0x403a70)(surface);locked=1;}
     ((RouteBox)0x403f90)(surface,x-2,y-2,x+2,y+2,0,0);
-    ((RouteBox)0x403f90)(surface,x-1,y-1,x+1,y+1,i<3?0xd2:i<6?0xa0:182,0);
+    ((RouteBox)0x403f90)(surface,x-1,y-1,x+1,y+1,i<-2?127:i<0?215:i<3?0xd2:i<6?0xa0:182,0);
  }
  if(locked)((u32 (TC *)(u32))0x403a90)(surface);
 }
@@ -210,8 +269,7 @@ EXPORT void SC we_reserves(u32 b,u32 step){
  rt->reserve_board=0;
 }
 
-/* World camera uses pixel coordinates, town positions are 32-pixel tiles.
-   Draw non-interactive carriages on the game surface before its child windows. */
+/* World camera uses pixel coordinates, town positions are 32-pixel tiles. */
 static int party_point(EXSave *s,int i,u32 camera,int *x,int *y,int *left,int *span){
     u32 src=town_actor((s->origin[i]&255)?(s->origin[i]&255):1),dst=town_actor(s->route[i]);
     if(!src||!dst)return 0;
@@ -224,13 +282,76 @@ static int party_point(EXSave *s,int i,u32 camera,int *x,int *y,int *left,int *s
     *left=remain;*span=hours;
     return V(src+0x34)>V(dst+0x34)?-1:1;
 }
-/* The last six days of a leg move to the next camp. Keep a single
-   rendezvous for the native army picker until the month changes. */
-static int patrol_point(int i,u32 cam,int *x,int *y){
- if(!cam||!patrol_xy(i,x,y))return 0;
- *x+=20-(int)V(cam+8)-(i%2?0:14);
- *y+=17-(int)V(cam+12)+(i>=4?13:0);
- return 1;
+/* A shared layout in map pixels keeps the painted silhouettes and hit tests
+   together. Never change the world position used for battle range. */
+typedef struct {int x,y,index,model,flip;} FieldUnit;
+static int field_blocked(FieldUnit *units,int count,int x,int y){
+ for(int k=0;k<count;k++){
+    int dx=x-units[k].x,dy=y-units[k].y;
+    if(dx>-54&&dx<54&&dy>-40&&dy<40)return 1;
+ }
+ u32 w=world();if(!w)return 0;
+ for(int k=0;k<100;k++){
+    u32 actor=V(w+0xac+4*k);if(!actor||!V(actor+0x808))continue;
+    int ax=32*(int)V(actor+0x34)+16,ay=32*(int)V(actor+0x38)+16;
+    int dx=x-ax,dy=y-ay;
+    if(dx>-54&&dx<54&&dy>-39&&dy<39)return 1;
+    /* Moving columns interpolate between tiles. */
+    dx=x-(int)V(actor+0x2c);dy=y-(int)V(actor+0x30);
+    if(V(actor+0x2c)&&V(actor+0x30)&&dx>-54&&dx<54&&dy>-39&&dy<39)return 1;
+ }
+ return 0;
+}
+static int field_layout(EXSave *s,u32 panel,FieldUnit *units){
+ static const signed char positions[][2]={{0,0},{0,-40},{0,40},{56,0},{-56,0},
+    {56,-40},{-56,-40},{56,40},{-56,40},{0,-80},{0,80},{112,0},{-112,0}};
+ int count=0,width=V(panel+12),height=V(panel+16);
+ u32 cam=V(panel+0x38);if(!cam||width<=0||height<=0)return 0;
+ int cx=V(cam+8),cy=V(cam+12);
+ for(int k=0;k<18;k++){
+    int x,y,flip=0,model,home=0,tx=0,ty=0;
+    if(k<10){
+        if(!foe_position(s,k,&x,&y))continue;
+        x+=16;y+=16;tx=x;ty=y;
+        if(k<8){
+            model=field_models[k];
+            u32 end=town_actor(company_site(k)==companies[k].inn?companies[k].route:companies[k].inn);
+            flip=end&&32*(int)V(end+0x34)+16<x;
+            if(V(0x48d388)%720<=576){
+                home=1;x+=k%2?34:-34;y+=40;
+            }
+        }else{
+            int kind=k==8?s->raid_kind:s->reserve_kind;
+            model=kind>=3?kind:s->raid_origin==69?(kind==1?2:13):s->raid_origin==63&&kind==1?3:1;
+            home=1;y-=40;flip=k==9;
+        }
+    }else{
+        int i=k-10,remain,hours;
+        if(!s->route[i])continue;
+        int dir=party_point(s,i,cam,&x,&y,&remain,&hours);if(!dir)continue;
+        flip=dir<0;x+=cx+8;y+=cy+8;
+        model=i<3?8:i<6?7:(s->origin[i]&255)>1&&remain>hours-24?10:9;
+        if(remain==hours||!remain||model==10){home=1;tx=x;ty=y;y+=40;}
+    }
+    if(x<cx-140||y<cy-100||x>=cx+width+140||y>=cy+height+100)continue;
+    for(unsigned j=0;j<sizeof positions/sizeof positions[0];j++){
+        int nx=x+positions[j][0],ny=y+positions[j][1];
+        if(home&&nx>tx-44&&nx<tx+44&&ny>ty-36&&ny<ty+36)continue;
+        if(nx<0||ny<0||field_blocked(units,count,nx,ny))continue;
+        units[count++]=(FieldUnit){nx,ny,k,model,flip};break;
+    }
+ }
+ for(int j=0;j<count;j++){units[j].x-=cx+FOE_W/2;units[j].y-=cy+FOE_H/2;}
+ return count;
+}
+static int field_opaque(unsigned char ink){
+ return ink&&(ink<FIELD_GLOW_BASE||ink>FIELD_GLOW_BASE+2);
+}
+static int field_hit(const FieldUnit *f,int x,int y){
+ x-=f->x;y-=f->y;
+ if(x<0||x>=FOE_W||y<0||y>=FOE_H)return 0;
+ if(f->flip)x=FOE_W-1-x;
+ return (f->index<8&&x>=7&&x<15&&y<9)||field_opaque(field_art[f->model][y][x])||(x>=14&&x<42&&y>=16&&y<32);
 }
 static void march_order(u32 parent,EXRuntime *rt){
  EXSave *s=&rt->save;int x,y;
@@ -258,15 +379,10 @@ EXPORT u32 SC we_party_pick(u32 parent,u32 event){
     (G(82)&(AUTO_BUSY|3))||G(19)||V(0x4880e0)||expedition_battle_active())return 0;
  EXRuntime *rt=exp_get(0);if(!rt)return 0;
  EXSave *s=&rt->save;
- int px=V(event),py=V(event+4),which[8],n=0;
- for(int i=0;i<8;i++){
-    int x,y,t,h;
-    if(!s->route[i]||!party_point(s,i,V(parent+0x38),&x,&y,&t,&h))continue;
-    if(x<0||y<0||x+16>=(int)V(parent+12)||y+14>=(int)V(parent+16))continue;
-    if(px>=x&&px<x+16&&py>=y&&py<y+13)which[n++]=i;
- }
- if(!n){
-    int mx,my;
+ int px=V(event),py=V(event+4);
+ if(px<0||py<0||px>=(int)V(parent+12)||py>=(int)V(parent+16))return 0;
+ FieldUnit units[18];int n=field_layout(s,parent,units);
+ int mx,my;
     if(march_xy(s,&mx,&my)){
       mx+=8-(int)V(V(parent+0x38)+8);my-=14+(int)V(V(parent+0x38)+12);
       if((px>=mx&&px<mx+14&&py>=my&&py<my+13)||
@@ -274,52 +390,107 @@ EXPORT u32 SC we_party_pick(u32 parent,u32 event){
         G(82)|=AUTO_BUSY;march_order(parent,rt);G(82)&=~AUTO_BUSY;return 1;
       }
     }
-    for(int i=7;i>=0;i--){
-        int x,y;
-        if((s->contracts&(1u<<i))||s->recruit_until[i]>now()||!patrol_point(i,V(parent+0x38),&x,&y))continue;
-        if(x<0||y<0||x+14>=(int)V(parent+12)||y+13>=(int)V(parent+16))continue;
-        if(px<x||px>=x+14||py<y||py>=y+13)continue;
-        G(82)|=AUTO_BUSY;company_meet(parent,rt,i);G(82)&=~AUTO_BUSY;return 1;
+    for(int j=n-1;j>=0;j--){
+    FieldUnit *f=&units[j];if(!field_hit(f,px,py))continue;
+    int i=f->index;
+    G(82)|=AUTO_BUSY;
+    if(i>=10)manage_party(parent,s,i-10);
+    else if(i<8)company_meet(parent,rt,i);
+    else{
+        raid_sortie_at(parent,rt,i-8);
+        if(i==9&&!s->raid_fighting)swap_raid(s);
     }
-    return 0;
+    G(82)&=~AUTO_BUSY;return 1;
  }
- G(82)|=AUTO_BUSY;
- int pick=0;
- if(n>1){
-    const char *names[5];
-    for(int base=0;;){
-        int count=n-base;if(count>3)count=3;
-        for(int j=0;j<count;j++)names[j]=route_names[which[base+j]];
-        names[count]="다음 부대";names[count+1]="취소";
-        pick=scene_select(parent,85,names,count+2);
-        if(pick==count){base+=count;if(base>=n)base=0;continue;}
-        pick=pick>=0&&pick<count?base+pick:-1;break;
+ return 0;
+}
+static void field_paint(u32 parent,u32 surface,const FieldUnit *f,u32 ticks){
+ int pitch=V(surface+0x6c),ox=V(surface+0x48),oy=V(surface+0x4c);
+ unsigned char *pixels=(unsigned char*)V(surface+0x50);
+ if(!pixels||pitch<=0)return;
+ int x=ox+f->x,y=oy+f->y;
+ int l=V(surface+0x54),t=V(surface+0x58),r=V(surface+0x5c),b=V(surface+0x60);
+ if(l<ox)l=ox;if(l<0)l=0;if(t<oy)t=oy;if(t<0)t=0;
+ if(r>=ox+(int)V(parent+12))r=ox+(int)V(parent+12)-1;
+ if(b>=oy+(int)V(parent+16))b=oy+(int)V(parent+16)-1;
+ if(r>=pitch)r=pitch-1;
+ if(x>r||x+FOE_W<=l||y>b||y+FOE_H<=t)return;
+ int beat=(ticks/300)&1;
+ int wandering=f->index<8;
+ int phase=(ticks/90+7*f->index)&31;
+ int glow=wandering?field_glow_ids[f->index]:0;
+ for(int row=0;row<FOE_H;row++){
+    int yy=y+row;
+    if(yy<t||yy>b)continue;
+    for(int col=0;col<FOE_W;col++){
+        int xx=x+col;if(xx<l||xx>r)continue;
+        int src=f->flip?FOE_W-1-col:col;
+        unsigned char ink=field_art[f->model][row][src];
+        if(!ink)continue;
+        if(!field_opaque(ink)){
+            if(!wandering)continue;
+            int strength=ink-FIELD_GLOW_BASE+1;ink=0;
+            int sweep=(phase+src/4+row/5)&31;
+            if(sweep>15)sweep=31-sweep;
+            if(strength==3)ink=sweep<3?209:sweep<8?210:211;
+            else if(strength==2)ink=sweep<5?241:243;
+            else if(strength==1&&!((src+row)&1))ink=sweep<5?243:245;
+        }
+        if(!ink)continue;
+        if(f->model==10&&((col<28)^beat))yy--;
+        if(yy>=t)pixels[yy*pitch+xx]=ink;
+        yy=y+row;
     }
  }
- if(pick>=0)manage_party(parent,s,which[pick]);
- G(82)&=~AUTO_BUSY;return 1;
+ /* Small gilded guide pennant. Keep the hull and the rotor silhouettes clear. */
+ if(wandering){
+    /* Three short specular glints, staggered by company. Decorative light
+       never participates in field_hit(), or crosses the sprite boundary. */
+    for(int k=0;k<3;k++){
+        int step=(phase+32-11*k)&31;
+        if(step>8)continue;
+        int size=step<=4?step:8-step;
+        int sx=field_flares[glow][2*k],sy=field_flares[glow][2*k+1];
+        for(int v=-size;v<=size;v++)for(int u=-size;u<=size;u++){
+            int d=(u<0?-u:u)+(v<0?-v:v);
+            if((u&&v&&(size<3||d>2))||sx+u>=56||sy+v>=40)continue;
+            int xx=x+(f->flip?55-sx-u:sx+u),yy=y+sy+v;
+            if(xx<l||xx>r||yy<t||yy>b)continue;
+            pixels[yy*pitch+xx]=d==0?(size?208:210):d==size||u*v?211:d==1?208:209;
+        }
+    }
+    int mast=x+(f->flip?FOE_W-1-7:7);
+    for(int j=4;j<26&&mast>=l&&mast<=r;j++){
+        if(field_opaque(field_art[f->model][j][7]))break;
+        if(y+j>=t&&y+j<=b)pixels[(y+j)*pitch+mast]=247;
+    }
+    static const char flag[9][12]={"  g        ","  |####### ","  |ccccc#  ","  |cwwccc# ","  |ccccc#  ","  |####### ","  |        ","  |        ","  |        "};
+    for(int j=0;j<9;j++)for(int k=0;k<11;k++){
+        int xx=x+(f->flip?FOE_W-6-k:k+5),yy=y+j;
+        char ch=flag[j][k];if(ch==' '||xx<l||xx>r||yy<t||yy>b)continue;
+        pixels[yy*pitch+xx]=ch=='c'?field_colours[f->index]:ch=='w'?208:ch=='g'?210:ch=='|'?247:95;
+    }
+ }
 }
 static void route_field(u32 parent,u32 surface){
  u32 camera=V(parent+0x38);
  if(!camera||!MAIN_HWND)return;
  EXRuntime *rt=exp_get(0);if(!rt)return;
  EXSave *s=&rt->save;
- const char *wagon[]={"      xx        ","      xCCC      ","      x         ","   xxxxxxxx     ","  xWWWWWWWWx    "," xWCCCCCCCCWx   "," xCCCCCCCCCCx   "," xWWWWWWWWWWx   "," xxxxxxxxxxxx   "," xGGGGGGGGGGxxx "," xxxxxxxxxxxxxx ","  xWWx   xWWx   ","  xxxx   xxxx   "};
  int locked=0;
- /* Anchor flags above the town; shields below. No hit region is added. */
+ /* Flags above strongholds and marching columns. */
  const char *flag[]={" xx           ","xGGx          "," xx xxxxxxx   "," xCxCCCCCCCxxx"," xCxCWCCCWCxx "," xCxCWWWWWCx  "," xCxCCGGGCCxx "," xCxCCCCCCCxxx"," xCxxxxxxxx   "," xGx          "," xGx          "," xGx          "," xxx          "};
- const char *shield[]={"     xxxx     ","  xxxGGGGxxx  "," xGGGxxxxGGGx "," xGxWCCCCWxGx "," xGxCWCCWCxGx "," xGxCCWWCCxGx "," xGxCWCCWCxGx ","  xGWCCCCWGx  ","  xGxCCCCxGx  ","   xGGxxGGx   ","    xxGGxx    ","      xx      ","              "};
- for(int j=0;j<15;j++){
-    int march=j==14,home=j<6,i=march?0:home?j:j-6,x,y;
+ for(int i=0;i<7;i++){
+    int march=i==6,home=!march,x,y;
     if(march){
        if(!march_xy(s,&x,&y))continue;
        x+=8-(int)V(camera+8);y-=14+(int)V(camera+12);
-    }else if(home){
+    }else{
        if((G(94)!=0x43504e31u||!(G(96)&(1u<<i)))&&!s->crown)continue;
        u32 point=town_actor(raid_homes[i]);if(!point)continue;
        x=32*(int)V(point+0x34)+2-(int)V(camera+8);
        y=32*(int)V(point+0x38)-13-(int)V(camera+12);
-    }else if((s->contracts&(1u<<i))||now()<s->recruit_until[i]||!patrol_point(i,camera,&x,&y))continue;
+    }
     if(x<0||y<0||x+14>=(int)V(parent+12)||y+13>=(int)V(parent+16))continue;
     if(!locked){((u32 (TC *)(u32))0x403a70)(surface);locked=1;}
     x+=(int)V(surface+0x48);y+=(int)V(surface+0x4c);
@@ -327,47 +498,18 @@ static void route_field(u32 parent,u32 surface){
     if(!px||pitch<14||x<0||y<0||x+14>pitch||x<(int)V(surface+0x54)||y<(int)V(surface+0x58)||x+14>(int)V(surface+0x5c)||y+13>(int)V(surface+0x60))continue;
     int pacified=home&&s->crown&&(s->peace&(1u<<i));
     int occupied=home&&G(94)==0x43504e31u&&(G(96)&(1u<<i));
-    int dye=march?182:!home?127:!occupied?(pacified?255:127):pacified?87:s->crown?182:114;
+    int dye=march?182:!occupied?(pacified?255:127):pacified?87:s->crown?182:114;
     for(int r=0;r<13;r++)for(int c=0;c<14;c++){
-        char a=((home||march)?flag:shield)[r][c];if(a!=' ')px[(y+r)*pitch+x+c]=a=='x'?1:a=='W'?0xa0:a=='G'?0xd2:dye;
+        char a=flag[r][c];if(a!=' ')px[(y+r)*pitch+x+c]=a=='x'?1:a=='W'?0xa0:a=='G'?0xd2:dye;
     }
  }
- for(int i=0;i<8;i++){
-    if(!s->route[i])continue;
-    int x,y,remain,hours;
-    int reverse=party_point(s,i,camera,&x,&y,&remain,&hours);
-    if(!reverse)continue;
-    if(x<0||y<0||x+16>=(int)V(parent+12)||y+14>=(int)V(parent+16))continue;
+ FieldUnit units[18];int n=field_layout(s,parent,units);u32 ticks=0;
+ for(int j=0;j<n;j++){
+    FieldUnit *f=&units[j];
+    if(f->x+FOE_W<=0||f->y+FOE_H<=0||f->x>=(int)V(parent+12)||f->y>=(int)V(parent+16))continue;
+    if(!ticks&&(f->index<8||f->model==10)){NoticeApi api;ticks=notice_api(&api)?api.ticks():1;}
     if(!locked){((u32 (TC *)(u32))0x403a70)(surface);locked=1;}
-    int left=x+(int)V(surface+0x48),top=y+(int)V(surface+0x4c);
-    int pitch=V(surface+0x6c);unsigned char *pixels=(unsigned char*)V(surface+0x50);
-    if(!pixels||pitch<16||left<0||top<0||left+16>pitch||left<(int)V(surface+0x54)||top<(int)V(surface+0x58)||left+16>(int)V(surface+0x5c)||top+14>(int)V(surface+0x60))continue;
-    /* At a performance stop, show two dancers on the town tile for one day. */
-    if(i>=6&&(s->origin[i]&255)>1&&remain>hours-24){
-        NoticeApi api;
-        int beat=notice_api(&api)?(api.ticks()/300)&1:0;
-        for(int q=0;q<2;q++){
-            int x0=left+4+7*q,y0=top+1+(beat^q);
-            for(int k=0;k<3;k++)for(int j=-1;j<=1;j++)
-                pixels[(y0+k)*pitch+x0+j]=k?0xd2:1;
-            for(int k=3;k<9;k++)for(int j=-(k/3);j<=k/3;j++)
-                pixels[(y0+k)*pitch+x0+j]=q?182:127;
-            for(int j=1;j<=3;j++){
-                pixels[(y0+4+(beat?-j:j))*pitch+x0+j]=0xd2;
-                pixels[(y0+4+(beat?j:-j))*pitch+x0-j]=0xd2;
-            }
-            for(int k=9;k<11;k++){
-                pixels[(y0+k)*pitch+x0-1]=0xa0;
-                pixels[(y0+k)*pitch+x0+1]=0xa0;
-            }
-        }
-        continue;
-    }
-    for(int r=0;r<13;r++)for(int c=0;c<16;c++){
-        char ink=wagon[r][c];if(ink==' ')continue;
-        int col=reverse<0?15-c:c;
-        pixels[(top+r)*pitch+left+col]=ink=='x'?1:ink=='W'?0xa0:ink=='G'?0xd2:i<3?0xd2:i<6?114:182;
-    }
+    field_paint(parent,surface,f,ticks);
  }
  if(locked)((u32 (TC *)(u32))0x403a90)(surface);
 }

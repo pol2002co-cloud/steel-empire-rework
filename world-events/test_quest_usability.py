@@ -31,7 +31,9 @@ def run_all():
   for j in range(80):w(u,army(i)+0x1a4+j*0x10c,0)
  invoke(u,'we_test_accept',PARENT,0,0);inspect(u)
  check('5mm 권총 0/1' in texts(u),'Spare-item goal shows its exact item and missing quantity')
- w(u,army(4)+0x1a4,1);invoke(u,'we_test_progress');before=money(u)
+ w(u,army(4)+0x1a4,1);station(u,army(1),slot(u)[2]);invoke(u,'we_test_progress')
+ check(status(u)==2,'The spare must be carried by an arriving army')
+ station(u,army(4),slot(u)[2]);invoke(u,'we_test_progress');before=money(u)
  check(status(u)==3 and invoke(u,'we_test_claim',PARENT,0)==1,'Any army spare still completes the item goal')
  check(r(u,CASH[0])==before[0]+2600 and invoke(u,'we_test_claim',PARENT,0)==0,'Item reward stays once-only')
 
@@ -60,10 +62,10 @@ def run_all():
  check(r(u,tp(target)+0x10)&1 and not u.data['battles'] and status(u)==2,'Moving cannot award occupation or bypass the original battle')
 
  # Only unpaid simple contracts may be abandoned.
- u=fresh();simple_card(u,0);w(u,CASH[1],3);invoke(u,'we_test_accept',PARENT,0,0);before=money(u);inspect(u,(1,0,0,0,4))
+ u=fresh();simple_card(u,0);w(u,CASH[1],3);invoke(u,'we_test_accept',PARENT,0,0);before=money(u);inspect(u,(1,0,1,0,4))
  check(status(u)==0 and money(u)==before,'Confirmed abandon clears only the unpaid simple contract')
  check(not invoke(u,int(STATE['completed'],16),0),'Abandon is never a completion')
- u=fresh();simple_card(u,0);w(u,CASH[1],3);invoke(u,'we_test_accept',PARENT,0,0);inspect(u,(1,0,0,1,4))
+ u=fresh();simple_card(u,0);w(u,CASH[1],3);invoke(u,'we_test_accept',PARENT,0,0);inspect(u,(1,0,1,1,4))
  check(status(u)==2,'Abandon opt-out retains progress')
  u=fresh();legacy_card(u,6,flags=1);w(u,CARD+8,5);migrate(u);before=slot(u);inspect(u,(1,0,1,4))
  check(status(u)==2 and slot(u)[3:5]==before[3:5] and '포기할 수 없습니다' in texts(u),'Legacy and paid contracts remain protected')

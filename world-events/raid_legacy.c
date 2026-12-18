@@ -35,7 +35,7 @@ static void raid_count_levels(u32 army,u32 *sum,u32 *count){
 }
 EXPORT void SC we_raid_contact(u32 player,u32 foe){
     EXRuntime *rt=exp_get(0);
-    if(rt){rt->prison_count=rt->prison_foe=0;rt->held_count=rt->candidate=0;rt->order_board=0;rt->order=0;rt->enemy_home=0;rt->enemy_level=0;}
+    if(rt){rt->prison_count=rt->prison_foe=0;rt->candidate=0;rt->order_board=0;rt->order=0;rt->enemy_home=0;rt->enemy_level=0;}
     if(!player||!foe||V(player)!=1||!V(foe+4)||V(foe+0x55ac)==0x57454231)return;
     u32 home=V(foe+4),id=V(home+4);
     int group=raid_faction(id);
@@ -55,10 +55,7 @@ EXPORT void SC we_raid_contact(u32 player,u32 foe){
        u32 p=V(foe+0x60+4*k);
        if(!p||p==V(foe+0x34)||!alive(p)||!V(p)||V(p)>13||V(p+8)>1)continue;
        u32 job=V(p+0x38),lv=V(p+0x48);
-       if(job>=1&&job<=13&&lv&&lv<=99){
-    int dup=0;for(int j=0;j<k;j++)if(V(foe+0x60+4*j)==p)dup=1;
-    if(!dup)rt->held[rt->held_count++]=(lv<<8)|job;
-  }
+       if(job>=1&&job<=13&&lv<=99&&lv>(rt->candidate>>8))rt->candidate=(lv<<8)|job;
     }
     for(int i=0;i<15;i++){
         u32 a=V(home+0x50654+4*i);
@@ -73,26 +70,17 @@ EXPORT void SC we_raid_win(u32 foe){
     if(!foe||!V(foe+4))return;
     EXRuntime *rt=exp_get(0);if(!rt)return;
     EXSave *s=&rt->save;
-    commit_heroes(rt,foe);
- u32 id=V(V(foe+4)+4),avg=rt->enemy_level;
+    u32 id=V(V(foe+4)+4),avg=rt->enemy_level;
     int faction=raid_faction(id);
-    if(faction<0||V(foe)!=id-51||id!=rt->enemy_home||!avg||V(foe+0x55ac)==0x57454231)return;
+    if(V(foe+0x55ac)==0x57454231||(rt->prison_foe&&rt->prison_foe!=foe))return;
+    if(faction<0){
+        if(V(foe)>=2&&V(foe)<=11&&id>=2&&id<=62)commit_prisoner(rt,foe,6);
+        return;
+    }
+    if(V(foe)!=id-51||id!=rt->enemy_home)return;
+    commit_prisoner(rt,foe,faction);
     rt->enemy_home=rt->enemy_level=0;
-    if(!(s->prefs&4)&&rt->held_count){
-  unsigned char *head=s->captive[faction];int inserted=0;
-  for(u32 k=0;k<rt->held_count;k++){
-    int best=k;
-    for(u32 j=k+1;j<rt->held_count;j++)if(rt->held[j]>rt->held[best])best=j;
-    u32 v=rt->held[best];rt->held[best]=rt->held[k];rt->held[k]=v;
-    unsigned char *slot=head;
-    for(int j=0;j<80&&slot[0];j++)slot=s->stockade[faction][j];
-    if(slot[0]){s->alerts|=(1u<<24);break;}
-    slot[0]=v&255;slot[1]=v>>8;inserted++;
-  }
-  if(inserted)s->alerts|=128;
- }
- rt->held_count=0;
- rt->candidate=0;
+    if(!avg)return;
     if(s->crown&&(s->peace&(1u<<faction)))return;
     if(s->pressure[faction]<4)s->pressure[faction]++;
     if(s->pressure[faction]<4||s->raid_kind||now()<s->raid_after||exp_random(s)%100>=12)return;
@@ -145,13 +133,14 @@ static void raid_report(u32 parent,const EXSave *s){
     FMT(line,"%s 방면 / 적 Lv%d / %s. 해당 도시에 전투군단을 주둔시킨 뒤 레이드 출격을 선택하세요.",town_name(s->raid_town),s->raid_level,r->roster);
     scene_say(parent,s->raid_kind>=4?56+s->raid_kind-4:s->raid_kind==3?34:ART_GARRISON,r->name,line);
 }
-static void raid_sortie(u32 parent,EXRuntime *rt){
+/* A field click already identifies the requested raid. */
+static void raid_sortie_at(u32 parent,EXRuntime *rt,int slot){
     EXSave *s=&rt->save;
     if(!s->raid_kind){message(parent,"현재 출현한 레이드가 없습니다.");return;}
     if(s->reserve_kind&&!s->wave){
         const EXRaid *second=&EX_RAIDS[s->reserve_kind==3?2:8+s->reserve_kind-4];
         const char *choices[]={raid_roster(s)->name,second->name,"닫기"};
-        int selected=scene_select(parent,ART_GARRISON,choices,3);
+    int selected=slot<0?scene_select(parent,ART_GARRISON,choices,3):slot;
         if(selected==1)swap_raid(s);
         else if(selected!=0)return;
     }
@@ -170,6 +159,7 @@ static void raid_sortie(u32 parent,EXRuntime *rt){
         rt->raid_battle=s->raid_fighting=0;message(parent,"전투를 시작하지 못했습니다. 편성을 확인하세요.");
     }
 }
+static void raid_sortie(u32 parent,EXRuntime *rt){raid_sortie_at(parent,rt,-1);}
 static int legacy_ok(u32 p){
     return p&&alive(p)&&(V(p+8)==1||V(p+8)==3)&&V(p+0x48)==99&&V(p+0x38)>=1&&V(p+0x38)<=14;
 }

@@ -1,6 +1,7 @@
 """Execute the real personnel menu, player transfer and retirement guards."""
 from test_command import *
 def arrive(u,foe,city,ident=0,lv=42):
+ w(u,state(u)+8,106) # Next xorshift result ends in 04. Capture succeeds.
  for addr,value in [(foe,city-51),(foe+4,tp(city)),(foe+8,tp(city)),(foe+0x14,1),(foe+0x1c,1)]:w(u,addr,value)
  p=0x1406000
  for off,val in [(0,ident or 1),(8,3 if ident else 1),(0x38,2),(0x48,lv),(0x54,100)]:w(u,p+off,val)

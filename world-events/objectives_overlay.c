@@ -68,18 +68,26 @@ static void hud_rework(ObjectiveLines *lines) {
         e=&EVENTS[ID(c)];
         ch=chosen(c);
         hud_copy(label,e->title,32);
-        if(e->goal==1 || e->goal==6)
+        if(TRAVELLING(c) && e->goal==7)
+            FMT(text,"현장 %s",hud_target(c[2]));
+        else if(TRAVELLING(c) && e->goal==5)
+            FMT(text,"포룸 귀환 %s",quest_building(e->building));
+        else if(e->goal==1 || e->goal==6)
             FMT(text,"%s %s",e->goal==1?"방문":"점령",hud_target(c[2]));
         else if(e->goal==5)
             FMT(text,"%s 건설",quest_building(e->building));
         else if(ch && ch->cost_machine)
             FMT(text,"%s %s",quest_machine(ch->cost_machine),hud_target(c[2]));
+        else if(ch && ch->cost_item && TRAVELLING(c))
+            FMT(text,"%s %s",quest_item(ch->cost_item),hud_target(c[2]));
         else if(ch && ch->cost_item)
             FMT(text,"납품 %s %d개",quest_item(ch->cost_item),ch->cost_count);
         else if(ch && e->goal==2 && !(FLAGS(c)&1)) {
             int resource=0;
             while(resource<3 && !ch->cost[resource]) ++resource;
-            if(resource<3)
+            if(resource<3 && TRAVELLING(c))
+                FMT(text,"%s%d %s",resource==0?"금":resource==1?"철":"석유",ch->cost[resource],hud_target(c[2]));
+            else if(resource<3)
                 FMT(text,"납품 %s %d",resource==0?"금":resource==1?"철":"석유",ch->cost[resource]);
             else FMT(text,"이벤트 %s",label);
         } else
