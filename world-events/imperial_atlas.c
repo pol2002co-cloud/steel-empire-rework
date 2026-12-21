@@ -420,7 +420,7 @@ static void TC atlas_paint(u32 dialog){
         if(a->raids)FMT(txt,"본거지 급습 %d곳",a->raids);
         else FMT(txt,"잔당 추적 / %d곳",a->bands);
         atlas_button(p,a,AT_BANDS,PIC_COMPASS,txt,a->bands?68:145);
-        const char *tips[]={"성채를 누르면 수도 공략, 노란 점을 누르면 목표 도시 수비대를 지휘합니다.",
+        const char *tips[]={"수도 방문은 자유입니다. 점령하려면 전투군단을 주둔시킨 뒤 다음 공성 시작을 누르세요.",
                              "도시를 선택해 전투군단을 파견하세요. 군단이 도착하면 수비대 창설과 편성이 가능합니다.",
                              "마름모는 본거지입니다. 붉은 점을 눌러 점령 도시부터 해방하세요."};
         cmd_text(p,16,445,a->history?"최근 두 건입니다. 함락된 지역은 강조된 행을 눌러 탈환하세요. Esc로 작전에 복귀합니다.":tips[a->tab],98,80);

@@ -2,12 +2,13 @@
 enum { P_SLOT=80,P_HULL=84,P_PORT=90,P_PREV=105,P_NEXT,P_SHOP,P_HOLD,P_PAGE,
        P_BUILD=110,P_TRADE,P_YARD,P_MAP,P_SAIL,P_ONE,P_FIVE,P_MAX,P_BUY,P_SELL,
        P_REPAIR,P_MOD,P_RETIRE=125,P_PLUS,P_MINUS,P_BEST,P_SELECT,
-       P_FIRE=130,P_DODGE,P_PAY,P_RUN,P_GOOD=140 };
+       P_FIRE=130,P_DODGE,P_PAY,P_RUN,P_DOWN_TEN=134,P_UP_TEN,P_PREVIEW=136,P_GOOD=140 };
 enum { PAGE_MAP,PAGE_GOODS,PAGE_YARD };
 typedef struct {
     Exchange ui;
     int slot,hull,base,to,tab,selling,selected,qty,page,suggest;
     int goods[GOODS],n,fee,iron;
+    int preview;u32 preview_start;
     char action[80];
 } Harbor;
 
@@ -30,7 +31,7 @@ static int nearest_port(int id){
 static int ship_estimate(const EXSave *s,const Vessel *v,int dest){
     int sum=0;
     for(int i=0;i<GOODS;i++)if(v->lot[i].units)
-        sum+=v->lot[i].units*quotation(s,town(dest),i,0)-v->lot[i].cost;
+        sum+=v->lot[i].units*quotation(s,town(dest),i,0)-lot_cost(v->lot+i);
     return sum*100;
 }
 static int best_freight(const EXSave *s,int from,int to,int *gap){
@@ -44,7 +45,7 @@ static int best_freight(const EXSave *s,int from,int to,int *gap){
 }
 static void harbor_pick(Harbor *h,int slot){
     Vessel *v=h->ui.s->fleet+slot;
-    h->slot=slot;h->tab=PAGE_MAP;h->hull=1;h->suggest=-1;
+    h->slot=slot;h->tab=PAGE_MAP;h->hull=1;h->suggest=-1;h->preview=0;
     h->to=v->dest?v->dest:v->state==SL_DOCK?nearest_port(v->port):0;
 }
 static const char *ship_status(const Vessel *v){
@@ -63,12 +64,12 @@ static void port_build_view(Harbor *h,CmdPanel *p){
         int y=93+(i-1)*100;
         const Hull *m=hulls+i;
         xb_area(b,p,P_HULL+i-1,10,y,355,96,h->hull==i);
-        hull_art(p,23,y+18,i,2);
-        cmd_text(p,131,y+13,m->name,30,209);
-        FMT(text,"적재 %d  /  속도 %d  /  함포 %d",m->capacity,m->speed,m->cannon);
-        cmd_text(p,131,y+39,text,37,208);
+        hull_art(p,14,y+10,i,3);
+        cmd_text(p,165,y+12,m->name,30,209);
+        FMT(text,"적재 %d / 속도 %d / 함포 %d",m->capacity,m->speed,m->cannon);
+        cmd_text(p,165,y+38,text,31,208);
         FMT(text,"%d겔더  ·  철 %d  ·  %d일",m->price,m->iron,i);
-        cmd_text(p,131,y+65,text,37,80);
+        cmd_text(p,165,y+65,text,31,80);
     }
     cmd_box(p,371,93,242,296,94);
     cmd_text(p,387,106,"조선소 · 신규 건조",30,209);
@@ -84,10 +85,66 @@ static void port_build_view(Harbor *h,CmdPanel *p){
     cmd_text(p,387,308,text,34,209);
     xb_button(b,p,P_BUILD,383,338,218,39,"건조 주문",1);
 }
+/* The world clock is paused in the port. Preview interpolates the selected
+   lane on the chart only and never advances the fleet or its incidents. */
+static void chart_route(Harbor *h,CmdPanel *p,Vessel *v,int from,int to){
+    Exchange *b=&h->ui;
+    int x,y,dx,dy;
+    if(v->state==SL_DOCK&&to>=0){
+        xb_button(b,p,P_PREVIEW,20,102,122,25,h->preview?"미리보기 종료":"항로 미리보기",h->preview);
+        if(!h->preview)return;
+        int at=((b->sea_clock-h->preview_start)%10000)/10;
+        int ahead=at<960?at+40:1000,behind=at>40?at-40:0;
+        int u,w;
+        sea_point(from,to,ahead,&dx,&dy);
+        sea_point(from,to,behind,&u,&w);
+        dx=(dx>u)-(dx<u);dy=(dy>w)-(dy<w);
+        sea_point(from,to,at,&x,&y);
+        x=12+3*x/2;y=94+10*y/9;
+    }else if(v->state==SL_SAIL&&ship_position(v,&x,&y,&dx,&dy)){
+        x=12+x*3/64;y=94+y*10/288;
+    }else return;
+    CmdPanel mask=*p;
+    if(mask.l<p->x+12)mask.l=p->x+12;
+    if(mask.r>p->x+372)mask.r=p->x+372;
+    if(mask.t<p->y+94)mask.t=p->y+94;
+    if(mask.b>p->y+394)mask.b=p->y+394;
+    ship_marker(&mask,x,y,v->type,dx,dy,(b->sea_clock/110)&7,h->preview||ship_moving(v));
+}
+static void ocean_view(CmdPanel *p,int x,int y,int type,u32 ms,int moving){
+    int phase=(ms/120)&7;
+    cmd_box(p,x,y,222,88,93);
+    /* Distant headlands, sky, brass sun and reflected light. */
+    for(int i=0;i<5;i++)cmd_box(p,x,y+10*i,222,10,91-i);
+    for(int j=-7;j<=7;j++){
+        int w=(j==7||j==-7)?2:(j>=5||j<=-5)?5:7;
+        cmd_box(p,x+174-w,y+19+j,2*w,1,j<0?209:240);
+    }
+    for(int i=0;i<74;i++){
+        int n=i<30?30-i:i>51?i-51:0;
+        int h=n/2+(i*3%5)+1;
+        cmd_box(p,x+3*i,y+50-h,3,h,90);
+    }
+    cmd_box(p,x,y+50,222,38,92);
+    cmd_box(p,x,y+50,222,1,85);
+    for(int k=0;k<54;k++){
+        int ix=(k*47+4000-(int)((ms/(moving?25:120))%206))%206;
+        int iy=52+k*11%35;
+        cmd_box(p,x+ix,y+iy,3+k%10,1,ix>=155&&ix<183?97:k%5==0?87:90);
+    }
+    int waterline=y+71;
+    if(moving)for(int i=0;i<10;i++)cmd_box(p,x+5+((i*13+48-2*phase)%40),waterline+i%6,7,1,i%3?84:80);
+    hull_art(p,x+37,y+4+(phase==2||phase==3?1:phase==6||phase==7?-1:0),type,3);
+    for(int k=0;k<5;k++)cmd_box(p,x+34+k*32+phase,waterline+k%3,15,1,k%2?85:81);
+}
 static void port_chart(Harbor *h,CmdPanel *p,Vessel *v){
     Exchange *b=&h->ui;const unsigned char *run=atlas_land;
     static const unsigned char shade[]={94,88,90,91};
     cmd_box(p,10,92,364,305,91);cmd_box(p,12,94,360,300,94);
+    for(int i=0;i<120;i++){
+        int x=18+(i*131)%342,y=98+(i*77)%289;
+        cmd_box(p,x,y,2+i%6,1,92);
+    }
     for(int row=0;row<135;row++){
         int y=94+row*20/9,height=94+(row+1)*20/9-y;
         for(int x=0;x<120;){
@@ -98,9 +155,10 @@ static void port_chart(Harbor *h,CmdPanel *p,Vessel *v){
     }
     int from=port_index(v->port),to=port_index(h->to);
     if(to>=0){
-        for(int f=0;f<=1000;f+=6){
+        int done=ship_progress(v);
+        for(int f=0;f<=1000;f+=4){
             int x,y;sea_point(from,to,f,&x,&y);
-            cmd_box(p,12+x*3/2,94+y*10/9,2,2,209);
+            cmd_box(p,12+x*3/2,94+y*10/9,2,2,f<done?32:209);
         }
     }
     for(int i=0;i<SEA_PORTS;i++){
@@ -120,13 +178,7 @@ static void port_chart(Harbor *h,CmdPanel *p,Vessel *v){
             cmd_text(p,label,ly+1,town_name(ports[i]),14,color);
         }
     }
-    if(v->state==SL_SAIL&&to>=0){
-        int x,y,progress=1000-1000*ship_left(v)/(int)(v->due-v->start);
-        sea_point(from,to,progress,&x,&y);
-        x=12+x*3/2;y=94+y*10/9;
-        cmd_box(p,x-5,y-3,11,7,95);cmd_box(p,x-4,y,9,2,32);
-        cmd_box(p,x-1,y-6,2,6,208);cmd_box(p,x+1,y-6,4,3,68);
-    }
+    chart_route(h,p,v,from,to);
 }
 static void port_map(Harbor *h,CmdPanel *p,Vessel *v){
     Exchange *b=&h->ui;char text[100];
@@ -139,7 +191,8 @@ static void port_map(Harbor *h,CmdPanel *p,Vessel *v){
     if(v->state==SL_BUILD){
         cmd_text(p,389,186,"조선소에서 선체를 조립 중입니다.",35,209);
         FMT(text,"완성까지 %d시간",ship_left(v));cmd_text(p,389,214,text,35,208);
-        sea_meter(p,389,246,208,100-100*ship_left(v)/(v->due-v->start),245);return;
+        sea_meter(p,389,246,208,100-100*ship_left(v)/(v->due-v->start),245);
+        hull_art(p,419,282,v->type,3);return;
     }
     if(v->state==SL_DOCK){
         xb_button(b,p,P_PREV,385,165,48,29,"이전",0);
@@ -148,11 +201,14 @@ static void port_map(Harbor *h,CmdPanel *p,Vessel *v){
     if(!h->to){cmd_text(p,436,174,"개방항 없음",18,80);return;}
     cmd_text(p,441,174,town_name(h->to),18,209);
     if(v->state==SL_SAIL){
-        FMT(text,"입항까지 %d시간",ship_left(v));cmd_text(p,389,218,text,33,209);
-        sea_meter(p,389,242,208,100-100*ship_left(v)/(v->due-v->start),32);
-        FMT(text,"현재 예상 매각 손익 %d",ship_estimate(b->s,v,h->to));
-        cmd_text(p,389,270,text,35,208);
-        cmd_text(p,389,298,"도착 후 정박지에서 매각하세요.",35,80);return;
+        int percent=ship_progress(v)/10;
+        ocean_view(p,384,195,v->type,b->sea_clock,ship_moving(v));
+        FMT(text,"%s · %d%%",ship_moving(v)?"항해 중":ship_delay(v)?"대기 중":"입항 준비",percent);
+        cmd_text(p,389,294,text,32,209);
+        sea_meter(p,389,314,208,percent,32);
+        FMT(text,"입항까지 %d시간",ship_left(v));cmd_text(p,389,333,text,33,208);
+        FMT(text,"예상 매각 손익 %d",ship_estimate(b->s,v,h->to));
+        cmd_text(p,389,359,text,35,80);return;
     }
     int preview=h->suggest>=0&&!ship_units(v);
     Sailing q=sea_preview(b->s,v,h->to,preview?5:ship_units(v));
@@ -177,7 +233,7 @@ static void harbor_goods(Harbor *h,int selling){
         int g=(k+TRADE_BASE)%GOODS;
         if(selling?!v->lot[g].units:!market_stock(town(v->port),g))continue;
         h->goods[h->n++]=g;
-        if(selling&&v->lot[g].source!=v->port&&v->lot[h->goods[0]].source==v->port){
+        if(selling&&lot_origin(v->lot+g)!=v->port&&lot_origin(v->lot+h->goods[0])==v->port){
             h->goods[h->n-1]=h->goods[0];h->goods[0]=g;
         }
     }
@@ -224,6 +280,8 @@ static void port_goods(Harbor *h,CmdPanel *p,Vessel *v){
     xb_button(b,p,P_MINUS,378,200,37,29,"-",0);
     cmd_number(p,460,209,q,209);
     xb_button(b,p,P_PLUS,474,200,37,29,"+",0);
+    xb_button(b,p,P_DOWN_TEN,516,200,40,29,"-10",0);
+    xb_button(b,p,P_UP_TEN,561,200,40,29,"+10",0);
     xb_button(b,p,P_ONE,378,234,45,27,"1개",0);
     xb_button(b,p,P_FIVE,427,234,45,27,"5개",0);
     xb_button(b,p,P_MAX,477,234,124,27,h->selling?"매각 전부":"매입 최대",0);
@@ -231,7 +289,7 @@ static void port_goods(Harbor *h,CmdPanel *p,Vessel *v){
     cmd_text(p,378,278,text,36,208);
     if(h->selling){
         const CargoLot *l=v->lot+g;
-        int gain=l->units?(price*q-l->cost*q/l->units)*100:0;
+        int gain=(price*q-lot_basis(l,q))*100;
         FMT(text,"매각 손익 %d겔더",gain);cmd_text(p,378,304,text,36,gain>0?32:68);
     }else if(h->to){
         int gain=(quotation(b->s,town(h->to),g,0)-price)*q*100;
@@ -245,14 +303,14 @@ static int ship_scrap(const Vessel *v){return hulls[v->type].price*v->hp/200;}
 static void port_yard(Harbor *h,CmdPanel *p,Vessel *v){
     Exchange *b=&h->ui;char text[96];
     cmd_box(p,10,93,242,299,94);
-    hull_art(p,79,117,v->type,2);cmd_text(p,40,192,hulls[v->type].name,31,209);
+    hull_art(p,58,106,v->type,3);cmd_text(p,40,192,hulls[v->type].name,31,209);
     FMT(text,"%s / 내구 %d",ship_mod[v->mod],v->hp);cmd_text(p,40,222,text,30,208);
     sea_meter(p,40,246,176,v->hp,32);
     FMT(text,"수리 %d겔더",(100-v->hp)*400);
     xb_button(b,p,P_REPAIR,22,276,218,38,text,0);
     FMT(text,"중고 매각 %d겔더",ship_scrap(v));xb_button(b,p,P_RETIRE,22,336,218,38,text,0);
     cmd_text(p,268,105,"선박 개조 · 한 종류만 장착",44,209);
-    static const char *const tags[]={"적재 한도 12개 증가","하루 28칸 추가 · 도주 확률 +15%p","함포 +16 · 해적 위험 -8%p · 피해 감소"};
+    static const char *const tags[]={"적재 한도 24개 증가","하루 28칸 추가 · 도주 확률 +15%p","함포 +16 · 해적 위험 -8%p · 피해 감소"};
     for(int k=0;k<3;k++){
         int y=138+k*83;
         xb_area(b,p,P_MOD+k,262,y,351,76,v->mod==k+1);
@@ -266,8 +324,8 @@ static void port_hazard(Harbor *h,CmdPanel *p,Vessel *v){
     cmd_box(p,10,95,600,296,94);
     FMT(text,"%s행 / %s",town_name(v->dest),pir?"해적선이 접근합니다!":"폭풍 경보");
     cmd_text(p,26,115,text,60,209);
-    hull_art(p,47,163,v->type,2);
-    if(pir)hull_art(p,194,163,4,2);
+    hull_art(p,21,150,v->type,3);
+    if(pir)hull_art(p,177,150,4,3);
     else for(int k=0;k<18;k++)cmd_box(p,190+6*k,158+(k*7)%42,3,14,80);
     FMT(text,"아군 내구 %d",v->hp);cmd_text(p,42,237,text,21,208);sea_meter(p,41,257,113,v->hp,32);
     if(pir){
@@ -319,7 +377,8 @@ static void port_paint(Exchange *b,CmdPanel *p){
     const char *tip=b->note[0]?b->note:!v->type?"선종을 고르고 건조를 주문하세요. 내륙에서는 포룸 외항에 주문합니다.":
         v->state>=SL_PIRATE?"닫아도 선박은 대기합니다. 이곳에서 대응을 마치세요.":
         v->state==SL_BUILD?"교역소를 닫고 게임 시간을 진행하세요.":
-        v->state==SL_SAIL?"다른 일을 하는 동안에도 항해합니다. 입항 후 선박 화물을 판매하세요.":
+        v->state==SL_SAIL?"세계 지도의 선박과 미니맵 항적을 확인하세요. 입항 뒤 화물 매매에서 판매합니다.":
+        h->preview?"항로 미리보기 중 · 출항 비용은 들지 않습니다.":
         h->tab==PAGE_GOODS?"정박지 시세입니다. 운항비는 출항 때 냅니다.":
         h->tab==PAGE_YARD?"개조 시 기존 설비 교체 · 빈 배만 매각 가능":
         "지도에서 항구를 고르세요. 금색은 목적지입니다.";
@@ -374,7 +433,7 @@ static void harbor_confirm(Harbor *h){
     Vessel *v=b->s->fleet+h->slot;
     if(op==P_BUY||op==P_SELL){
         int g=h->selected,q=h->qty;
-        int cost=v->lot[g].units?v->lot[g].cost*q/v->lot[g].units:0;
+        int cost=lot_basis(v->lot+g,q);
         if(!ship_trade(b->s,v,g,op==P_BUY,b->price,q)){
             FMT(b->note,"잔액, 항구 시세, 선창과 정박 상태를 확인하세요.");return;
         }
@@ -446,6 +505,11 @@ static void port_board(u32 parent,EXSave *s,u32 t,int selected){
             ship_action(s,v,id-P_FIRE,b->note);continue;
         }
         if(v->state!=SL_DOCK)continue;
+        if(id==P_PREVIEW&&h.to){
+            h.preview=!h.preview;h.preview_start=b->sea_clock;
+            continue;
+        }
+        h.preview=0;
         if(id==P_MAP)h.tab=PAGE_MAP;
         if(id==P_YARD)h.tab=PAGE_YARD;
         if(id==P_HOLD||id==P_SHOP||id==P_TRADE){
@@ -476,7 +540,14 @@ static void port_board(u32 parent,EXSave *s,u32 t,int selected){
         if(id==P_ONE)h.qty=1;
         if(id==P_FIVE)h.qty=5;
         if(id==P_MINUS&&h.qty>1)h.qty--;
-        if(id==P_PLUS&&h.qty<66)h.qty++;
+        if(id==P_DOWN_TEN)h.qty=h.qty>10?h.qty-10:1;
+        if(id==P_PLUS||id==P_UP_TEN){
+            int max=harbor_limit(&h,v);
+            if(max>h.qty){
+                h.qty+=id==P_PLUS?1:10;
+                if(h.qty>max)h.qty=max;
+            }
+        }
         if(id==P_MAX||id==P_BUY||id==P_SELL){
             int limit=harbor_limit(&h,v);
             if(!limit)FMT(b->note,"보유 화물, 적재 공간과 겔더를 확인하세요.");

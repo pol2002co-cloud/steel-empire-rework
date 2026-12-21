@@ -4,9 +4,9 @@ import os, hashlib, json, shutil, struct, subprocess, sys, zipfile
 ROOT=Path(__file__).resolve().parent
 WORK=ROOT.parents[1]/'steel-rework'
 GAME=Path('C:/Games/DGGL/EoSteel_Win')
-VERSION='0.40.0'
+VERSION='0.41.1'
 GAMEPLAY_VERSION=VERSION
-PREVIOUS_TAG='v0321'
+PREVIOUS_TAG='v0400'
 VERSION_TAG='v'+VERSION.replace('.','')
 OUT=ROOT/('output-'+VERSION_TAG)
 OFFICER_GUIDE='전투배속·전승·지휘관-v01816.txt'
@@ -39,6 +39,7 @@ WORLD_EVENT_SOURCES+=('test_field_roundtrip.py','raid_hd_sources.py','test_raid_
  'gallery_remaster.py','test_gallery_remaster.py','event_remaster.py','test_event_remaster.py',
  'effects_remaster.py','test_effects_remaster.py','test_field_motion.py','SteelFullHD.glsl')
 WORLD_EVENT_SOURCES=tuple(dict.fromkeys(WORLD_EVENT_SOURCES+('caravan.c', 'command_ui.c', 'exchange_ui.c', 'guild_panel.c', 'imperial_atlas.c', 'port_ui.c', 'regional_market.c', 'remnants.c', 'roster_ui.c', 'shipping.c', 'shipping_art.c', 'trade_icons.c', 'trade_routes.c', 'boss_facing_patch.py', 'command_icons.py', 'imperial_map.py', 'trade_icons.py', 'terrain.py', 'sea_routes.py', 'test_arrival39.py', 'test_port_ui.py', 'test_ship_save.py', 'test_ship_events.py', 'test_sea_routes.py', 'test_return_trip.py', 'test_guild_ui.py', 'test_market_guild.py', 'test_trade_routes39.py', 'test_forum_defeat.py', 'test_payoff.py', 'test_governor_speech.py', 'test_enemy_front.py', 'test_specialties.py', 'test_caravan.py', 'test_exchange_ui.py', 'test_favorites.py', 'test_defense_log.py', 'test_monthly_market.py', 'test_campaign37.py', 'test_imperial_atlas.py', 'test_roster_ui.py', 'test_legacy_tactics.py', 'test_remnants.py', 'test_market_save.py', 'test_autosnap.py', 'test_economy_qol.py', 'test_command_ui.py', 'test_battle_auto.py', 'test_forum_supply.py', 'test_hq_entry.py', 'test_hq_full.py', 'test_migrate25.py', 'test_regional_market.py', 'test_siege_front.py', 'test_trade_roads.py', 'test_city_attack_matrix.py', 'test_caranto_return.py', 'test_dominion.py', 'test_delivery_singleton.py', 'test_specialty_ui.py', 'test_market38.py', 'test_remnant_save.py')))
+WORLD_EVENT_SOURCES+=('ship_field.c','test_ship_field.py','test_ship_cargo.py','test_field_ship.py')
 def sha(b):return hashlib.sha256(b).hexdigest()
 def text(p,t):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(t,encoding='utf-8-sig')
 def unpack(pak):
@@ -86,7 +87,7 @@ def build():
  # Local pre-release with prestige and the first two reprisal variants.
  support=sorted({'d64899e1cd654632c767c88a88e12f1b09658e3f6dc6e6f26ffc2eb94fecbfe0','ae85806beb2967d5b08283cdf6173d5afa1f8967d5d9640b639c848c76907fa3',previous['engine']['target_sha256'],*previous['supported_executable_hashes'],meta['source_sha256'],meta['output_sha256'],*[sha(p.read_bytes()) for p in WORK.glob('SteelEmpire-v*.exe')]})
  # Include the tested development builds whose owners receive this release.
- for label in ('035','036','037','038','0381','039','040'):
+ for label in ('035','036','037','038','0381','039','040','041','0411'):
   rec=WORK.parent/'checks'/(label+'-verified.json')
   if rec.is_file():
    snapshot=json.loads(rec.read_text('utf-8-sig'))
@@ -110,7 +111,7 @@ def build():
  payload=['SteelRework.exe','SteelRework169.exe','SteelReworkQHD.exe','ddraw.dll','ddraw.ini','SteelFullHD.glsl','SteelCharacterEditor-사용법.txt','SteelRework169-사용법.txt']
  for name in payload:shutil.copy2(WORK/'package'/name,OUT/'payload'/name)
  renderer=WORK.parent/'checks/SteelHD.dll'
- assert sha(renderer.read_bytes())=='ec8338d2db17c3e1db6acb6a8c1984b6114b7566817a0a92ce59fca2fb64b528'
+ assert sha(renderer.read_bytes())=='37ea00f7b40c200d99dd2d4beff63b7222c27c0950b5fa75339aecd50713093e'
  shutil.copy2(renderer,OUT/'payload/ddraw.dll')
  shutil.copy2(launch/'SteelReworkLauncher.exe',OUT/'payload/SteelReworkLauncher.exe')
  payload.append('SteelReworkLauncher.exe')
@@ -119,7 +120,7 @@ def build():
   for name in names:
    shutil.copy2(folder/name,OUT/'payload'/name);payload.append(name)
  helpfile=OUT/'payload/SteelReworkLauncher-사용법.txt'
- text(helpfile,helpfile.read_text('utf-8-sig').replace('[v0.40.0-dev 로컬 개발본]','[v0.40.0 해상 교역]'))
+ text(helpfile,helpfile.read_text('utf-8-sig').replace('[v0.41.1-dev 로컬 개발본]','[v0.41.1 HD 선박과 수도 방문]'))
  shutil.copy2(WORK/'editor/SteelCharacterEditor-사용법.txt',OUT/'payload/SteelCharacterEditor-사용법.txt')
  for name in (WORLD_GUIDE,'QuestScenes.sqa'):
   shutil.copy2(WORK/name,OUT/'payload'/name);payload.append(name)
@@ -180,7 +181,10 @@ if($v -ne $env:STEEL_VERIFY_TAG){throw "Embedded launcher $v does not match $env
  text(docs/'harbor.md',HARBOR_GUIDE);guides.append('harbor.md')
  for shot in ('town','yard','map','buy','pirate'):
   name='harbor-'+shot+'.png';guides.append(name)
-  shutil.copy2(WORK.parent/('checks/040-lessons/'+shot+'.png'),docs/name)
+  path='041-hd/shipyard-hd.png' if shot=='yard' else '041-lessons/'+shot+'.png'
+  shutil.copy2(WORK.parent/'checks'/path,docs/name)
+ for name,shot in [('harbor-sailing.png','041-hd/sailing-hd.png'),('capital.png','0411-atlas/capital.png')]:
+  shutil.copy2(WORK.parent/'checks'/shot,docs/name);guides.append(name)
  # Strict allowlist: do not copy previous source bundles, extracted scripts, binaries or dumps.
  public=ROOT/('public-source-'+VERSION_TAG);public.mkdir(exist_ok=True)
  shutil.copy2(OUT/'README.md',public/'README.md')
@@ -193,11 +197,13 @@ if($v -ne $env:STEEL_VERIFY_TAG){throw "Embedded launcher $v does not match $env
  shutil.copytree(OUT/'third-party',public/'third-party',dirs_exist_ok=True)
  events=public/'world-events';events.mkdir(exist_ok=True)
  for name in WORLD_EVENT_SOURCES:shutil.copy2(WORK/name,events/name)
+ patcher=events/'world_events_patch.py'
+ patcher.write_text(patcher.read_text('utf-8').replace('ROOT/"hd/ship_rows.h"','ROOT.parent/"hd/ship_rows.h"'),encoding='utf-8')
  text(events/'README.md',WORLD_SOURCE_README)
  # Build tooling is useful, but requires the developer's private, owned game inputs.
  shutil.copy2(Path(__file__),public/'build_patch_release.py')
  text(public/'build-launcher.ps1',(WORK/'launcher/build.ps1').read_text('utf-8-sig').replace(r'$PSScriptRoot\..\hd\HDUpgrade.cs',r'$PSScriptRoot\hd\HDUpgrade.cs'))
- hd=('HDUpgrade.cs','build_renderer.ps1','steel_hd.h')
+ hd=('HDUpgrade.cs','build_renderer.ps1','steel_hd.h','ship_hd.h','ship_rows.h','compile_ships.cjs','ironfleet.png','test_hd_match.py')
  (public/'hd').mkdir(exist_ok=True)
  for name in hd:shutil.copy2(WORK/'hd'/name,public/'hd'/name)
  shutil.copy2(WORK/'launcher/coffee_qr.py',public/'coffee_qr.py')
@@ -229,10 +235,11 @@ if($v -ne $env:STEEL_VERIFY_TAG){throw "Embedded launcher $v does not match $env
  text(ROOT/('build-report-'+VERSION_TAG+'.json'),json.dumps({p.name:dict(bytes=p.stat().st_size,sha256=sha(p.read_bytes())) for p in assets.iterdir()},indent=2))
  print((ROOT/('build-report-'+VERSION_TAG+'.json')).read_text(encoding='utf-8-sig'))
 
-README='# 강철제국 리워크 v0.40.0 · 해상 교역\n\n[최신 릴리스](https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues) · [항해 가이드](docs/harbor.md)\n\n원본 게임 보유자용 누적 패치입니다. 처음 설치할 때는 **[PatchOnly.zip](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.40.0/SteelEmpire-Rework-v0.40.0-PatchOnly.zip)**만 받으세요. 압축을 모두 풀고 게임과 런처를 종료한 뒤 `Install-Patch.cmd`를 실행합니다. 자동 업데이트를 지원하는 기존 런처에서는 **업데이트 확인**을 누르세요.\n\n### 항구에서 첫 교역 시작하기\n\n- 수송대가 마을에 도착하면 **F7 → 교역소 → 도착 화물**을 누르세요. 상품과 수량을 확인하고 매각할 수 있습니다.\n- **교역소 → 항만·조선소**에서 쾌속선·화물선·무장선을 건조합니다. 최대 3척이 15개 항구를 오갑니다. 항구 개방 상태는 캠페인 진행에 따라 달라집니다.\n- 빈 배로 **추천 항로 찾기 → 추천 상품 5개 보기 → 선박에 매입 → 확정**을 누릅니다. **항로 지도로 → 출항 준비 → 확정**을 누르고 교역소를 닫으면 항해가 시작됩니다.\n- 해적을 만나면 함포 사격, 회피 사격, 협상, 도주를 선택합니다. 폭풍을 만나면 피항하거나 강행합니다. 입항한 배의 화물은 직접 판매하세요.\n\n[화면으로 보는 항해 가이드](https://github.com/pol2002co-cloud/steel-empire-rework/blob/v0.40.0/docs/harbor.md)\n\n### v0.32.1 이후 누적 변경\n\n도시별 특산품과 시세, 왕복 교역로, 상회 투자, 육상 습격 대응, 제국 통치 지도, 수비 기록과 지휘관 선택 화면을 포함합니다. 완납 후 독촉, 아군 점령 대사, 적의 도시 공세와 포룸 함락 시 종료 오류도 수정했습니다.\n\n### 선택 설치와 저장 호환\n\n- **HD 원화**는 설치한 런처의 HD 원화 버튼에서 적용합니다. 필요한 자료를 자동으로 받아 검증합니다. `SteelArt035.delta`는 런처가 사용하는 추가 자료이며 직접 실행할 필요가 없습니다.\n- 기존 저장은 빈 선단으로 시작합니다. 새 버전에서 저장한 기록은 구버전으로 열지 마세요. 이전 버전으로 돌아갈 계획이라면 업그레이드 전 저장을 따로 보관하세요.\n- 원본 게임과 개인 저장은 포함하지 않습니다. PatchSource는 공개용 소스이고 SHA256SUMS.txt는 파일 검증용입니다.\n\n## 관련 안내\n\n[포로와 영웅](docs/포로와-영웅-가이드-v0290.md) · [국가 점령](docs/국가점령-가이드-v0280.md) · [전승 및 레이드](docs/전승과-레이드-플레이가이드.md)\n\n공개 소스에는 원본 게임 자료, 전체 빌드 환경과 개인 저장이 포함되지 않습니다. 게임을 실행하려면 보유한 원본에 누적 패치를 적용하세요.\n'
-HARBOR_GUIDE='# 상선으로 첫 수익 내기\n\n모든 마을에서 **F7 → 교역소**로 들어갑니다. 포룸에서는 3번입니다. 항구가 없는 내륙에서 새 배를 주문하면 포룸 외항에서 건조합니다. 아래 화면의 가격, 위험과 목적지는 플레이 상황에 따라 바뀝니다.\n\n## 도착한 수송대의 짐 팔기\n\n오른쪽 아래 **도착 화물**을 누르면 해당 군단이 가져온 상품이 선택됩니다. 수량을 확인하고 **화물 매각 → 확정**을 누르세요. 도착한 수송대가 여럿이면 군단 교체로 골라 보세요. 현지에서 방금 산 상품은 도착 화물에 포함되지 않습니다.\n\n![포룸 교역소의 도착 화물](harbor-town.png)\n\n## 배 고르기\n\n**항만·조선소**에서 빈 자리를 고릅니다. 건조 주문을 확정하고 교역소를 닫으면 시간이 흐릅니다. 상선은 육상 군단과 별개로 최대 세 척까지 보유합니다.\n\n| 선종 | 적재 | 하루 이동 칸 | 함포 | 비용 | 기간 |\n|---|---:|---:|---:|---|---|\n| 제비급 쾌속선 | 30 | 96 | 22 | 90,000겔더와 철 20 | 1일 |\n| 들소급 화물선 | 54 | 60 | 28 | 180,000겔더와 철 45 | 2일 |\n| 해오라기급 무장선 | 36 | 76 | 42 | 280,000겔더와 철 80 | 3일 |\n\n![선종별 비교와 건조 주문](harbor-yard.png)\n\n## 선적하고 출항하기\n\n정박한 배를 선택하고 **추천 항로 찾기**를 누르세요. 빈 배는 추천 상품 5개의 예상 차익에서 운항비를 빼고, 짐이 있으면 현재 실은 상품 전체를 기준으로 비교합니다. 직접 고를 때는 지도 위 항구를 누르세요.\n\n![출항 전 예상 시간과 운항비](harbor-map.png)\n\n**추천 상품 5개 보기 → 선박에 매입 → 확정**을 누르세요. 다른 상품은 **화물 매매 → 항구 상품**에서 고릅니다. 예시에서는 회중시계 5개에 207,500겔더를 지불합니다. 벨케레까지 운항비 5,300겔더를 내면 예상 순익은 61,700겔더입니다. 입항할 때 시세가 달라지거나 통행료를 내면 실제 수익이 달라집니다.\n\n![회중시계 5개 매입](harbor-buy.png)\n\n**항로 지도로 → 출항 준비 → 확정**을 누르고 교역소를 닫으세요. 어느 마을에서나 항만을 열어 각 배의 위치와 남은 시간을 볼 수 있습니다. 입항한 배를 선택하고 **화물 매매 → 선박 화물 매각**을 누르세요. 도착한 마을에서는 **도착 화물**도 사용할 수 있습니다.\n\n## 해적과 폭풍에 대응하기\n\n조우 보고를 받으면 교역소의 **항만·조선소**에서 해당 호선을 선택합니다. 명령이 필요한 배만 대기합니다.\n\n![해적 조우 시 함포 사격과 협상](harbor-pirate.png)\n\n- 적선 내구를 모두 깎으면 현상금을 받습니다. 함포 사격은 화력이 높고 회피 사격은 피해를 덜 받습니다.\n- 협상하면 통행료를 냅니다. 도주 실패나 대파 시 화물의 4분의 1을 잃고 입항이 늦어집니다.\n- 폭풍에서 피항하면 24시간이 더 걸립니다. 강행하면 선체 내구가 18 줄어듭니다.\n- 정박 후 **수리·개조**에서 내구를 회복하거나 선창, 기관, 장갑포 중 하나를 선택합니다. 내구가 25 미만이면 수리 후 출항하세요.\n'
-
+README='# 강철제국 리워크 v0.41.1 · HD 선박과 수도 방문\n\n[최신 릴리스](https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues) · [항해 가이드](docs/harbor.md)\n\n이 문서는 v0.41.1 소스 기준입니다. 배포 시점에 따라 [최신 릴리스](https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest)의 버전이 다를 수 있습니다. 해상 교역은 v0.40.0 이상에 포함됩니다.\n\n원본 게임을 보유한 분은 릴리스 목록에서 원하는 버전의 **PatchOnly.zip**을 받으세요. 압축을 모두 풀고 게임과 런처를 종료한 뒤 `Install-Patch.cmd`를 실행합니다. 자동 업데이트를 지원하는 기존 런처에서는 **업데이트 확인**을 누르세요.\n\n### 수도에 방문하거나 공성을 시작하려면\n\n제국 선포 전후 모두 일반 이동으로 수도에 들어갈 수 있습니다. 적군이 주둔한 곳과 본편 사건은 기존 조건이 적용됩니다. 용병단 본거지의 해방 조건과 3단계 공성도 유지됩니다.\n\n수도를 점령하려면 제국 선포 후 전투군단을 주둔시키세요. **F8 → 다음 목표 → 제국 통치 → 수도 공략**에서 수도를 고르고 **다음 공성 시작**을 누르세요. 기존 공성 진척은 유지됩니다.\n\n![제국 지도에서 수도 공략](docs/capital.png)\n\n### HD 선박과 월드맵 항해\n\n- 쾌속선은 60개, 화물선은 108개, 무장선은 72개까지 싣습니다. 확장 선창을 달면 24개가 늘어납니다.\n- **항만·조선소 → 항로 미리보기**에서 비용 없이 항로를 확인하세요. 출항 후 교역소를 닫으면 배가 월드맵에서 움직입니다.\n- 월드맵에서 **F8 → 3 → 1 → 5 내 선박 찾기**로 원하는 배의 위치로 이동하세요. 선박 HD 그림은 패치에 포함됩니다.\n\n![조선소의 선박 세 종류](docs/harbor-yard.png)\n\n### 항구에서 첫 교역 시작하기\n\n- 수송대가 마을에 도착하면 **F7 → 교역소 → 도착 화물**을 누르세요. 상품과 수량을 확인하고 매각할 수 있습니다.\n- **교역소 → 항만·조선소**에서 쾌속선·화물선·무장선을 건조합니다. 최대 3척이 15개 항구를 오갑니다. 항구 개방 상태는 캠페인 진행에 따라 달라집니다.\n- 빈 배로 **추천 항로 찾기 → 추천 상품 5개 보기 → 선박에 매입 → 확정**을 누릅니다. **항로 지도로 → 출항 준비 → 확정**을 누르고 교역소를 닫으면 항해가 시작됩니다.\n- 해적을 만나면 함포 사격, 회피 사격, 협상, 도주를 선택합니다. 폭풍을 만나면 피항하거나 강행합니다. 입항한 배의 화물은 직접 판매하세요.\n\n[화면으로 보는 항해 가이드](docs/harbor.md)\n\n### v0.32.1 이후 누적 변경\n\n도시별 특산품과 시세, 왕복 교역로, 상회 투자, 육상 습격 대응, 제국 통치 지도, 수비 기록과 지휘관 선택 화면을 포함합니다. 완납 후 독촉, 아군 점령 대사, 적의 도시 공세와 포룸 함락 시 종료 오류도 수정했습니다.\n\n### 선택 설치와 저장 호환\n\n- **HD 원화**는 설치한 런처의 HD 원화 버튼에서 적용합니다. 필요한 자료를 자동으로 받아 검증합니다. `SteelArt035.delta`는 런처가 사용하는 추가 자료이며 직접 실행할 필요가 없습니다.\n- v0.40.0의 선박과 화물은 유지되며 선박이 없던 이전 저장은 빈 선단으로 시작합니다. 새 버전에서 저장한 기록은 구버전으로 열지 마세요. 이전 버전으로 돌아갈 계획이라면 업그레이드 전 저장을 따로 보관하세요.\n- 원본 게임과 개인 저장은 포함하지 않습니다. PatchSource는 공개용 소스이고 SHA256SUMS.txt는 파일 검증용입니다.\n\n## 관련 안내\n\n[포로와 영웅](docs/포로와-영웅-가이드-v0290.md) · [국가 점령](docs/국가점령-가이드-v0280.md) · [전승 및 레이드](docs/전승과-레이드-플레이가이드.md)\n\n공개 소스에는 원본 게임 자료, 전체 빌드 환경과 개인 저장이 포함되지 않습니다. 게임을 실행하려면 보유한 원본에 누적 패치를 적용하세요.\n'
+HARBOR_GUIDE='# 상선으로 첫 수익 내기\n\n모든 마을에서 **F7 → 교역소**로 들어갑니다. 포룸에서는 3번입니다. 항구가 없는 내륙에서 새 배를 주문하면 포룸 외항에서 건조합니다. 아래 화면의 가격, 위험과 목적지는 플레이 상황에 따라 바뀝니다.\n\n## 도착한 수송대의 짐 팔기\n\n오른쪽 아래 **도착 화물**을 누르면 해당 군단이 가져온 상품이 선택됩니다. 수량을 확인하고 **화물 매각 → 확정**을 누르세요. 도착한 수송대가 여럿이면 군단 교체로 골라 보세요. 현지에서 방금 산 상품은 도착 화물에 포함되지 않습니다.\n\n![포룸 교역소의 도착 화물](harbor-town.png)\n\n## 배 고르기\n\n**항만·조선소**에서 빈 자리를 고릅니다. 건조 주문을 확정하고 교역소를 닫으면 시간이 흐릅니다. 상선은 육상 군단과 별개로 최대 세 척까지 보유합니다.\n\n| 선종 | 적재 | 하루 이동 칸 | 함포 | 비용 | 기간 |\n|---|---:|---:|---:|---|---|\n| 제비급 쾌속선 | 60 | 96 | 22 | 90,000겔더와 철 20 | 1일 |\n| 들소급 화물선 | 108 | 60 | 28 | 180,000겔더와 철 45 | 2일 |\n| 해오라기급 무장선 | 72 | 76 | 42 | 280,000겔더와 철 80 | 3일 |\n\n![선종별 비교와 건조 주문](harbor-yard.png)\n\n확장 선창은 적재 한도를 24개 늘려 줍니다. 화물선에는 최대 132개까지 실을 수 있습니다. 매매 화면에서 10개씩 수량을 바꿀 수 있습니다.\n\n## 선적하고 출항하기\n\n정박한 배를 선택하고 **추천 항로 찾기**를 누르세요. 빈 배는 추천 상품 5개의 예상 차익에서 운항비를 빼고, 짐이 있으면 현재 실은 상품 전체를 기준으로 비교합니다. 직접 고를 때는 지도 위 항구를 누르세요.\n\n![출항 전 예상 시간과 운항비](harbor-map.png)\n\n**추천 상품 5개 보기 → 선박에 매입 → 확정**을 누르세요. 다른 상품은 **화물 매매 → 항구 상품**에서 고릅니다. 예시에서는 회중시계 5개에 207,500겔더를 지불합니다. 벨케레까지 운항비 5,300겔더를 내면 예상 순익은 61,700겔더입니다. 입항할 때 시세가 달라지거나 통행료를 내면 실제 수익이 달라집니다.\n\n![회중시계 5개 매입](harbor-buy.png)\n\n**항로 지도로 → 출항 준비 → 확정**을 누르고 교역소를 닫으세요. 어느 마을에서나 항만을 열어 각 배의 위치와 남은 시간을 볼 수 있습니다. 입항한 배를 선택하고 **화물 매매 → 선박 화물 매각**을 누르세요. 도착한 마을에서는 **도착 화물**도 사용할 수 있습니다.\n\n## 바다 위에서 내 배 찾기\n\n정박한 배의 목적지를 고르고 **항로 미리보기**를 누르세요. 실제 운항비는 출항을 확정할 때만 지불합니다.\n\n- **월드맵 → F8 → 3 → 1 → 5 내 선박 찾기**에서 호선을 고르면 그 배가 있는 곳으로 이동합니다.\n- 항만을 열면 각 배의 항로와 진행률, 도착까지 남은 시간을 볼 수 있습니다. 교역소를 닫으면 게임 시간이 흐릅니다.\n- 해적과 폭풍을 만나면 배가 멈춥니다. 미니맵에 빨간색으로 표시된 배를 확인하세요.\n\n![항해 중인 제비급 쾌속선](harbor-sailing.png)\n\n## 해적과 폭풍에 대응하기\n\n조우 보고를 받으면 교역소의 **항만·조선소**에서 해당 호선을 선택합니다. 명령이 필요한 배만 대기합니다.\n\n![해적 조우 시 함포 사격과 협상](harbor-pirate.png)\n\n- 적선 내구를 모두 깎으면 현상금을 받습니다. 함포 사격은 화력이 높고 회피 사격은 피해를 덜 받습니다.\n- 협상하면 통행료를 냅니다. 도주 실패나 대파 시 화물의 4분의 1을 잃고 입항이 늦어집니다.\n- 폭풍에서 피항하면 24시간이 더 걸립니다. 강행하면 선체 내구가 18 줄어듭니다.\n- 정박 후 **수리·개조**에서 내구를 회복하거나 선창, 기관, 장갑포 중 하나를 선택합니다. 내구가 25 미만이면 수리 후 출항하세요.\n'
 WORLD_SOURCE_README='''# 신규 전역 이벤트 자체 작성 소스
+
+월드맵의 선박과 미니맵은 ship_field.c에서 그립니다. hd 폴더의 선박 헤더는 미리 생성했습니다. 원화에서 헤더를 다시 만들려면 본인이 보유한 extracted/Data.pak/steel.pal과 Node.js의 sharp, pngjs를 준비하고 저장소 루트에서 node hd/compile_ships.cjs를 실행하세요.
 
 해상 교역은 shipping.c와 port_ui.c, 항구 간 항로는 sea_routes.py, 선박 그림은 shipping_art.c에서 관리합니다. exchange_ui.c에서 도착 화물을 선택합니다. 육로와 해상은 regional_market.c의 정산 로직을 공유합니다.
 

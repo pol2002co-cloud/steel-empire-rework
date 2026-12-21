@@ -6,9 +6,9 @@ enum { SL_NONE, SL_READY, SL_LAND, SL_DIVERT, SL_ALARM, SL_DAMAGE, SL_WIN, SL_PA
 typedef struct {const char *name;int capacity,speed,cannon,price,iron;} Hull;
 static const Hull hulls[]={
     {"빈 선대",0,1,0,0,0},
-    {"제비급 쾌속선",30,96,22,90000,20},
-    {"들소급 화물선",54,60,28,180000,45},
-    {"해오라기급 무장선",36,76,42,280000,80}
+    {"제비급 쾌속선",60,96,22,90000,20},
+    {"들소급 화물선",108,60,28,180000,45},
+    {"해오라기급 무장선",72,76,42,280000,80}
 };
 static const char *const ship_mod[]={"기본형","확장 선창","증기 기관","장갑포"};
 static int port_index(int id){
@@ -23,8 +23,11 @@ static int ship_units(const Vessel *v){
     for(int g=0;g<GOODS;g++)n+=v->lot[g].units;
     return n;
 }
-static int ship_capacity(const Vessel *v){return hulls[v->type].capacity+(v->mod==1?12:0);}
+static int ship_capacity(const Vessel *v){return hulls[v->type].capacity+(v->mod==1?24:0);}
 static int ship_strength(const Vessel *v){return hulls[v->type].cannon+(v->mod==3?16:0);}
+/* In transit, event 1/2 is pending. A resolved encounter stores the
+   additional hours spent at the midpoint until the next docking. */
+static int ship_delay(const Vessel *v){return v->state==SL_SAIL&&v->event>2?v->event:0;}
 static int fleet_valid(const EXSave *s){
     for(int i=0;i<3;i++){
         const Vessel *v=s->fleet+i;
@@ -34,12 +37,15 @@ static int fleet_valid(const EXSave *s){
         }else if(!v->hp||!v->state||port_index(v->port)<0)return 0;
         if(v->state>=SL_SAIL){
             if(port_index(v->dest)<0||v->port==v->dest||v->due<=v->start||v->due-v->start>1440)return 0;
-            if(v->state==SL_PIRATE?(v->event<1||v->event>100):v->state==SL_STORM?v->event!=2:v->event>2)return 0;
+            if(v->state==SL_PIRATE&&(v->event<1||v->event>100))return 0;
+            if(v->state==SL_STORM&&v->event!=2)return 0;
+            int delay=ship_delay(v);
+            if(delay&&((delay!=6&&delay!=12&&delay!=24)||v->due-v->start<=(u32)delay))return 0;
         }else if(v->dest||v->event||(v->state==SL_BUILD&&(v->due<=v->start||v->due-v->start!=24*v->type)))return 0;
         for(int g=0;g<GOODS;g++){
             const CargoLot *l=v->lot+g;
             if(!l->units){if(l->cost||l->source)return 0;}
-            else if(v->state<SL_DOCK||!l->cost||port_index(l->source)<0||l->cost>900*l->units)return 0;
+            else if(v->state<SL_DOCK||!lot_cost(l)||port_index(lot_origin(l))<0||lot_cost(l)>900*l->units)return 0;
         }
         if(ship_units(v)>ship_capacity(v))return 0;
     }
@@ -50,7 +56,7 @@ static int port_arrived(const EXSave *s,u32 t){
         const Vessel *v=s->fleet+i;
         if(v->state!=SL_DOCK||v->port!=V(t+4))continue;
         for(int g=0;g<GOODS;g++)
-            if(v->lot[g].units&&v->lot[g].source!=v->port)return i;
+            if(v->lot[g].units&&lot_origin(v->lot+g)!=v->port)return i;
     }
     return -1;
 }
@@ -65,7 +71,7 @@ static Sailing sea_preview(const EXSave *s,const Vessel *v,int target,int units)
     q.hours=6+(24*d+speed-1)/speed;
     q.fee=100*(12+units+(d*(v->type+2)+9)/10);
     int security=caravan_security(s,v->port,town_actor(v->port))+caravan_security(s,target,town_actor(target));
-    q.risk=16+d/12+units/3+(caravan_hot(target)?12:0)-security-(v->type==3?14:0)-(v->mod==3?8:0);
+    q.risk=16+d/12+units/6+(caravan_hot(target)?12:0)-security-(v->type==3?14:0)-(v->mod==3?8:0);
     if(q.risk<4)q.risk=4;
     if(q.risk>68)q.risk=68;
     if(s->prefs&PREF_NO_ROAM)q.risk=0;
@@ -99,14 +105,14 @@ static void fleet_tick(EXSave *s){
         if(v->state==SL_BUILD&&hour>=v->due)ship_dock(v,v->port,SL_READY);
         if(v->state==SL_DOCK&&!port_open(v->port)&&port_open(1))ship_dock(v,1,SL_DIVERT);
         if(v->state!=SL_SAIL)continue;
-        if(v->event&&hour>=v->start+(v->due-v->start)/2){
+        if(v->event&&!ship_delay(v)&&hour>=v->start+(v->due-v->start)/2){
             if(v->event==1&&!(s->prefs&PREF_NO_ROAM)){v->state=SL_PIRATE;v->event=80;}
             else if(v->event==2)v->state=SL_STORM;
             else v->event=0;
             if(v->event){v->log=SL_ALARM;continue;}
         }
         if(hour<v->due)continue;
-        ship_wear(v,3+(int)(v->due-v->start)/36);
+        ship_wear(v,3+((int)(v->due-v->start)-ship_delay(v))/36);
         if(port_open(v->dest))ship_dock(v,v->dest,SL_LAND);
         else ship_dock(v,port_open(v->port)?v->port:1,SL_DIVERT);
     }
@@ -131,7 +137,7 @@ static int ship_trade(EXSave *s,Vessel *v,int g,int buy,int price,int q){
 }
 static int ship_toll(const Vessel *v){
     int cost=0;
-    for(int g=0;g<GOODS;g++)cost+=v->lot[g].cost;
+    for(int g=0;g<GOODS;g++)cost+=lot_cost(v->lot+g);
     return 2500+100*((cost+19)/20);
 }
 static void ship_loss(Vessel *v){
@@ -140,15 +146,14 @@ static void ship_loss(Vessel *v){
         CargoLot *l=v->lot+g;
         if(!l->units)continue;
         int q=l->units<n?l->units:n;
-        l->cost-=l->cost*q/l->units;
-        n-=q;l->units-=q;
-        if(!l->units)memset(l,0,sizeof(*l));
+        write_lot(l,lot_origin(l),l->units-q,lot_cost(l)-lot_basis(l,q));
+        n-=q;
     }
 }
 static void ship_resume(Vessel *v,int delay){
     int leg=v->due-v->start,half=leg/2;
     v->start=V(0x48d388)-half;v->due=V(0x48d388)+leg-half+delay;
-    v->state=SL_SAIL;v->event=v->log=0;
+    v->state=SL_SAIL;v->event=delay;v->log=0;
 }
 static int escape_chance(const Vessel *v){return 50+(v->type==1?25:0)+(v->mod==2?15:0);}
 static void ship_action(EXSave *s,Vessel *v,int action,char *text){

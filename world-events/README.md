@@ -1,5 +1,7 @@
 ﻿# 신규 전역 이벤트 자체 작성 소스
 
+월드맵의 선박과 미니맵은 ship_field.c에서 그립니다. hd 폴더의 선박 헤더는 미리 생성했습니다. 원화에서 헤더를 다시 만들려면 본인이 보유한 extracted/Data.pak/steel.pal과 Node.js의 sharp, pngjs를 준비하고 저장소 루트에서 node hd/compile_ships.cjs를 실행하세요.
+
 해상 교역은 shipping.c와 port_ui.c, 항구 간 항로는 sea_routes.py, 선박 그림은 shipping_art.c에서 관리합니다. exchange_ui.c에서 도착 화물을 선택합니다. 육로와 해상은 regional_market.c의 정산 로직을 공유합니다.
 
 

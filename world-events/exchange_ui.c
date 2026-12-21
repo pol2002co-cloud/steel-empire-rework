@@ -23,6 +23,7 @@ typedef struct {
     struct TradeRoute {int city,back,out,home,risk,backrisk,distance;} routes[3];
     int returnCity,returnGood,returnQty,returnProfit;
     int arrived,arrivalMode;
+    u32 sea_clock;
 } Exchange;
 
 static void port_board(u32 parent,EXSave *s,u32 t,int selected);
@@ -552,6 +553,10 @@ static void TC xb_mouse(u32 d,u32 event){
 }
 static void TC xb_tick(u32 d){
     Exchange *b=(Exchange *)V(d+0x3c);
+    if(b->ledger==40){
+        NoticeApi api;
+        if(notice_api(&api))b->sea_clock=api.ticks();
+    }
     u32 keys=V(0x487f3c);
     if(keys&&V(d+0x28)&&!V(0x4880e0)&&((T2)0x406390)(keys,27,1)){
         V(d+0x2c)=b->ticket?XB_NO:XB_CLOSE;V(d+0x28)=0;

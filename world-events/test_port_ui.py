@@ -43,8 +43,9 @@ def check(u,s,a,trade):
     # Commissioned vessel may trade normally, without a carrier army.
     cargo=(430,425,111,'launched')
     buy=(450,365,118,'cargo-wine')
-    trade(dock,cargo,buy,(400,275,18,'cargo-cancel'),back,close)
-    assert not any(wine())
+    before_preview=ship(),funds()
+    trade(dock,(70,113,136,'chart'),(70,113,136,'preview'),cargo,buy,(400,275,18,'cargo-cancel'),back,close)
+    assert not any(wine()) and (ship(),funds())==before_preview
     cash=funds()[0]
     trade(dock,cargo,buy,yes,(475,425,113,'cargo-loaded'),back,close)
     basis,qty,source=wine()

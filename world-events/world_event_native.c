@@ -729,7 +729,7 @@ static u32 world_contract_menu(u32 parent){
 static void field_guide(u32 parent);
 static u32 router(u32 parent){
  char board[72];int pending=0,active=0,ready=0;
- const char *route[]={"본편 사건 / 진행과 조건",board,"도시 찾기 / 공연 · 행사 · 저장","해외 파견 / 유적 · 설계도","다음 목표 / 제국 · 포로 · 연구"};int ans;
+ const char *route[]={"본편 사건 / 진행과 조건",board,parent&&V(parent)==0x461954&&V(parent+0x38)?"도시·선박 찾기 / 공연 · 행사 · 저장":"도시 찾기 / 공연 · 행사 · 저장","해외 파견 / 유적 · 설계도","다음 목표 / 제국 · 포로 · 연구"};int ans;
  if(!parent||(V(parent)!=0x462738&&V(parent)!=0x461954))return 1;
  for(int i=0;i<3;i++){
         u32 *c=card(i);
@@ -746,7 +746,7 @@ field_guide(parent);return 1;
 }
  if(ans==0)return 0;
  if(ans==2){
-    const char *tools[]={"도시/주둔군 찾기","민간군단 자동 공연","연간 행사표","저장/불러오기","닫기"};
+    const char *tools[]={V(parent)==0x461954&&V(parent+0x38)?"도시/주둔군/선박 찾기":"도시/주둔군 찾기","민간군단 자동 공연","연간 행사표","저장/불러오기","닫기"};
     if(G(19)!=0){message(parent,"본편 대화가 끝난 뒤 작전 수첩을 여세요.");return 1;}
     switch(scene_select(parent,ART_ROUTE,tools,5)){
     case 0: field_notebook(parent);break;

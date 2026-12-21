@@ -73,6 +73,25 @@ def routes():
     return lanes
 
 
+def berths():
+    """Secondary moorings. Each has a clear approach to the port's main buoy."""
+    sea = water()
+    for x,y in XY:
+        p = 240*y+x
+        options = []
+        for dy in range(-3,4):
+            for dx in range(-3,4):
+                q = p + 240*dy + dx
+                if max(abs(dx),abs(dy)) < 2 or q not in sea or not visible(sea,p,q):
+                    continue
+                clear = sum(q+d in sea for d in (-1,1,-240,240))
+                options.append((pixels(p,q),-clear,q))
+        options.sort()
+        a = options[0][2]
+        b = next(q for _,_,q in options if max(abs(q%240-a%240),abs(q//240-a//240)) >= 2)
+        yield a,b
+
+
 def header():
     lanes = routes()
     offsets = [0]
@@ -84,6 +103,7 @@ def header():
     return ('#define SEA_PORTS %d\n' % len(PORTS)
             + 'static const unsigned char ports[SEA_PORTS]={' + ','.join(map(str, PORTS)) + '};\n'
             + 'static const unsigned char sea_xy[SEA_PORTS][2]={' + pairs(XY) + '};\n'
+            + 'static const unsigned short sea_berth[SEA_PORTS][2]={' + pairs(berths()) + '};\n'
             + 'static const unsigned short sea_offsets[]={' + ','.join(map(str, offsets)) + '};\n'
             + 'static const unsigned short sea_nodes[][2]={\n' + ',\n'.join(map(pairs, lanes)) + '\n};\n'
             + r"""

@@ -97,7 +97,7 @@ static void dominion_menu(u32 parent,EXSave *s){
  if(s->crown){
     scene_say(parent,80,"다음 작전",s->crown==1?
         "연합 전선에서 포룸 군단으로 여섯 세력을 격파하세요. 승리한 전선은 보복이 멈추고 협약 수비가 시작됩니다.":
-        "수도 공략에서 목표를 골라 전투군단을 보내세요. 세 방어선을 뚫고 주둔하면 영주가 임명됩니다. 다음은 표시된 도시의 수비대를 증원하세요.");
+        "수도에 전투군단을 보낸 뒤 제국 지도에서 다음 공성 시작을 누르세요. 세 방어선을 뚫고 주둔하면 영주가 임명됩니다.");
     return;
  }
     FMT(line,"본거지 %d/3곳 / 포룸 정부청사 %s / 자금 %d만 중 500만 사용. 선포하면 연합 전쟁이 시작됩니다.",held,town(1)&&facility(town(1),3)?"완공":"필요",V(resource(0))/10000);
@@ -235,15 +235,21 @@ static int party_point(EXSave *s,int i,int *x,int *y,int *left,int *duration){
     return road_travel(src,dst,start,end,span-remain,span,0,x,y);
 }
 typedef void (TC *RouteBox)(u32,int,int,int,int,int,int);
+static int ship_mini(const EXSave *s,int slot,int *x,int *y);
+static int ship_field(const EXSave *s,u32 parent,u32 surface);
 EXPORT void SC we_route_map(u32 panel){
  if(!panel||!world()||!MAIN_HWND||V(0x4880e0))return;
  u32 mini=V(panel+0x38),surface=V(panel+0x14);
  if(!surface||!mini||V(mini)!=0x460a6c||V(mini+0x28)!=world())return;
  EXRuntime *rt=exp_get(0);if(!rt)return;
  EXSave *s=&rt->save;int locked=0;
- for(int i=-16;i<8;i++){
-    int x,y;
-    if(i<0){
+ for(int i=-16;i<11;i++){
+    int x,y,ink=0;
+    if(i>=8){
+       ink=ship_mini(s,i-8,&x,&y);
+       if(!ink)continue;
+       x=x/64+(int)V(mini+0x3c);y=y/64+(int)V(mini+0x40);
+    }else if(i<0){
        int slot=i+10;
        if(slot<0){
            if(!we_remnant_position(s,slot+6,&x,&y))continue;
@@ -263,7 +269,7 @@ EXPORT void SC we_route_map(u32 panel){
     if(x<2||y<2||x+2>=(int)V(panel+12)||y+2>=(int)V(panel+16))continue;
     if(!locked){((u32 (TC *)(u32))0x403a70)(surface);locked=1;}
     ((RouteBox)0x403f90)(surface,x-2,y-2,x+2,y+2,0,0);
-    ((RouteBox)0x403f90)(surface,x-1,y-1,x+1,y+1,i<-10?68:i<-2?127:i<0?215:i<3?0xd2:i<6?0xa0:182,0);
+    ((RouteBox)0x403f90)(surface,x-1,y-1,x+1,y+1,i>=8?ink:i<-10?68:i<-2?127:i<0?215:i<3?0xd2:i<6?0xa0:182,0);
  }
  if(locked)((u32 (TC *)(u32))0x403a90)(surface);
 }
@@ -528,7 +534,7 @@ static void route_field(u32 parent,u32 surface){
  if(!camera||!MAIN_HWND)return;
  EXRuntime *rt=exp_get(0);if(!rt)return;
  EXSave *s=&rt->save;
- int locked=0;
+ int locked=ship_field(s,parent,surface);
  /* Flags above strongholds and marching columns. */
  const char *flag[]={" xx           ","xGGx          "," xx xxxxxxx   "," xCxCCCCCCCxxx"," xCxCWCCCWCxx "," xCxCWWWWWCx  "," xCxCCGGGCCxx "," xCxCCCCCCCxxx"," xCxxxxxxxx   "," xGx          "," xGx          "," xGx          "," xxx          "};
  for(int i=0;i<7;i++){

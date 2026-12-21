@@ -52,11 +52,22 @@ def resolve(u,result):
     invoke(u,'we_tick',PARENT)
     assert not r(u,G+81*4)
 
-for k in range(16):
+# Movement alone is a visit. A capital assault is ordered in the imperial atlas.
+for k in range(6,16):
     u,s,city=setup_front(k)
-    if k in (10,12):
-        assert arrive(u,city) and not u.data['battles']
-        continue
+    for crown in (0,1,2):
+        w(u,s+1040,crown)
+        for kind in (0,1,2,3):
+            w(u,army(1)+0x18,kind)
+            u.mem_write(s+4624+k,bytes([kind]))
+            assert arrive(u,city) and arrive(u,city),(city,crown,kind)
+            assert u.data['answers']==[0] and not u.data['battles']
+            assert gates(u,s,k)==kind and not r(u,s+392)
+            assert not u.mem_read(s+1336+k-6,1)[0]
+print('PASS 10 capitals, all four army types, before and after declaration, repeat entry, no siege credit')
+
+for k in range(6):
+    u,s,city=setup_front(k)
     assert not arrive(u,city,1) and not u.data['battles']
     for stage in range(3):
         assert not arrive(u,city) and r(u,s+392)
@@ -67,7 +78,7 @@ for k in range(16):
     assert arrive(u,city) and arrive(u,city)
     assert len(u.data['battles'])==3
     assert len(set(b[1] for b in u.data['battles']))==3
-    if k<6:assert r(u,G+96*4)&(1<<k)
+    assert r(u,G+96*4)&(1<<k)
     print('PASS all 3 gates and peaceful return',city)
 
 u,s,city=setup_front(1)
@@ -98,6 +109,20 @@ w(u,G+94*4,0x43504e31)
 w(u,G+96*4,1)
 assert arrive(u,city) and gates(u,s,0)==3 and not u.data['battles']
 print('PASS locked HQ, native victory credit and old-save occupation')
+
+# Fighting an actual occupier before declaration must not advance a later
+# conquest. Existing victories from a saved campaign stay intact.
+u,s,city=setup_front(6)
+u.mem_write(s+4624+6,b'\x01')
+for crown in (0,1):
+    w(u,s+1040,crown)
+    for a,v in [(enemy,12),(enemy+4,tp(63)),(enemy+8,tp(city)),(enemy+0x14,1),(enemy+0x1c,3)]:w(u,a,v)
+    invoke(u,'we_raid_contact',army(1),enemy)
+    w(u,enemy+8,0)
+    invoke(u,'we_raid_win',enemy)
+    assert gates(u,s,6)==1+crown
+    assert arrive(u,city) and gates(u,s,6)==1+crown and not u.data['battles']
+print('PASS real garrison credit only after declaration, partial siege retained on entry')
 
 u,s,city=setup_front(14)
 w(u,G+10*4,2)

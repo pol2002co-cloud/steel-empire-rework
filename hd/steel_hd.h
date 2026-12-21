@@ -2,9 +2,10 @@
    Match two independent runs in the original indexed backbuffer. No changes to
    the game's drawing commands, palette, input, timing, or save data. */
 #include <stdint.h>
+#include "ship_hd.h"
 #define SH_W 640
 #define SH_H 480
-#define SH_N 1024
+#define SH_N (1024+SH_HULL_COUNT)
 #define SH_HITS 96
 typedef struct {
     int w,h,kind;
@@ -32,30 +33,10 @@ static struct {
 
 static uint32_t sh32(const BYTE *p) { uint32_t v; memcpy(&v,p,4);return v; }
 static unsigned sh_bucket(uint32_t v) {return (v*2654435761u)>>16;}
-static int sh_read(void){
-    WCHAR name[1024];
-    DWORD n=GetModuleFileNameW(NULL,name,1000);
-    if(!n||n>=1000)return 0;
-    WCHAR *end=wcsrchr(name,L'\\');
-    if(!end)return 0;
-    wcscpy(end+1,L"SteelArt.hdp");
-    HANDLE f=CreateFileW(name,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
-    if(f==INVALID_HANDLE_VALUE)return 0;
-    LARGE_INTEGER len;
-    HANDLE map=NULL;
-    if(GetFileSizeEx(f,&len)&&len.QuadPart>=784&&len.QuadPart<=384*1024*1024)
-        map=CreateFileMappingW(f,NULL,PAGE_READONLY,0,0,NULL);
-    CloseHandle(f);
-    if(!map)return 0;
-    const BYTE *p=MapViewOfFile(map,FILE_MAP_READ,0,0,0);
-    CloseHandle(map);
-    if(!p)return 0;
-    sh.file=p;
-    const BYTE *limit=p+(size_t)len.QuadPart;
-    if(memcmp(p,"STEELHD3",8)||sh32(p+12)!=len.QuadPart||sh32(p+8)>SH_N)return 0;
-    sh.count=sh32(p+8);memcpy(sh.palette,p+16,768);p+=784;
-    int k=0;
-    for(int i=0;i<sh.count;i++){
+static const BYTE *sh_entries(const BYTE *p,const BYTE *limit,unsigned count){
+    if(count>SH_N-sh.count)return NULL;
+    int k=2*sh.count,end=sh.count+count;
+    for(int i=sh.count;i<end;i++){
         if(limit-p<24)return 0;
         uint32_t w=sh32(p),h=sh32(p+4),kind=sh32(p+8),rgb=sh32(p+12);
         if(w<8||h<4||w>SH_W||h>SH_H||kind>5||rgb>1)return 0;
@@ -86,7 +67,34 @@ static int sh_read(void){
         }
         p+=24+bytes;
     }
-    if(limit-p!=SH_W*SH_H*32)return 0;
+    sh.count=end;
+    return p;
+}
+static int sh_read(void){
+    WCHAR name[1024];
+    DWORD n=GetModuleFileNameW(NULL,name,1000);
+    if(!n||n>=1000)return 0;
+    WCHAR *end=wcsrchr(name,L'\\');
+    if(!end)return 0;
+    wcscpy(end+1,L"SteelArt.hdp");
+    HANDLE f=CreateFileW(name,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
+    // The fleet is built into the renderer and does not require the optional pack.
+    if(f==INVALID_HANDLE_VALUE)return GetLastError()==ERROR_FILE_NOT_FOUND;
+    LARGE_INTEGER len;
+    HANDLE map=NULL;
+    if(GetFileSizeEx(f,&len)&&len.QuadPart>=784&&len.QuadPart<=384*1024*1024)
+        map=CreateFileMappingW(f,NULL,PAGE_READONLY,0,0,NULL);
+    CloseHandle(f);
+    if(!map)return 0;
+    const BYTE *p=MapViewOfFile(map,FILE_MAP_READ,0,0,0);
+    CloseHandle(map);
+    if(!p)return 0;
+    sh.file=p;
+    const BYTE *limit=p+(size_t)len.QuadPart;
+    if(memcmp(p,"STEELHD3",8)||sh32(p+12)!=len.QuadPart||sh32(p+8)>SH_N-SH_HULL_COUNT)return 0;
+    memcpy(sh.palette,p+16,768);
+    p=sh_entries(p+784,limit,sh32(p+8));
+    if(!p||limit-p!=SH_W*SH_H*32)return 0;
     sh.menu=p;
     return 1;
 }
@@ -108,6 +116,8 @@ static int sh_init(GLuint prog){
     sh.gainLoc=glGetUniformLocation(prog,"SteelGain");
     sh.paperLoc=glGetUniformLocation(prog,"SteelPaper[0]");
     if(sh.enabled<0||sh.art<0||sh.mask<0||sh.gainLoc<0||!sh_read())return 0;
+    const BYTE *end=sh_hulls+sizeof(sh_hulls);
+    if(sh_entries(sh_hulls,end,SH_HULL_COUNT)!=end)return 0;
     glGenTextures(2,sh.tex);
     glActiveTexture(GL_TEXTURE0+2);
     sh_texture(sh.tex[0],SH_W*3,SH_H*3,1);
@@ -185,7 +195,7 @@ static void sh_match(int id,int x,int y,const BYTE *src,int pitch){
             }else if(!sh_same(im->kind,row+i,ref[i],shown))continue;
             /* Keep the native titleplate, version string, labels and hover pixels. */
             if(im->kind==1 && j<104 && i<318 && ref[i]!=63)continue;
-            sh.coverage[row+i]=paper>=0?index+1:im->rgba&&(im->kind!=4||sh.hits[index].training)?255:128;
+            sh.coverage[row+i]=paper>=0?index+1:im->rgba&&(im->kind!=4||sh.hits[index].training||id>=sh.count-SH_HULL_COUNT)?255:128;
             sh.owner[row+i]=index;
         }
     }
@@ -287,6 +297,7 @@ static void sh_palette(const int *pal){
         cur+=(v&255)+((v>>8)&255)+((v>>16)&255);
         base+=sh.palette[3*i]+sh.palette[3*i+1]+sh.palette[3*i+2];
     }
+    if(!sh.file)base=SH_HULL_LUMA;
     sh.gain=base?min(1.f,(float)cur/base):1.f;
 }
 static void sh_draw(void){

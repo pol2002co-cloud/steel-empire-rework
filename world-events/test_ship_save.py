@@ -43,8 +43,20 @@ def check_slots():
         assert bytes(u.mem_read(s, SAVE_BYTES)) == expected
     print('PASS 7256-byte guild, convoy and cargo retained, three ship types and empty fleet isolated across slots')
 
+    # Exactly 65,536 has a zero low word but a valid full basis.
+    high = bytearray(expected)
+    struct.pack_into('<HBB', high, FLEET+VESSEL+40+8*4, 0, 80, 129)
+    files['Steel1.Sav'] = with_payload(files['Steel1.Sav'], high)
+    load(u, 1)
+    assert not r(u,s+SAVE_BYTES+4) and bytes(u.mem_read(s+FLEET,3*VESSEL)) == high[FLEET:]
+    assert save(u, 1) and appendix(files['Steel1.Sav'])[FLEET:] == high[FLEET:]
     # Deliberately valid checksums to test semantic validation on all three ships.
-    for i, offset, value in [(0, 0, 4), (1, 24, 101), (2, 40+8*4, 400 | 5<<16)]:
+    for i, offset, value in [
+        (0, 0, 4), (1, 24, 101), (2, 40+8*4, 400 | 5<<16),
+        (1, 40+8*4, 400 | 5<<16 | 129<<24),    # impossible high basis
+        (1, 40+8*4, 400 | 5<<16 | 65<<24),     # reserved source bit
+        (1, 40+8*4, 400 | 133<<16 | 1<<24),    # larger than max ship
+    ]:
         broken = bytearray(expected)
         struct.pack_into('<I', broken, FLEET+i*VESSEL+offset, value)
         files['Steel1.Sav'] = with_payload(files['Steel1.Sav'], broken)

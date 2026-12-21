@@ -288,32 +288,41 @@ static u32 market_sum(const u32 *items){
     for(int i=0;i<GOODS;i++)sum+=items[i];
     return sum;
 }
+/* Preserve v0.40's 4-byte lots. City IDs are <=62, so a full ship can
+   store bit 16 of its exact purchase basis in bit 7 of source. Land lots
+   never reach that threshold. Bit 6 stays reserved and fails ID checks. */
+static int lot_origin(const CargoLot *l){return l->source&127;}
+static int lot_cost(const CargoLot *l){return l->cost+((l->source&128)<<9);}
+static int lot_basis(const CargoLot *l,int q){return l->units?lot_cost(l)*q/l->units:0;}
+static void write_lot(CargoLot *l,int origin,int units,int cost){
+    l->cost=(u16)cost;l->units=units;
+    l->source=units?origin|((cost>>16)<<7):0;
+}
 /* Both a docked ship and a stationed army use the same treasury, lot
    arithmetic, local demand, regional fame and monthly statement. */
 static int settle_lot(EXSave *s,u32 t,CargoLot *l,int free,int g,int buy,int price,int q){
-    if(q<1||q>72||g<0||g>=GOODS||(buy&&!market_stock(t,g))||price!=quotation(s,t,g,buy))return 0;
+    if(q<1||q>132||g<0||g>=GOODS||(buy&&!market_stock(t,g))||price!=quotation(s,t,g,buy))return 0;
     u32 total=100*price*q;
     if(buy){
-        if(q>free||V(resource(0))<total)return 0;
+        int cost=lot_cost(l)+price*q;
+        if(q>free||q+l->units>132||cost>131071||V(resource(0))<total)return 0;
         V(resource(0))-=total;
-        l->cost+=price*q;
         /* Topping up resets the whole lot's origin for fame purposes. */
-        l->source=V(t+4);l->units+=q;
+        write_lot(l,V(t+4),l->units+q,cost);
     }else{
         if(q>l->units)return 0;
-        u32 month=trade_month(),income=price*q,basis=l->cost*q/l->units;
+        u32 month=trade_month(),income=price*q,basis=lot_basis(l,q);
         struct TradeMonth *m=&s->ledger[(month-1)%2];
         if(m->month==month&&(market_sum(m->units)>~0u-q||
            market_sum(m->income)>~0u-income||market_sum(m->basis)>~0u-basis))return 0;
         if(!exp_credit(total,0,0))return 0;
         if(m->month!=month){memset(m,0,sizeof(*m));m->month=month;}
         m->units[g]+=q;m->income[g]+=income;m->basis[g]+=basis;
-        if(income>basis&&l->source!=V(t+4)){
+        if(income>basis&&lot_origin(l)!=V(t+4)){
             int room=1023-guild_fame(s);
             s->guilds+=(u32)(q<room?q:room)<<22;
         }
-        l->cost-=basis;
-        l->units-=q;if(!l->units)memset(l,0,sizeof(*l));
+        write_lot(l,lot_origin(l),l->units-q,lot_cost(l)-basis);
     }
     traded(s,t,g,buy?q:-q);
     return 1;

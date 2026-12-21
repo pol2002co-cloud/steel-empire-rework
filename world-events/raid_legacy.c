@@ -42,7 +42,7 @@ EXPORT void SC we_raid_contact(u32 player,u32 foe){
     /* The native battle detaches a defeated garrison before we_raid_win. */
     if(rt&&V(foe+8)){
         int k=siege_index(V(foe+8));
-        if(k>=0){rt->siege_foe=foe;rt->siege_native=k;}
+        if(k>=0&&(k<6||rt->save.crown)){rt->siege_foe=foe;rt->siege_native=k;}
     }
     u32 home=V(foe+4),id=V(home+4);
     int group=raid_faction(id);

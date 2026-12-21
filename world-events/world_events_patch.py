@@ -283,6 +283,7 @@ def emit(put, asm, address, patch, journal, build_dir=None, read=None):
         (ROOT/"imperial_atlas.c").read_text(encoding="utf-8"),
         (ROOT/"shipping.c").read_text(encoding="utf-8"),
         (ROOT/"shipping_art.c").read_text(encoding="utf-8"),
+        (ROOT/"ship_field.c").read_text(encoding="utf-8"),
         (ROOT/"port_ui.c").read_text(encoding="utf-8"),
         EXPEDITION_SOURCE,
     )))
@@ -293,6 +294,7 @@ def emit(put, asm, address, patch, journal, build_dir=None, read=None):
     (build/"trade_icons.h").write_text(goods_header(),encoding="ascii")
     from command_icons import header as icon_header
     (build/"command_icons.h").write_text(icon_header(),encoding="ascii")
+    (build/"ship_rows.h").write_bytes((ROOT.parent/"hd/ship_rows.h").read_bytes())
     (build/"sea_routes.h").write_text(__import__("sea_routes").header(),encoding="ascii")
     (build/"imperial_map.h").write_text(__import__("imperial_map").header(),encoding="ascii")
     header_path = build/"world_event_generated.h"

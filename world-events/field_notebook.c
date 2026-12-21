@@ -182,6 +182,34 @@ static void field_market_report(u32 parent,u32 t){
         scene_say(parent,(model>=6&&model<=16)?ART_TANK_DEALER:ART_AIR_DEALER,(const char *)(t+0x14),line);
     }
 }
+static int field_focus(u32 parent,int x,int y){
+    if(V(parent)!=0x461954||!V(parent+0x38))return 0;
+    typedef void (TC *WorldMessage)(u32,u32,int,int);
+    /* Same scroll message and viewport offsets as a minimap left-click. */
+    ((WorldMessage)0x41c070)(parent,0x1388,x-10,y-5);
+    return 1;
+}
+static int ship_pose(const struct Vessel *,int,int *,int *,int *,int *);
+static const char *ship_status(const struct Vessel *);
+static int field_ships(u32 parent){
+    EXRuntime *rt=exp_get(0);
+    int slots[3],count=0,x,y,dx,dy;
+    char rows[3][96];const char *opts[4];
+    if(rt&&!rt->warning)for(int i=0;i<3;i++){
+        const struct Vessel *v=rt->save.fleet+i;
+        if(!ship_pose(v,i,&x,&y,&dx,&dy))continue;
+        FMT(rows[count],"%d호선 / %s / %s%s",i+1,ship_status(v),town_name(v->dest?v->dest:v->port),v->dest?"행":"");
+        opts[count]=rows[count];slots[count++]=i;
+    }
+    if(!count){message(parent,"정박하거나 항해 중인 선박이 없습니다. 항구에서 선박을 건조하세요.");return 0;}
+    opts[count]="뒤로";
+    int choice=scene_select(parent,ART_ROUTE,opts,count+1);
+    if(choice<0||choice>=count)return 0;
+    int slot=slots[choice];
+    rt=exp_get(0);
+    if(!rt||rt->warning||!ship_pose(rt->save.fleet+slot,slot,&x,&y,&dx,&dy))return 0;
+    return field_focus(parent,x/32,y/32);
+}
 static int field_destination(u32 parent,int id,int military){
     u32 t=town(id),actor=town_actor(id);char text[220];
     if(!t||!actor)return 0;
@@ -206,21 +234,18 @@ static int field_destination(u32 parent,int id,int military){
         if(choice==0){const char *roster[]={"군단/지휘관","군단 소속 대원","도시 대기 영웅/용병","뒤로"};int r=scene_select(parent,ART_GARRISON,roster,4);if(r==2)field_reserve(parent,t);if(r==1)field_people(parent,t);if(r==0 && field_garrison(parent,t))return 1;continue;}
         if(choice==1)return order_city_move(parent,id,military,0,0);
         if(choice==3){field_market_report(parent,t);continue;}
-        if(choice==4&&on_map){
-            typedef void (TC *WorldMessage)(u32,u32,int,int);
-            /* Same scroll message and viewport offsets as a minimap left-click. */
-            ((WorldMessage)0x41c070)(parent,0x1388,(int)V(actor+0x34)-10,(int)V(actor+0x38)-5);
-            return 1;
-        }
+        if(choice==4&&on_map)return field_focus(parent,V(actor+0x34),V(actor+0x38));
         return 0;
     }
 }
 static int field_city(u32 parent,int id){return field_destination(parent,id,0);}
 static void field_notebook(u32 parent){
     for(;;){
-        const char *modes[]={"도시명으로 찾기","수송/탈환/전역 목표 도시","주둔군별 찾기","공항이 있는 도시","닫기"};
+        int on_map=V(parent)==0x461954&&V(parent+0x38);
+        const char *modes[]={"도시명으로 찾기","수송/탈환/전역 목표 도시","주둔군별 찾기","공항이 있는 도시",on_map?"내 선박 찾기 / Esc 닫기":"닫기"};
         const int filters[]={FIELD_ALL,FIELD_CONTRACT,FIELD_FRIENDLY,FIELD_AIRPORT};
         int choice=scene_select(parent,ART_ROUTE,modes,5);
+        if(choice==4&&on_map){if(field_ships(parent))return;continue;}
         if(choice<0||choice>=4)return;
         int filter=filters[choice];
         if(filter==FIELD_FRIENDLY){

@@ -256,7 +256,7 @@ static const char *cmd_hint(int page,int index){
     if(index>=0&&page>=1&&page<=3)return help[page][index];
     if(page==HEADQUARTERS)return "해방 필요를 고르면 남은 도시와 출격 경로가 열립니다.";
     if(page==REALM){
-        static const char *const clues[]={"본거지 3곳 · 포룸 정부청사 · 500만 겔더","연합군을 격파하고 전리품을 확보하세요.","원하는 군단을 골라 전리품을 전달하세요.","수도를 돌파한 뒤 지휘관이 있는 전투군단을 주둔시키세요.","통치 화면을 닫습니다."};
+        static const char *const clues[]={"본거지 3곳 · 포룸 정부청사 · 500만 겔더","연합군을 격파하고 전리품을 확보하세요.","원하는 군단을 골라 전리품을 전달하세요.","수도에 전투군단을 주둔시킨 뒤 제국 지도에서 공성을 시작하세요.","통치 화면을 닫습니다."};
         return index<0?"4 수도 공략에서 다음 목표와 남은 공성을 확인하세요.":clues[index];
     }
     if(page==EXCHANGE){

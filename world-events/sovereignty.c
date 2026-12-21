@@ -231,8 +231,7 @@ static const char *lord_name(u32 t){
     u32 p=t?V(t+0xa0):0;
     return p&&*(unsigned char*)(p+0x18)?(const char*)(p+0x18):"공석";
 }
-/* Native formations fight first. Only the unopposed branch launches these
-   reserve waves. Store won gates only; a retreat cannot cost previous wins. */
+/* Native formations fight first. Store won gates only, even on retreat. */
 static int siege_index(u32 t){
     if(!t)return -1;
     u32 id=V(t+4);
@@ -311,10 +310,10 @@ static int siege_report(u32 parent,EXRuntime *rt){
 static int guide_blockers(int faction,unsigned char *ids);
 EXPORT u32 SC we_siege_arrive(u32 parent,u32 a,u32 t){
     if(!a||V(a)!=1||V(a+0x18)>=3)return 0;
-    int k=siege_index(t);
-    /* Caranto and Eposos have dedicated, story-owned garrisons. */
-    if(k<0||k==10||k==12)return 0;
-    if(k>=6&&(nation_script(k-6)||(k==14&&G(10)!=10)))return 0;
+    /* Only mercenary headquarters resist an unopposed arrival.
+       Capital sieges are ordered through national_council after declaration. */
+    int k=t?raid_faction(V(t+4)):-1;
+    if(k<0)return 0;
     EXRuntime *rt=exp_get(1);
     if(!rt)return 1;
     EXSave *s=&rt->save;
@@ -322,7 +321,7 @@ EXPORT u32 SC we_siege_arrive(u32 parent,u32 a,u32 t){
     if(!combat_ready()||(G(82)&AUTO_BUSY))return 1;
     G(82)|=AUTO_BUSY;
     unsigned char ids[62];
-    if(k<6&&guide_blockers(k,ids))
+    if(guide_blockers(k,ids))
         message(parent,"이 용병단의 점령 도시부터 해방하세요. F8 > 다음 목표 > 제국 > 본거지에서 찾을 수 있습니다.");
     else siege_launch(parent,rt,k,a);
     G(82)&=~AUTO_BUSY;
@@ -351,7 +350,7 @@ static void national_council(u32 parent,EXRuntime *rt,int i){
     }
     u32 a=national_commander(t);
     if(!realm_clear(s,t,i)||!a||!appointed_leader(a)){
-        FMT(line,"%s에 전투군단을 보내세요. %s. 승리 후 입성해 주둔해야 영주를 임명할 수 있습니다.",
+        FMT(line,"%s에 전투군단을 보내세요. %s. 도착 후 제국 지도에서 수도를 선택해 공성을 시작하세요.",
             town_name(r->capital),!realm_clear(s,t,i)?"주둔 중인 적부터 격파하세요":siege_next(s,i+6));
         scene_say(parent,ART_GARRISON,r->title,line);
         const char *act[]={"수도로 출격","닫기"};

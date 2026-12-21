@@ -88,7 +88,18 @@ def responses(u,s,a,trade):
     cash=r(u,CASH[0])
     choose(0,'storm')
     wait_due=r(u,p+16)
-    assert r(u,p+20)==SAIL and r(u,p+24)==100 and not r(u,p+32) and wait_due==START+48
+    assert r(u,p+20)==SAIL and r(u,p+24)==100 and r(u,p+32)==24 and wait_due==START+48
+    # Waiting through a storm does not reset the route, trigger a second event,
+    # or wear the hull for the 24 hours at anchor.
+    tick(u, START+24)
+    assert save(u, 1)
+    load(u, 1)
+    assert r(u,p+20)==SAIL and r(u,p+32)==24 and r(u,p+16)==wait_due
+    tick(u, wait_due-1)
+    assert r(u,p+20)==SAIL and r(u,p+32)==24
+    tick(u, wait_due)
+    assert r(u,p+20)==DOCK and not r(u,p+32) and r(u,p+24)==97
+    w(u,HOURS,START+12)
     place(u,p,STORM,2)
     choose(1)
     assert r(u,p+20)==SAIL and r(u,p+24)==82 and wait_due-r(u,p+16)==24
@@ -135,13 +146,17 @@ def responses(u,s,a,trade):
         assert cargo(u,p)==((240,3,1) if lose else (400,5,1))
         assert r(u,p+20)==SAIL and r(u,p+24)==(88 if lose else 100)
         assert r(u,p+16)==START+(30 if lose else 24)
+        assert r(u,p+32)==(6 if lose else 0)
     place(u,p,PIRATE,80,hp=3)
     choose(0)
     assert r(u,p+20)==SAIL and r(u,p+24)==1 and cargo(u,p)==(240,3,1)
-    assert r(u,p+16)==START+36
+    assert r(u,p+16)==START+36 and r(u,p+32)==12
     print('PASS storm delay vs damage, fee refusal and settlement, saved cannon battle and bounty once, escape outcomes and emergency retreat')
 
 
 if __name__=='__main__':
     voyages()
-    main(Path('../checks/040-preview'),extra=responses)
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--preview',type=Path)
+    main(parser.parse_args().preview,extra=responses)
