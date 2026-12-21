@@ -2,7 +2,9 @@
 
 [최신 릴리스](https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues) · [항해 가이드](docs/harbor.md)
 
-원본 게임 보유자용 누적 패치입니다. 처음 설치할 때는 **[PatchOnly.zip](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.40.0/SteelEmpire-Rework-v0.40.0-PatchOnly.zip)**만 받으세요. 압축을 모두 풀고 게임과 런처를 종료한 뒤 `Install-Patch.cmd`를 실행합니다. 자동 업데이트를 지원하는 기존 런처에서는 **업데이트 확인**을 누르세요.
+이 문서는 v0.40.0 소스 기준입니다. 배포 시점에 따라 [최신 릴리스](https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest)의 버전이 다를 수 있습니다. 해상 교역은 v0.40.0 이상에 포함됩니다.
+
+원본 게임을 보유한 분은 릴리스 목록에서 원하는 버전의 **PatchOnly.zip**을 받으세요. 압축을 모두 풀고 게임과 런처를 종료한 뒤 `Install-Patch.cmd`를 실행합니다. 자동 업데이트를 지원하는 기존 런처에서는 **업데이트 확인**을 누르세요.
 
 ### 항구에서 첫 교역 시작하기
 
@@ -11,7 +13,7 @@
 - 빈 배로 **추천 항로 찾기 → 추천 상품 5개 보기 → 선박에 매입 → 확정**을 누릅니다. **항로 지도로 → 출항 준비 → 확정**을 누르고 교역소를 닫으면 항해가 시작됩니다.
 - 해적을 만나면 함포 사격, 회피 사격, 협상, 도주를 선택합니다. 폭풍을 만나면 피항하거나 강행합니다. 입항한 배의 화물은 직접 판매하세요.
 
-[화면으로 보는 항해 가이드](https://github.com/pol2002co-cloud/steel-empire-rework/blob/v0.40.0/docs/harbor.md)
+[화면으로 보는 항해 가이드](docs/harbor.md)
 
 ### v0.32.1 이후 누적 변경
 
