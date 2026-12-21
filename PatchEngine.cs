@@ -11,29 +11,6 @@ public static class PatchEngine {
  public static string Hash(byte[] b){using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(b)).Replace("-","").ToLowerInvariant();}
  static int Num(object o){return Convert.ToInt32(o);}
  static Dictionary<string,object> Obj(object o){return (Dictionary<string,object>)o;}
- static byte[] Apply(byte[] original,Dictionary<string,object> d){
-  if(Hash(original)!=(string)d["source_sha256"])throw new InvalidDataException("Unsupported original file.");
-  int length=Num(d["length"]);if(length<original.Length||length>16000000)throw new InvalidDataException("Invalid delta length.");
-  if(d.ContainsKey("insert_at")){
-   int at=Num(d["insert_at"]), count=Num(d["insert_length"]);
-   if(at<0||at>original.Length||count<1||count>length-original.Length)throw new InvalidDataException("Invalid insertion.");
-   byte[] shifted=new byte[original.Length+count];
-   Buffer.BlockCopy(original,0,shifted,0,at);
-   Buffer.BlockCopy(original,at,shifted,at+count,original.Length-at);
-   original=shifted;
-  }
-  byte[] result=new byte[length];Buffer.BlockCopy(original,0,result,0,original.Length);
-  int end=0;
-  foreach(object entry in (IEnumerable)d["xor"]){
-   var row=(IList)entry;int offset=Num(row[0]);byte[] value=Convert.FromBase64String((string)row[1]);
-   if(offset<end||offset>original.Length-value.Length)throw new InvalidDataException("Invalid XOR range.");
-   for(int i=0;i<value.Length;i++)result[offset+i]^=value[i];end=offset+value.Length;
-  }
-  byte[] tail=Convert.FromBase64String((string)d["append"]);
-  if(tail.Length!=length-original.Length)throw new InvalidDataException("Invalid append length.");
-  Buffer.BlockCopy(tail,0,result,original.Length,tail.Length);
-  if(Hash(result)!=(string)d["target_sha256"])throw new InvalidDataException("Reconstructed file failed verification.");return result;
- }
  static byte[] Expand(byte[] original,Dictionary<string,object> d,byte[] changes) {
   if(Hash(original)!=(string)d["source_sha256"])throw new InvalidDataException("Unsupported original resource.");
   int length=Num(d["length"]),offset=Num(d["offset"]),at=Num(d["insert_at"]),count=Num(d["insert_length"]);
@@ -68,13 +45,13 @@ public static class PatchEngine {
  public static void Generate(string game,string originalExe,string manifestPath,string stage){
   var js=new JavaScriptSerializer();js.MaxJsonLength=16000000;
   var manifest=js.Deserialize<Dictionary<string,object>>(File.ReadAllText(manifestPath,Encoding.UTF8));
-  byte[] engine=Apply(File.ReadAllBytes(originalExe),Obj(manifest["engine"]));
   var archives=new Dictionary<string,byte[]>();
   foreach(var entry in Obj(manifest["archives"])){
    byte[] b=File.ReadAllBytes(Path.Combine(game,entry.Key));if(Hash(b)!=(string)entry.Value)throw new InvalidDataException("Unsupported original archive: "+entry.Key);archives[entry.Key]=b;
   }
   var changes=File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(manifestPath),"patch.delta"));
   if(Hash(changes)!=(string)manifest["changes_sha256"])throw new InvalidDataException("Resource patch checksum failed.");
+  byte[] engine=Expand(File.ReadAllBytes(originalExe),Obj(manifest["engine"]),changes);
   var files=new List<KeyValuePair<string,byte[]>>();byte[] templates=null;
   foreach(object value in (IEnumerable)manifest["entries"]){var d=Obj(value);string name=(string)d["name"];
    byte[] source=Extract(archives[(string)d["archive"]],name);

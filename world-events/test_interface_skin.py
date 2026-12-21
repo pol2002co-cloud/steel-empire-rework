@@ -1,6 +1,8 @@
 """Independently compare display structures and all frame masks against the base game."""
 from archive import *
 from interface_skin import SCENE_FILES,MAP_UI
+from inspect_ui29 import read
+from test_forum_art import verify_map
 import struct,pefile,hashlib,re,json
 def assets(b,names):
  d={}
@@ -40,6 +42,32 @@ def check(old,new):
    assert new[j]==old[j]==int(y==h-1) and x<=w
   changed+=int(count!=0)
  return total,changed
+
+def check_buttons(hud,continuation):
+ panel,normal,active,*keys=read(hud)
+ assert normal.size==active.size==(48,24) and normal.tobytes()!=active.tobytes()
+ # Native controls at (544,8) and (525/579,30+17n). Ignore the panel's transparent top edge.
+ plate=panel.crop((544,8,592,32)).tobytes()
+ assert all(v==0 or v==u for v,u in zip(plate,normal.tobytes()))
+ for button in (normal,active):
+  assert button.crop((0,22,48,24)).getextrema()==(94,94)
+ for i,key in enumerate(keys[:20]):
+  left,top,right,bottom=key.getbbox()
+  # The 32x32 source is centered in a 32x15 button, starting nine pixels above it.
+  assert 0<=left<right<=32 and 9<=top<bottom<=24
+  x=525+54*((i//2)%2);y=30+17*(i//4)
+  assert panel.crop((x,y,x+32,y+14)).getextrema()==(94,94)
+  # Both native glyph states must fit between the bevels, including HOME.
+  assert panel.crop((x-1,y+2,x,y+14)).getextrema()==(154,154)
+  assert panel.crop((x+32,y+2,x+33,y+14)).getextrema()==(95,95)
+  assert panel.crop((x,y+14,x+32,y+15)).getextrema()==(91,91)
+ page,*slots=read(continuation)
+ for i in range(6):
+  y=120+40*i
+  assert page.crop((104,y,520,y+32)).tobytes()==slots[i].tobytes()
+ assert page.crop((248,376,448,400)).tobytes()==slots[6].tobytes()
+ print('PASS menu, ten shortcuts, six load slots and back button align with native controls')
+
 m=json.loads(Path("manifest.json").read_text('utf8'))
 new=Path('package/SteelEmpire.exe').read_bytes()
 assert hashlib.sha256(new).hexdigest()==m['output_sha256']
@@ -51,16 +79,12 @@ for id,r in resources(old).items():
  print('PASS PE sprites',id,c,'changed of',n)
 names=SCENE_FILES|MAP_UI
 new=assets(Path('package/patch104.pak').read_bytes(),names)
+check_buttons(ui[168],new['continue.spr'])
 old={}
 for arc in ('Bg','Data','MiniGame','Map'):old.update(assets((SRC/(arc+'.pak')).read_bytes(),names))
-assert len(new)==32 and new.keys()==old.keys()==names==set(m['ui']['scenes'])
+assert len(new)==37 and new.keys()==old.keys()==names==set(m['ui']['scenes'])
 for n,d in old.items():
  t=new[n];assert len(d)==len(t) and d!=t,n
  if n in SCENE_FILES:check(d,t);continue
- assert t[:67]==d[:67]
- if n!='시작메뉴.map':assert t[307267:]==d[307267:]
- else:
-  a=[x.start() for x in re.finditer(b'_RLE',d)]
-  assert len(a)==4 and a==[x.start() for x in re.finditer(b'_RLE',t)]
-  for off in a:assert check(d[off:],t[off:])==(11,11)
-print('PASS 26 themed SPRs; 6 map menus; main menu 44 action frames; original dimensions and transparent runs preserved')
+ verify_map(n,d,t)
+print('PASS 26 themed SPRs; 11 maps; original dimensions, object records and transparent runs preserved')

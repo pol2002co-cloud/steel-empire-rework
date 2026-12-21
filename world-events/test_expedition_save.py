@@ -96,7 +96,9 @@ def setup_io(u):
   elif pc==0x4500e6:
    # The existing fixture has already returned this cdecl function.
    q['freed'].append(r(u,u.reg_read(UC_X86_REG_ESP)))
- u.hook_add(UC_HOOK_CODE,boundary)
+ for pc in (GETPROC,BOX,APPFUNC,*FILE_APIS.values(),0x4502b6,0x405720,0x4502c9,
+            0x446760,0x435240,0x449600,0x447e90,0x4226c0,0x4500f1,0x4500e6):
+  u.hook_add(UC_HOOK_CODE,boundary,begin=pc,end=pc)
  return u
 
 def snapshot(u):
@@ -155,7 +157,7 @@ checks+=1
 # Open both features from the actual office menu. A retreat allows a retry.
 u=ready_save(heroes=1,generics=0,level=99);s=state(u);w(u,PARENT+0x50,tp(1))
 office=0x13a8000;w(u,office+4,tp(1));w(u,office+8,1);w(u,office+12,1)
-u.data['answers']=[1,3,0,0,1,2,0];u.data['default_answer']=-1
+u.data['answers']=[1,3,0,0,0,1,2,0];u.data['default_answer']=-1
 assert invoke(u,'we_building_services',PARENT,office) and not u.data['answers']
 assert r(u,HEROES+0x38)==10 and r(u,HEROES+0x48)==1
 w(u,s+340,3);w(u,s+344,25);w(u,s+348,87)
@@ -314,3 +316,27 @@ assert save(u)==1
 load(u)
 assert r(u,state(u)+1012)==6657 and r(u,state(u)+632)==25
 print('PASS next destination preserved through integrated save and load')
+
+# A queued automatic study belongs to its own save, not to the process.
+u=ready_save()
+s=state(u)
+w(u,CASH[0],300000)
+w(u,PARENT+0x50,tp(1))
+assert save(u,1)
+u.data['answers']=[1,1,0,3,1]
+w(u,tp(1)+0x53000+16*0x300+4,tp(1))
+assert invoke(u,'we_building_services',PARENT,tp(1)+0x53000+16*0x300)
+assert not u.data['answers'] and r(u,s+1272)&64
+assert save(u,0)
+load(u,1)
+assert not r(u,state(u)+1272)&64 and r(u,CASH[0])==300000
+load(u,0)
+s=state(u)
+assert r(u,s+1272)&64 and r(u,CASH[0])==200000
+advance(u,5)
+assert r(u,s+492)==1 and r(u,s+540)==1 and not r(u,CASH[0])
+assert save(u,0)
+load(u,0)
+advance(u,7)
+assert r(u,state(u)+492)==2 and not r(u,state(u)+540) and not r(u,CASH[0])
+print('PASS chain research save/reload, slot isolation and no double billing')

@@ -15,7 +15,7 @@ def icon(name, side):
         return sheet.crop((left,top,right,top+right-left)).convert("RGB").resize(
             (side,side), Image.Resampling.LANCZOS)
 
-def research_cards(size):
+def research_cards(size,scale=1):
     cards = [(("1", "wages"), ("2", "marine"), ("3", "repair"), ("5", "network")),
              (("1", "license"), ("2", "network"))]
     cards.extend(((("", name),) for name in ICON_NAMES))
@@ -33,4 +33,16 @@ def research_cards(size):
             if number:
                 draw.rectangle((x-2,y-2,x+12,y+13),fill="#161e24",outline="#a28a63")
                 draw.text((x+2,y),number,font=ImageFont.load_default(),fill="#f9df9e")
-        yield panel
+        if scale==1:
+            yield panel
+            continue
+        # In HD mode let the game supply the exact index labels and borders.
+        texture=Image.new("RGBA",tuple(t*scale for t in size))
+        for i,(number,name) in enumerate(items):
+            side=64 if len(items)>1 else 96
+            x=(54+(i%2)*108 if len(items)>1 else size[0]//2)-side//2
+            y=(42+(i//2)*82 if len(items)==4 else size[1]//2)-side//2
+            texture.paste(icon(name,side*scale),(x*scale,y*scale))
+            if number:
+                ImageDraw.Draw(texture).rectangle((x*scale,y*scale,(x+13)*scale-1,(y+14)*scale-1),(0,0,0,0))
+        yield texture

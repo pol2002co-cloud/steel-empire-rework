@@ -8,7 +8,7 @@ import hashlib,json,datetime
 KEY='SteelEmpireRework.Expeditions.0130'
 PEOPLE=0x1400000;MASTERS=PEOPLE;WAITING=PEOPLE+0x100;HEROES=PEOPLE+0x1000;GENERICS=PEOPLE+0x10000
 CTX=PEOPLE+0x9000;THREAD=0x13c7000
-SAVE_BYTES=3456;RUN=24;VISIT=216
+SAVE_BYTES=7664;RUN=24;VISIT=216
 checks=0
 
 def ring(u,head,persons,nodes):
@@ -37,7 +37,8 @@ def ready(heroes=5,generics=25,level=20,skill=40):
   elif pc==0x414fc0:
    p=r(u,u.reg_read(UC_X86_REG_ESP)+4);u.exp_awards.append((p,r(u,p+0x4c)))
   elif pc==0x438a80:ret(u,4)
- u.hook_add(UC_HOOK_CODE,boundaries)
+ for pc in (0x450452,0x45290b,0x414fc0,0x438a80):
+  u.hook_add(UC_HOOK_CODE,boundaries,begin=pc,end=pc)
  w(u,THREAD+0x14,0xabcde123)
  hp=[HEROES+i*0x500 for i in range(heroes)];gp=[GENERICS+i*0x500 for i in range(generics)]
  for i,p in enumerate(hp):person(u,p,30+i,3,3,level,skill)

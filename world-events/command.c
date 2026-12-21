@@ -72,7 +72,8 @@ static int edit_guard(u32 parent,unsigned char *plan){
      int i=base+j;FMT(names[j],"%d. %s%s",i+1,i?"":"지휘관 / ",legacy_jobs[guard_job(plan,i)]);opts[j]=names[j];
    }
    opts[count]="다음 대원";opts[count+1]="저장 / 일괄 / 취소";
-   int pick=scene_select(parent,82,opts,count+2);
+   int roles[3];for(int j=0;j<count;j++)roles[j]=guard_job(plan,base+j);
+   int pick=roster_jobs(parent,82,opts,count+2,roles,count,"수비대 편성 / 지휘관과 대원");
    if(pick<0)return 0;
    if(pick==count){base=base+count>=31?0:base+count;continue;}
    int all=0;
@@ -88,7 +89,8 @@ static int edit_guard(u32 parent,unsigned char *plan){
      const char *jobs[5];int n=start==7?1:3;
      for(int i=0;i<n;i++)jobs[i]=legacy_jobs[start+i];
      jobs[n]="다음 병과";jobs[n+1]="돌아가기";
-     int k=scene_select(parent,82,jobs,n+2);
+     int roles2[3]={start,start+1,start+2};
+     int k=roster_jobs(parent,82,jobs,n+2,roles2,n,all?"수비대 전체 병과":base+pick?"수비대 대원 선택":"수비대 군단장 선택");
      if(k==n){start=start==7?1:start+3;continue;}
      if(k<0||k>=n)break;
      for(int i=0;i<31;i++)if(all||i==base+pick){
@@ -116,6 +118,37 @@ static void guard_plan(u32 parent,EXSave *s,u32 c){
  V(resource(0))-=100000;s->tactics[c]=mode;
  if(mode==4)memcpy(s->guards[c],draft,16);
 }
+/* Write at settlement only. Reading reports or loading a slot never settles
+   an event. Two rows per destination, newest first, no saved pointers. */
+enum { DEF_RAID=1, DEF_RETAKE, DEF_LOOT, DEF_HOME, DEF_INTERCEPT };
+enum { DEF_WON=1, DEF_UNIT=2, DEF_FELL=4, DEF_EXPIRED=8 };
+static u32 defense_garrison(u32 t){
+    for(int j=0;t&&j<15;j++){
+        u32 a=V(t+0x50654+4*j);
+        if(army_ok(a)&&V(a+8)==t&&V(a+0x18)<3)return a;
+    }
+    return 0;
+}
+static void defense_note(EXSave *s,u32 city,int kind,u32 foe,int flags,u32 before,u32 after,u32 loss){
+    if(city<2||city>71)return;
+    struct DefenseEntry *d=s->defense[city];
+    u32 a=defense_garrison(town(city)),unit=a?V(a+0x14):0;
+    d[1]=d[0];
+    d->day=now();d->loss=loss;
+    d->foe=foe;d->kind=kind;
+    d->levels=before|(after<<2)|(unit<=9?unit<<4:0);
+    d->flags=flags|(a?DEF_UNIT:0);
+}
+static void district_auto_defense(EXSave *s,u32 city){
+    u32 rank=s->militia[city];
+    if(exp_random(s)%100>=35+15*rank&&rank)s->militia[city]--;
+    defense_note(s,city,DEF_RAID,0,DEF_EXPIRED|(rank==s->militia[city]?DEF_WON:0),rank,s->militia[city],0);
+}
+static void district_defeat(EXSave *s,u32 city){
+    u32 rank=s->militia[city];
+    if(rank)s->militia[city]--;
+    defense_note(s,city,DEF_RAID,0,0,rank,s->militia[city],0);
+}
 static void invasion_control(EXSave *s){
  if(!s->former||!s->invader||s->invader>6||s->fallen<2||s->fallen>62)return;
  u32 t=town(s->fallen),owner=raid_homes[s->invader-1]-51;
@@ -123,6 +156,10 @@ static void invasion_control(EXSave *s){
  V(t+8)=owner;V(t+0x10)|=1;
 }
 static void strategic_win(EXSave *s){
+    if(s->alert_city&&s->alert_city<=62){
+        u32 rank=s->militia[s->alert_city];
+        defense_note(s,s->alert_city,s->fallen==s->alert_city?DEF_RETAKE:DEF_RAID,s->invader,DEF_WON,rank,rank,0);
+    }
  if(!s->invader||s->invader>6)return;
  if(s->fallen==s->alert_city&&s->fallen){
    u32 t=town(s->fallen);
@@ -135,6 +172,9 @@ static void strategic_win(EXSave *s){
 }
 static void loss_city(EXSave *s){
  if(!s->alert_city)return;
+    u32 rank=s->militia[s->alert_city];
+    defense_note(s,s->alert_city,s->fallen==s->alert_city?DEF_RETAKE:DEF_RAID,
+                 s->invader,DEF_FELL|(s->defense_battle?0:DEF_EXPIRED),rank,rank,0);
  if(!s->fallen&&s->invader&&s->invader<=6&&open_district(s->alert_city))
    s->former=country(town(s->alert_city));
  s->fallen=s->alert_city;s->alert_city=0;s->alerts|=4;
@@ -186,10 +226,13 @@ static void captives(u32 parent,EXSave *s){
    if(n>3&&k==count){b=b+count>=n?0:b+count;continue;}
    if(k<0||k>=count)return;
    int i=list[b+k],lv=s->captive[i][1];char cost[64];
-   FMT(cost,"영입 / %d 엘더",lv*2000);
+   u32 funds=V(resource(0)),fee=lv*2000;
+   if(funds<fee)FMT(cost,"계약금 %d겔더 부족",fee-funds);
+   else FMT(cost,"영입 %d / 잔액 %d",fee,funds-fee);
    const char *action[]={cost,"석방","보류"};
    int pick=scene_select(parent,88,action,3);
    if(pick==0){
+     if(funds<fee){message(parent,"자금을 마련한 뒤 다시 협상하세요. 포로는 유지됩니다.");return;}
      u32 t=town(1);
      if(!t||!add_reserve(t,s->captive[i][0],lv,lv*2000)){message(parent,"자금 또는 포룸 대기 명단을 확인하세요.");return;}
      message(parent,"포룸 대기 명단에 합류했습니다.");
@@ -211,7 +254,8 @@ static void encounters(EXSave *s){
  u32 seen=0;
  if(!(s->prefs&PREF_NO_ROAM))for(int i=0;i<8;i++){
     if((s->contracts&(1u<<i))||s->recruit_until[i]>now())continue;
-    if(patrol_contact(i)&&s->road_seen[i]!=now()/30+1){
+    u32 field=patrol_contact(i);
+    if(field&&!caravan_loaded(s,field)&&s->road_seen[i]!=now()/30+1){
    s->road_seen[i]=now()/30+1;s->alerts|=1u<<(16+i);
  }
  u32 t=town(company_site(i));if(!t)continue;
@@ -227,7 +271,7 @@ static int command_news(u32 parent,EXSave *s){
  for(int k=0;k<8;k++)if(s->alerts&(1u<<(16+k))){
     s->alerts&=~(1u<<(16+k));
     if((s->prefs&PREF_NO_ROAM)||(s->contracts&(1u<<k))||s->recruit_until[k]>now())continue;
-    u32 a=patrol_contact(k);if(!a)continue;
+    u32 a=patrol_contact(k);if(!a||caravan_loaded(s,a))continue;
     char line[128];FMT(line,"제%d군단이 이동 중 적과 조우했습니다. 예상 보상 %d 엘더",V(a+0x14),companies[k].reward/((s->defeated>>k&1)?2:1));
     scene_say(parent,48+k,EX_RAIDS[11+k].name,line);
     const char *opts[]={"교전","지나가기"};
@@ -356,8 +400,17 @@ static void part_queue_menu(u32 parent,EXSave *s){
    int k=scene_select(parent,87,opts,n+2);
    if(k==n){base=base+n<10&&s->part_queue[base+n][0]?base+n:0;continue;}
    if(k<0||k>=n)return;
-   const char *confirm[]={"예약 유지","남은 수량 취소"};
-   if(scene_select(parent,87,confirm,2)==1)part_next(s,base+k);
+   const char *confirm[]={"예약 유지","남은 수량 취소","맨 앞으로 이동"};
+   int index=base+k;
+   int action=scene_select(parent,87,confirm,index?3:2);
+   if(action==1)part_next(s,index);
+   else if(action==2&&index){
+      unsigned char first[4];
+      memcpy(first,s->part_queue[index],4);
+      for(int i=index;i;i--)memcpy(s->part_queue[i],s->part_queue[i-1],4);
+      memcpy(s->part_queue[0],first,4);
+      message(parent,"선택한 부품을 다음 생산 순서로 올렸습니다.");
+   }
    return;
  }
 }
@@ -413,8 +466,8 @@ static void command_tick(EXSave *s){
  if(!s->frontday){s->frontday=now()+30;return;}
  if(now()<s->frontday)return;
  int enemy=exp_random(s)%6;
- for(int k=0;k<6&&(s->peace&(1u<<enemy));k++)enemy=(enemy+1)%6;
- if(s->peace&(1u<<enemy))return;
+ for(int k=0;k<6&&((s->peace&(1u<<enemy))||band_live(s,enemy));k++)enemy=(enemy+1)%6;
+ if((s->peace&(1u<<enemy))||band_live(s,enemy))return;
  int best=0,score=100000;u32 origin=town_actor(raid_homes[enemy]);
  for(int c=2;c<=62;c++)if(s->militia[c]&&open_district(c)){
     u32 dst=town_actor(c);int value=30*s->militia[c]+(origin&&dst?dist(origin,dst):120);
@@ -438,7 +491,7 @@ static void school_menu(u32 parent,EXSave *s){
    char lines[3][64];const char *opts[5];int cnt=n-base>3?3:n-base;
    for(int j=0;j<cnt;j++){int k=jobs[base+j];FMT(lines[j],"%s / 예상 Lv%d",legacy_jobs[k],school_level(t,k));opts[j]=lines[j];}
    opts[cnt]="다음 병과";opts[cnt+1]="닫기";
-   int sel=scene_select(parent,64,opts,cnt+2);
+   int sel=roster_jobs(parent,64,opts,cnt+2,jobs+base,cnt,"훈련소 / 모집 병과와 수료 레벨");
    if(sel==cnt){base=base+cnt>=n?0:base+cnt;continue;}
    if(sel<0||sel>=cnt)return;
    scene_say(parent,64,lines[sel],"7일마다 1명 / 수료 시 2만 엘더 / 수료 당시 훈련대장과 시설 기준 / 부족 시 대기");
@@ -468,9 +521,12 @@ static void repeat_menu(u32 parent,EXSave *s){
    id=avail[base+pick];break;
  }
  const EXRecipe *r=&EX_RECIPES[id];char text[180];
- FMT(text,"착수 시 %d 엘더 / 철 %d / 석유 %d / %d일 / 시설·자원 부족 시 대기",r->gold,r->iron,r->oil,r->days);
+ FMT(text,"착수 시 금 %d / 철 %d / 석유 %d / %d일 / 시설·자원 부족 시 대기",r->gold,r->iron,r->oil,r->days);
  scene_say(parent,87,r->name,text);
- int n=count_order(parent,87);if(n)add_order(s,1,id+1,n);
+ const char *choices[]={"1회","5회","10회","취소","지금 제작 / 즉시 선택"};
+ int pick=scene_select(parent,87,choices,s->recipe||s->factory?4:5);
+ if(pick==4&&!s->recipe&&!s->factory)exp_recipe(parent,id,1);
+ else if(pick>=0&&pick<3)add_order(s,1,id+1,pick==0?1:pick*5);
 }
 static void negotiate(u32 parent,EXSave *s,int prisoners_only){
  int ids[8],n=0;
@@ -484,7 +540,8 @@ static void negotiate(u32 parent,EXSave *s,int prisoners_only){
    FMT(name[j],"%s / %s",row?(const char *)(row+0x18):EX_RAIDS[11+i].name,s->recruit_until[i]==ROAM_PRISON?"수감":"협상");
    opts[j]=name[j];
   }
-   opts[ct]="다음 명단";opts[ct+1]="닫기";int sel=scene_select(parent,88,opts,ct+2);
+   opts[ct]="다음 명단";opts[ct+1]="닫기";u32 chiefs[5]={0};for(int h=0;h<ct;h++)chiefs[h]=guest_row(ids[b+h]);
+   int sel=roster_pick(parent,88,opts,ct+2,chiefs,0,"포로 지휘관 / 영입 협상");
    if(sel==ct){b=b+ct>=n?0:b+ct;continue;}
    if(sel<0||sel>=ct)return;
    int i=ids[b+sel];u32 fee=companies[i].fee/2;char text[148];
@@ -557,7 +614,8 @@ static void discharge(u32 parent){
      opts[i]=rows[i];
    }
    opts[count]="다음 명단";opts[count+1]="닫기";
-   int k=scene_select(parent,64,opts,count+2);
+   u32 roster[5]={0};for(int j=0;j<count;j++)roster[j]=V(nodes[b+j]+8);
+   int k=roster_pick(parent,64,opts,count+2,roster,0,"병사 제대 / 영웅 해고");
    if(k==count){b=b+count>=n?0:b+count;continue;}
    if(k<0||k>=count)return;
    u32 node=nodes[b+k],p=V(node+8);int officer=b+k<heroes;
@@ -632,15 +690,26 @@ EXPORT u32 SC we_target(u32 a,u32 target,u32 allow_focus){
 }
 static void command_menu(u32 parent,EXRuntime *rt){
  EXSave *s=&rt->save;
- char defense[80],personnel[62],factory[60];int held=soldier_count(s),part=0;
+ char defense[80],personnel[62],factory[60],training[60];
+ int held=soldier_count(s)+hero_count(s)+roaming_count(s),part=0;
+ int bands=0;
+ for(int i=0;i<6;i++)if(band_live(s,i))bands++;
+ int trainees=s->school?s->students:0,production=s->factory?s->repeat:0;
+ for(int i=0;i<3;i++){
+    if(s->pending[0][i][0])trainees+=s->pending[0][i][1];
+    if(s->pending[1][i][0])production+=s->pending[1][i][1];
+ }
  for(int i=0;i<10&&s->part_queue[i][0];i++)part++;
- if(s->fallen)FMT(defense,"탈환 / %s",town_name(s->fallen));
- else if(s->alert_city)FMT(defense,"방어 / %s",town_name(s->alert_city));
- else FMT(defense,"방어 상황");
- FMT(personnel,"인사 / 포로 %d명",held+hero_count(s)+roaming_count(s));
- FMT(factory,"기체 생산 / 부품 %d건",part);
- const char *opts[]={"훈련 예상 / 예약",factory,personnel,defense,"설정 / 자동 저장"};
- int k=scene_select(parent,80,opts,5);
+ if(s->alert_city)FMT(defense,"[%s] %s · %d일 남음",s->fallen?"탈환":"방어",town_name(s->alert_city),s->alert_end>now()?s->alert_end-now():0);
+ else if(s->fallen)FMT(defense,"[함락] %s · 탈환 개시",town_name(s->fallen));
+ else if(bands)FMT(defense,"방어 상황 / 잔당 %d부대 · 영지",bands);
+ else FMT(defense,"방어 상황 / 영지·제국");
+ if(trainees)FMT(training,"훈련 예약 %d명 · %s",trainees,s->alerts&8?"시설·자금 확인":"진행 중");
+ else FMT(training,"훈련 예상 / 예약 없음");
+ FMT(factory,"기체 생산 예약 %d대 · 부품 %d건%s",production,part,s->alerts&32?" / 보류":"");
+ FMT(personnel,"인사 / 포로 %d명 · 집중 공격 %s",held,s->formation?"켬":"끔");
+ const char *opts[]={training,factory,personnel,defense,s->prefs&PREF_SNAP?"설정 / 주간 자동 저장 켬":"설정 / 주간 자동 저장 끔"};
+ int k=scene_select(parent,ART_COMMAND,opts,5);
  if(k==0)school_menu(parent,s);
  if(k==1){
    if(part){
@@ -659,6 +728,12 @@ static void command_menu(u32 parent,EXRuntime *rt){
    if(act==2){s->formation^=1;message(parent,s->formation?"같은 방향에서 사거리 안의 같은 유형 적을 함께 공격합니다.":"개별 공격으로 돌아갑니다.");}
  }
  if(k==3){
+   if(bands){
+     const char *options[]={"잔당 추적 / 요격과 방어","영지 방어 및 탈환","닫기"};
+     int choice=scene_select(parent,81,options,3);
+     if(choice==0)remnant_menu(parent,rt);
+     if(choice!=1)return;
+   }
    if(s->fallen&&!s->alert_city){
      scene_say(parent,81,town_name(s->fallen),"수비 거점 함락 / 수익 중단 / 탈환 작전을 시작하면 7일 동안 긴급 방어전을 이용할 수 있습니다.");
      const char *a[]={"탈환 개시","나중에"};if(scene_select(parent,81,a,2)!=0)return;

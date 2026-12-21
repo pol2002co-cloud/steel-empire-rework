@@ -56,13 +56,14 @@ for vtable in (0x461954,0x462738,0x4632d8):
    elif address in (seed,restore):
     seen.append('seed' if address==seed else 'restore');ret(u)
    elif address==0x406390:
-    assert r(u,sp+4)==0x78 and r(u,sp+8)==1
-    seen.append('key');u.reg_write(UC_X86_REG_EAX,0);ret(u,8)
+    assert r(u,sp+8)==1
+    seen.append(r(u,sp+4));u.reg_write(UC_X86_REG_EAX,0);ret(u,8)
    elif address==0x40a461:u.emu_stop()
   u.hook_add(UC_HOOK_CODE,hook);u.emu_start(0x40a45b,0,count=20000)
   supported=vtable in (0x461954,0x462738) and not busy and world
   expected=['tick','seed','restore','delivery'] if supported else []
-  if supported and vtable==0x462738 and keyboard:expected+=['key']
+  # The city dispatcher now polls F6 and F7 before F9.
+  if supported and vtable==0x462738 and keyboard:expected+=[0x75,0x76,0x78]
   assert seen==expected,(vtable,busy,world,keyboard,seen)
   assert u.reg_read(UC_X86_REG_ESP)==0x13f0000
   assert u.reg_read(UC_X86_REG_ESI)==TOOLBAR

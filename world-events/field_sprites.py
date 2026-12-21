@@ -5,11 +5,55 @@ from interface_skin import PAL, font, frames
 
 SIZE = 56, 40
 BOSSES = ('eclipse-tkkf', 'raid0-tkhf', 'raid1-pkhf', 'raid2-tkkf')
+RAID_SIZE = 96, 72
 
 
-def sprite(data):
+def raid_field_pose(index):
+    from legend_combat_art import raid_pose
+    flying = index == 2
+    image = raid_pose(index, 'f', 'std', (94, 62 if flying else 70))
+    origin = RAID_SIZE[0]//2 - image.width//2, (62 if flying else 71) - image.height
+    return image, origin, (22, 65 if flying else 61, 73, 71)
+
+
+def raid_sprites():
+    from prepare_boss_facing_art import rle
+    import struct
+    for index in range(len(BOSSES)):
+        image, origin, shadow = raid_field_pose(index)
+        unit = sprite(b'_RLE' + struct.pack('<II', 1, 4) + rle(image))
+        out = Image.new('L', RAID_SIZE)
+        ImageDraw.Draw(out).ellipse(shadow, fill=254)
+        out.paste(unit, origin, unit.point(lambda p: 255 if p else 0))
+        yield out
+
+
+def raid_header():
+    # Omit transparent row margins. Paint and hit testing read the same ink.
+    data, offsets = bytearray(), [0]
+    w, h = RAID_SIZE
+    for img in raid_sprites():
+        for y in range(h):
+            row = img.crop((0, y, w, y+1)).tobytes()
+            data.append(w - len(row.lstrip(b'\0')))
+            data.extend(row.strip(b'\0'))
+            offsets.append(len(data))
+    assert len(data) < 65536
+    return f"""
+#define RAID_W {w}
+#define RAID_H {h}
+static const unsigned short raid_offsets[] = {{{','.join(map(str, offsets))}}};
+static const unsigned char raid_pixels[] = {{{','.join(map(str, data))}}};
+static unsigned char raid_ink(int model,int y,int x){{
+    int i=model*RAID_H+y,start=raid_offsets[i],at=x-raid_pixels[start]+start+1;
+    return at>start&&at<raid_offsets[i+1]?raid_pixels[at]:0;
+}}
+"""
+
+
+def sprite(data, frame=0):
     data = data[data.index(b'_RLE'):]
-    size, runs = next(frames(data))
+    size, runs = list(frames(data))[frame]
     pixels = bytearray(size[0] * size[1])
     for pos, x, length in runs:
         # Only uncovered pixels are transparent. Keep black painted areas dark.
@@ -17,13 +61,19 @@ def sprite(data):
     return Image.frombytes('L', size, bytes(pixels))
 
 
-def stock(archive, names):
+def stock(archive, names, motion=False):
+    from unit_remaster import remaster
     data = (SRC / archive).read_bytes()
     result = {}
     for name, packed, start, length, _ in entries(data):
         if name[:-4] in names and name.endswith('.nr2'):
             chunk = data[start:start+length]
-            result[name[:-4]] = sprite(decode(chunk) if packed else chunk)
+            block = remaster(name, bytes(decode(chunk)) if packed else chunk)
+            if motion:
+                count = len(list(frames(block[block.index(b'_RLE'):])))
+                result[name[:-4]] = [sprite(block,i % count) for i in range(4)]
+            else:
+                result[name[:-4]] = sprite(block)
     return result
 
 
@@ -49,7 +99,8 @@ def sprites():
     trucks = stock('Machine.pak', ('tkffstd', 'tkafstd'))
     art = [field(world[name]) for name in ('mcha3std', 'mchd3std', 'aird3std')]
     for name in BOSSES:
-        unit = sprite((ROOT / 'legend-combat-art' / (name + 'std.nr2')).read_bytes())
+        from legend_combat_art import combat_sprite
+        unit = sprite(combat_sprite(name + 'std.nr2'))
         art.append(field(unit, flying=name == 'raid1-pkhf', shadow=True))
 
     art.extend(field(trucks[name]) for name in ('tkffstd', 'tkafstd'))
@@ -115,6 +166,32 @@ def field_cards(payload):
         yield compose(idx, model, title, detail, 210)
 
 
+def motion_frames():
+    # Reuse the native tread, propeller and step cycles, one pose per 120 ms.
+    # The westward views mirror the three eastward ones.
+    names = [f'{unit}{face}wlk' for face in range(5)
+             for unit in ('mcha','mchd','aird','mchc','mchi')]
+    poses = stock('World.pak', names + ['mina3wlk','mina4wlk'], True)
+    frames = [field(pose) for name in names for pose in poses[name]]
+    truck = stock('Machine.pak',('tkafstd',))['tkafstd'].resize((43,30),Image.Resampling.NEAREST)
+    for step in range(4):
+        out=Image.new('L', SIZE)
+        place(out, truck, 22, 34)
+        place(out, poses['mina3wlk'][step], 44)
+        frames.append(out)
+    for step in range(4):
+        out=Image.new('L', SIZE)
+        place(out,poses['mina4wlk'][step],16,38)
+        place(out,poses['mina4wlk'][(step+2)%4],40,40)
+        d=ImageDraw.Draw(out)
+        x,y=(26,28,30,28)[step],(4,2,1,2)[step]
+        d.line((x,y+6,x,y,x+4,y,x+4,y+5),210)
+        d.ellipse((x-3,y+4,x,y+7),210)
+        d.ellipse((x+1,y+3,x+4,y+6),208)
+        frames.append(out)
+    return frames
+
+
 def aura_header(art):
     # Precompute the distance to each painted hull once. Black ground shadows
     # do not emit light. The engine only looks up palette indices per redraw.
@@ -124,7 +201,7 @@ def aura_header(art):
     # pixels. Keep .rework within the original patch's reserved section.
     used = set().union(*(set(im.tobytes()) for im in art))
     base = next(v for v in range(1,254) if not used.intersection((v,v+1,v+2)))
-    for model in models:
+    for model in models + list(range(14,114)):
         im = art[model]
         dist = bytearray(56*40)
         for y in range(40):
@@ -154,15 +231,32 @@ def aura_header(art):
 
 def header():
     art, _ = sprites()
+    art.extend(motion_frames())
+    assert len(art)==122
+    # Large raid art replaces the four small map icons. Keep card IDs intact.
+    art[3:7] = [Image.new('L', SIZE)] * 4
     aura=aura_header(art)
-    models = []
+    # Wheels and propellers move independently of the hull. Share identical
+    # scanlines across poses and trim the transparent margins to fit .rework.
+    offsets, data, models = {}, bytearray(), []
     for im in art:
         pix = im.tobytes()
-        rows = ['{' + ','.join(map(str, pix[start:start+56])) + '}' for start in range(0, len(pix), 56)]
-        models.append('{' + ',\n'.join(rows) + '}')
+        rows = []
+        for start in range(0,len(pix),56):
+            row = pix[start:start+56]
+            if row not in offsets:
+                offsets[row] = len(data)//2
+                data.extend((56-len(row.lstrip(b'\0')),len(row.rstrip(b'\0'))))
+                data.extend(row.strip(b'\0'))
+                if len(data)%2:data.append(0)
+            rows.append(offsets[row])
+        models.append('{' + ','.join(map(str,rows)) + '}')
+    assert len(data) < 2*65536
     index = ('static const unsigned char field_models[]={'+','.join(map(str,COMPANY_MODELS))+'};\n' +
              'static const unsigned char field_colours[]={'+','.join(map(str,COMPANY_COLOURS))+'};\n')
-    return index+aura+'static const unsigned char field_art[14][40][56] = {\n' + ',\n'.join(models) + '\n};\n'
+    return (raid_header()+index+aura+
+            'static const unsigned short field_rows[][40]={\n'+',\n'.join(models)+'\n};\n'+
+            'static const unsigned char field_data[]={'+','.join(map(str,data))+'};\n')
 
 
 if __name__ == '__main__':

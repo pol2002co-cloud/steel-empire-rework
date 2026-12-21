@@ -25,16 +25,32 @@ class UpdaterTests {
   try {
    string prefs=Path.Combine(root,"play.ini");
    var profile=PlayProfile.Read(prefs);
-   Check(!profile.Quick&&profile.Mode==0&&profile.Shape==3,"initial launch preferences");
+   Check(!profile.Quick&&profile.Mode==0&&profile.Shape==PlayProfile.FullHD,"initial launch preferences");
+   string original="[ddraw]\r\nwidth=123\r\nrenderer=auto\r\nshader=Nearest neighbor\r\nd3d9_filter=1\r\n[other]\r\nwidth=7\r\n";
+   var screen=new System.Drawing.Rectangle(0,0,1920,1080);
+   var work=new System.Drawing.Rectangle(0,0,1920,1032);
+   string cfg=profile.Configure(original,work,screen);
+   Check(cfg.Contains("width=1920\r\nheight=1080")&&cfg.Contains("border=false")&&cfg.Contains("maintas=true"),"uncropped Full HD on 1080p monitor");
+   Check(cfg.Contains("renderer=opengl")&&cfg.Contains("shader=SteelFullHD.glsl")&&cfg.Contains("d3d9_filter=0")&&!cfg.Contains("renderer=auto")&&!cfg.Contains("Nearest neighbor"),"Full HD shader replaces old filter");
+   Check(profile.Configure(cfg,work,screen)==cfg,"Full HD configuration is idempotent");
+   var qhd=new System.Drawing.Rectangle(0,0,2560,1440);
+   cfg=profile.Configure(original,new System.Drawing.Rectangle(0,0,2560,1392),qhd);
+   Check(cfg.Contains("width=1920\r\nheight=1080")&&cfg.Contains("border=true")&&cfg.Contains("posX=-32000")&&cfg.Contains("posY=-32000"),"centered Full HD window on QHD");
+   var hd=new System.Drawing.Rectangle(0,0,1366,768);
+   cfg=profile.Configure(original,hd,hd);
+   Check(cfg.Contains("width=1360\r\nheight=765")&&cfg.Contains("maintas=true"),"small monitor fallback");
+   profile.Shape=3;profile.Save(prefs);profile=PlayProfile.Read(prefs);
+   cfg=profile.Configure(original,new System.Drawing.Rectangle(0,0,3840,2112),new System.Drawing.Rectangle(0,0,3840,2160));
+   Check(cfg.Contains("width=2560\r\nheight=1440")&&cfg.Contains("maintas=false")&&cfg.Contains("shader=Nearest neighbor")&&cfg.Contains("d3d9_filter=1"),"legacy QHD and explicit filters remain available");
    profile.Mode=1;profile.Shape=0;profile.Quick=true;profile.Save(prefs);profile=PlayProfile.Read(prefs);
    Check(profile.Quick&&profile.Mode==1&&profile.Shape==0,"saved launch preferences");
-   string original="[ddraw]\r\nwidth=123\r\nrenderer=auto\r\n[other]\r\nwidth=7\r\n";
-   var work=new System.Drawing.Rectangle(0,0,1920,1080);
-   string cfg=profile.Configure(original,work);
+   cfg=profile.Configure(original,work,screen);
    Check(cfg.Contains("fullscreen=true")&&cfg.Contains("windowed=true")&&cfg.Contains("maintas=true")&&cfg.Contains("[other]\r\nwidth=7")&&cfg.Contains("renderer=auto"),"borderless with original ratio");
-   Check(profile.Configure(cfg,work)==cfg,"configuration is idempotent");
-   profile.Mode=2;Check(profile.Configure(original,work).Contains("windowed=false"),"exclusive mode");
-   profile.Mode=0;profile.Shape=1;Check(profile.Configure(original,work).Contains("width=1280")&&profile.Configure(original,work).Contains("height=720"),"window geometry");
+   Check(profile.Configure(cfg,work,screen)==cfg,"configuration is idempotent");
+   string classic=profile.Configure("[ddraw]\r\nrenderer=opengl\r\nshader=SteelFullHD.glsl\r\n",work,screen);
+   Check(classic.Contains("renderer=opengl")&&classic.Contains("shader=Nearest neighbor")&&!classic.Contains("SteelFullHD.glsl"),"classic pixel filter with existing renderer");
+   profile.Mode=2;Check(profile.Configure(original,work,screen).Contains("windowed=false"),"exclusive mode");
+   profile.Mode=0;profile.Shape=1;cfg=profile.Configure(original,work,screen);Check(cfg.Contains("width=1280")&&cfg.Contains("height=720"),"window geometry");
    string name="SteelEmpire-Rework-v0.10.0-PatchOnly.zip",url="https://github.com/"+UpdatePackage.Repository+"/releases/download/v0.10.0/"+name;
    var r=UpdatePackage.ParseRelease(Metadata("v0.10.0",url,500));Check(r.Version==new Version("0.10.0")&&r.ZipName==name,"release metadata");
    Check(UpdatePackage.ParseRelease(Metadata("v0.10.0.1",url.Replace("v0.10.0","v0.10.0.1"),500)).Version>new Version("0.10.0"),"four-part hotfix version");
@@ -50,6 +66,21 @@ class UpdaterTests {
    UpdatePackage.Verify(zip,size,hash);checks++;
    Reject(delegate{UpdatePackage.Verify(zip,size+1,hash);},"wrong size rejected");
    Reject(delegate{UpdatePackage.Verify(zip,size,new string('0',64));},"wrong hash rejected");
+   string hdStage=Path.Combine(root,"hd-stage"),hdFile=Path.Combine(root,"SteelArt035.delta");
+   Directory.CreateDirectory(hdStage);
+   foreach(bool corrupt in new[]{false,true}){
+    if(corrupt)File.WriteAllText(hdFile,"keep");
+    bool requested=false;
+    try {
+     UpdateLauncher.HdDelta(root,hdStage,null,delegate(string source,string path,int limit,Action<int> progress){
+      requested=source=="https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.40.0/SteelArt035.delta"&&
+                path==Path.Combine(hdStage,"SteelArt035.delta")&&limit==HDUpgrade.DeltaSize;
+      using(var file=File.Create(path))file.SetLength(corrupt?limit:10);
+     });
+     throw new Exception("invalid downloaded HD delta accepted");
+    }catch(InvalidDataException){Check(requested,"missing or broken HD delta re-requested and verified");}
+    Check(corrupt?File.ReadAllText(hdFile)=="keep":!File.Exists(hdFile),"local HD data untouched after rejection");
+   }
    string dest=Path.Combine(root,"installed");UpdatePackage.Extract(zip,dest,"0.10.0");Check(File.ReadAllText(Path.Combine(dest,"payload/own.txt"))=="fixture","nested payload extracted");
    Reject(delegate{UpdatePackage.Extract(zip,dest,"0.10.0");},"existing folder untouched");
    Reject(delegate{UpdatePackage.Extract(zip,Path.Combine(root,"wrongversion"),"0.10.1");},"manifest version rejected");

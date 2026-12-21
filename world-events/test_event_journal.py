@@ -151,7 +151,35 @@ for site in relocated_hooks:
  allowed.update(range(a+1,a+5))
 # Later releases installed these original-code hooks independently of the journal.
 # A site must match its known v0.7.4 instructions AND its complete manifest edit.
+# The battle-speed DWORD extends .data by 4. Only the low header byte changes.
+data=next(s for s in pe.sections if s.Name.rstrip(b'\0')==b'.data')
+off=data.get_field_absolute_offset('Misc_VirtualSize')
+assert struct.unpack_from('<I',old,off)==(0x25d68,) and data.Misc_VirtualSize==0x25d6c
+allowed.add(off)
+# These 43 additional edits also occur in the v0.33.0 executable. Check their
+# opcodes and targets separately since the linked extension moves between builds.
+later_calls={
+ 0x4188d4:'e8a7000000',0x41b311:'e88ace0100',0x427c3f:'e83c0dffff',0x429559:'e822f4feff',
+ 0x430f3a:'8983c8000000',0x43100a:'8986c8000000',0x433476:'8b4e04894608',
+ 0x43e735:'e8331d0100',0x43fb99:'e8cf080100',0x4413bd:'e8abf00000',0x441437:'e831f00000',
+}
+later_jumps={
+ 0x426e86:'e8b592feff',
+ 0x43e78e:'294654eb02',0x43fc00:'b801000000294654',0x4414c5:'b801000000294654',0x43efd8:'8b9654010000',
+ 0x4077b9:'8b9724080000',0x415723:'8b485c51e80b650400',0x415f41:'5e5f8bc35d',
+ 0x41b2f9:'83f8027509',0x41b32d:'83fd0f0f8d3f010000',0x423874:'8b0c083bca',
+ 0x423ecb:'8b040685c0',0x423f25:'8b1085d27406',0x423f4b:'8b848150060500',
+ 0x425214:'8b0c083bca',0x42c6f9:'8b44241450',0x4381fd:'33ff8d9d54060500',
+ 0x438e65:'8b5234833a0e',0x438ea0:'8b44240485c0',0x4393a0:'6aff683ae64500',
+ 0x439456:'89ae300e0000',0x43963d:'a1d86f4700',0x439680:'83ec105355',
+ 0x4398dd:'8b45508b4810',0x43be70:'83ec385355',0x43c200:'8d04bf3bd0',
+ 0x43c47c:'e8cfd6ffff',0x43c7a9:'e84274fdff',0x43ccd0:'e8bb6dfcff',0x44aab7:'8b5234833a0e',
+}
+combat_handlers={0x463220:'f0e24300',0x46327c:'40fa4300',0x4632ac:'80114400'}
+battle_stack={0x43c470:'81ec04010000',0x43c9a2:'81c404010000',0x43c9bc:'81c404010000',0x43c9d2:'81c404010000'}
 later_sites={
+ 0x43fbfe:'7d05',0x441491:'7d37',0x4414c3:'7d05',
+ **later_calls,**later_jumps,**combat_handlers,**battle_stack,
  0x423905:'8b43348b88a8000000',0x417cd6:'8b463083f804',0x417fa2:'8b5c24108b742414',
  0x419dba:'e851000000',0x44f7d7:'8d8c2428020000',0x4331c7:'81783800080000',
  0x433816:'81783800080000',0x43414d:'81783800080000',0x44597b:'3cf54600',
@@ -166,6 +194,18 @@ for va,prior in later_sites.items():
  assert a==op.get_offset_from_rva(va-0x400000) and len(expected)==len(after)
  assert old[a:a+len(expected)]==expected==bytes.fromhex(edit['before']),hex(va)
  assert binary[a:a+len(after)]==after,hex(va)
+ if va in (0x43fbfe,0x441491,0x4414c3):assert after==b'\x90\x90',hex(va)
+ if va in battle_stack:
+  assert after==expected[:2]+struct.pack('<I',0x10c),hex(va)
+ if va in later_calls or va in later_jumps or va in combat_handlers:
+  if va in combat_handlers:
+   target=struct.unpack('<I',after)[0]
+  else:
+   assert after[0]==(0xe8 if va in later_calls else 0xe9) and after[5:]==b'\x90'*(len(after)-5),hex(va)
+   target=va+5+struct.unpack_from('<i',after,1)[0]
+  section=pe.sections[-1]
+  start=pe.OPTIONAL_HEADER.ImageBase+section.VirtualAddress
+  assert section.Name.rstrip(b'\0')==b'.rework' and start<=target<start+section.Misc_VirtualSize,hex(va)
  allowed.update(a+i for i,(before,now) in enumerate(zip(expected,after)) if before!=now)
 diff={i for i in range(len(old)) if old[i]!=binary[i]};assert diff<=allowed,(diff-allowed)
 for f in (ROOT/'extracted/patch102.pak').glob('*.cmp'):

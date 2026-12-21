@@ -1,6 +1,8 @@
 """Field interface, verified title options and professional facility directors."""
 import struct
 
+VERSION="0.40.0"
+
 def emit(put,asm,address,patch,exports):
     # The stock specialist formulas compare a scalar class ID to 0x800.
     # Restore their class gates while retaining the original level/aptitude formula.
@@ -8,7 +10,7 @@ def emit(put,asm,address,patch,exports):
         patch(site,asm('cmp dword ptr [eax+0x38],0x800',site),
               bytes.fromhex('817838')+struct.pack('<I',job))
     # Apply the launch preference only when the startup controller is created.
-    version_label=b'Ver. 1.03  /  Rework 0.27.0'
+    version_label=('Ver. 1.03  /  Rework '+VERSION).encode('ascii')
     title_ptr=put(version_label+bytes(1))
     patch(0x44597b,struct.pack('<I',0x46f53c),struct.pack('<I',title_ptr))
     patch(0x445985,struct.pack('<I',0x21a),struct.pack('<I',640-20-len(version_label)*6))

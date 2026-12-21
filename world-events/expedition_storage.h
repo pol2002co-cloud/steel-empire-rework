@@ -55,6 +55,11 @@ static int es_load(u32 slot,void *state,u32 n,u32 *stored_bytes){
  size=api.size(h,0);if(size<1024||size>ES_FILE_MAX)goto done;
  if(!es_read(&api,h,size-sizeof(f),&f,sizeof(f)))goto done;
  if(f.magic0!=ES_MAGIC0||f.magic1!=ES_MAGIC1){result=(f.magic0==ES_MAGIC0||f.magic1==ES_MAGIC1)?-1:0;goto done;}
+ if(n>7256 && f.length==7256)n=7256; /* 0.38 and 0.39 have no fleet. */
+ if(n>=7256 && f.length==5936)n=5936;
+ if(n>=5936 && f.length==3968)n=3968;
+ if(n>=3968 && f.length==3888)n=3888;
+ if(n>=3888 && f.length==3456)n=3456;
  if(n>=3456 && f.length==2416)n=2416;
  if(n>=2416 && f.length==1336)n=1336;
  if(n>=1336 && f.length==1080)n=1080;
@@ -63,7 +68,25 @@ static int es_load(u32 slot,void *state,u32 n,u32 *stored_bytes){
  if(!es_read(&api,h,0,header,16)||f.header_crc!=es_crc(header,16))goto done;
  copy=(ESByte *)((Allocate)0x450452)(n);if(!copy)goto done;
  if(!es_read(&api,h,f.base_size,copy,n)||f.payload_crc!=es_crc(copy,n))goto done;
- for(i=0;i<n;i++)((ESByte *)state)[i]=copy[i];*stored_bytes=n;result=1;
+ /* Migrate the *verified* payload into the zero-initialized destination.
+    Old cargo, regional pressure and the three monthly columns have 8 entries.
+    Copy each row separately so siege and personnel fields never become stock. */
+ ESByte *dst=(ESByte *)state;
+ if(n==3888||n==3968||n==5936){
+    memcpy(dst,copy,3456);
+    for(i=0;i<9;i++)memcpy(dst+3456+100*i,copy+3456+36*i,36);
+    for(i=0;i<11;i++)memcpy(dst+4356+24*i,copy+3780+8*i,8);
+    memcpy(dst+4620,copy+3868,n==3888?20:100);
+    if(n==5936){
+       for(i=0;i<2;i++){
+          ESByte *m=dst+4720+292*i,*old=copy+3968+100*i;
+          memcpy(m,old,4);
+          for(u32 c=0;c<3;c++)memcpy(m+4+96*c,old+4+32*c,32);
+       }
+       memcpy(dst+5304,copy+4168,1768);
+    }
+ }else memcpy(dst,copy,n);
+ *stored_bytes=n;result=1;
 done:
  if(copy)((Release)0x4500e6)(PTR(copy));
  if(h!=ES_BAD_HANDLE)api.close(h);

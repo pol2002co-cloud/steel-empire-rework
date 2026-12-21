@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parent
 EXPORTS = ("we_training_done", "we_message", "we_load_begin", "we_load_end", "we_window_close", "we_present", "we_idle", "we_tick", "we_router", "we_test_accept", "we_test_claim", "we_test_progress", "we_test_prerequisite", "we_test_tour")
 EXPORTS += ("we_recruit_bar","we_native_lord","we_march_release","we_march_step","we_march_sync","we_compare","custom_guard","we_pin","we_priority","we_target","we_auto_disabled","we_promote","we_party_pick","we_reserves","we_inn_seat","we_inn_sign","we_route_map","we_guard_post","we_restore_job_portrait","we_officer_hire","we_legacy_order","we_legacy_impact","we_raid_contact","we_raid_win","we_legacy_apply","we_construction_rush", "we_research_rush", "we_repayment", "we_repayment_digit", "we_research_wages", "we_marine_preview","we_research_marine", "we_city_services", "we_forum_command", "we_building_services", "we_market_allowed", "we_market_prune", "we_objectives_draw", "we_air_return", "we_mount_qualification", "we_loaded_equipment")
 EXPORTS += EXPEDITION_EXPORTS + ("we_world_reset", "we_ruin_visit", "we_load_game", "we_save", "we_test_ex_start", "we_test_ex_guardian", "we_test_ex_bless", "we_test_ex_recipe", "we_test_ex_state")
-EXPORTS += ("we_inn_roster",)
+EXPORTS += ("we_inn_roster","we_lg_tick","we_lg_draw","we_lg_adjust","we_lg_reset","we_remnant_tick","we_remnant_position","we_roster_post")
+EXPORTS += ("we_command_setup", "we_command_draw", "we_siege_arrive")
 KINDS = {name: index for index, name in enumerate(("trade", "delivery", "visit", "battle", "hire", "collection", "chain", "festival"))}
 ROLE_INDICES = {name: index+1 for index, name in enumerate(TARGET_ROLES)}
 ROLE_MASKS = {name: 1 << index for index, name in enumerate(TARGET_ROLES)}
@@ -269,14 +270,31 @@ def emit(put, asm, address, patch, journal, build_dir=None, read=None):
     source = cp949_source(chr(10).join((
         EXPEDITION_PROTOTYPES,
         native.replace("/* QUEST_ENCOUNTERS */", encounters),
-        (ROOT/"expedition_native.c").read_text(encoding="utf-8-sig").replace("/* RAID_AND_LEGACY */",__import__("terrain").header()+chr(10)+__import__("field_sprites").header()+chr(10).join([""]+[(ROOT/f).read_text(encoding="utf-8").replace("/* NATIVE_MARCH */",(ROOT/"march.c").read_text(encoding="utf-8")) for f in ("raid_legacy.c","officer_contracts.c","frontier.c","dominion.c","legacy_combat.c","command.c","sovereignty.c","hero_council.c")])),
+        (ROOT/"expedition_native.c").read_text(encoding="utf-8-sig").replace("/* REGIONAL_MARKET */",(ROOT/"regional_market.c").read_text(encoding="utf-8")).replace("/* RAID_AND_LEGACY */",__import__("terrain").header()+chr(10)+__import__("field_sprites").header()+chr(10).join([""]+[(ROOT/f).read_text(encoding="utf-8").replace("/* NATIVE_MARCH */",(ROOT/"march.c").read_text(encoding="utf-8")) for f in ("raid_legacy.c","officer_contracts.c","frontier.c","dominion.c","legacy_combat.c","command.c","sovereignty.c","hero_council.c","remnants.c")])),
         (ROOT/"field_notebook.c").read_text(encoding="utf-8-sig"),
         (ROOT/"objectives_overlay.c").read_text(encoding="utf-8-sig"),
+        (ROOT/"command_ui.c").read_text(encoding="utf-8-sig"),
+        (ROOT/"roster_ui.c").read_text(encoding="utf-8"),
+        (ROOT/"trade_icons.c").read_text(encoding="utf-8"),
+        (ROOT/"exchange_ui.c").read_text(encoding="utf-8")
+            .replace("/* TRADE_ROUTES */",(ROOT/"trade_routes.c").read_text(encoding="utf-8"))
+            .replace("/* GUILD_PANEL */",(ROOT/"guild_panel.c").read_text(encoding="utf-8")),
+        (ROOT/"caravan.c").read_text(encoding="utf-8"),
+        (ROOT/"imperial_atlas.c").read_text(encoding="utf-8"),
+        (ROOT/"shipping.c").read_text(encoding="utf-8"),
+        (ROOT/"shipping_art.c").read_text(encoding="utf-8"),
+        (ROOT/"port_ui.c").read_text(encoding="utf-8"),
         EXPEDITION_SOURCE,
     )))
     (build/"expedition_catalog_generated.h").write_text(generate_catalog_header(c_string),encoding="ascii")
     (build/"ruin_guardians_generated.h").write_text(generate_guardian_header(),encoding="ascii")
     (build/"expedition_storage.h").write_bytes((ROOT/"expedition_storage.h").read_bytes())
+    from trade_icons import header as goods_header
+    (build/"trade_icons.h").write_text(goods_header(),encoding="ascii")
+    from command_icons import header as icon_header
+    (build/"command_icons.h").write_text(icon_header(),encoding="ascii")
+    (build/"sea_routes.h").write_text(__import__("sea_routes").header(),encoding="ascii")
+    (build/"imperial_map.h").write_text(__import__("imperial_map").header(),encoding="ascii")
     header_path = build/"world_event_generated.h"
     source_path = build/"world_event_native_cp949.c"
     header_path.write_text(header, encoding="ascii")

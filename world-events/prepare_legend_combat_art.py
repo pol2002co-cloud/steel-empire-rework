@@ -18,13 +18,13 @@ MUZZLES = (
 )
 
 
-def build_animation(stock, sprite, muzzle):
+def build_animation(stock, sprite, muzzle, *, fitted=False):
     count = struct.unpack_from('<I', stock, 4)[0]
     pack = 52 + count * 144
     assert stock[pack:pack+4] == b'_RLE'
     first_frame = pack + 8 + struct.unpack_from('<I', stock, pack+8)[0]
     width, height = struct.unpack_from('<II', stock, first_frame)
-    scale = min(width / sprite.width, height / sprite.height)
+    scale = 1 if fitted else min(width / sprite.width, height / sprite.height)
     size = (round(sprite.width * scale), round(sprite.height * scale))
     sprite = sprite.resize(size, Image.Resampling.LANCZOS)
     art = rle(sprite)

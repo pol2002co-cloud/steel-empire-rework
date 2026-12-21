@@ -3,11 +3,13 @@
 #define OBJECTIVE_BYTES 28
 #define HUD_MASK_WIDTH (OBJECTIVE_BYTES*6+4)
 #define HUD_MASK_HEIGHT 16
-#define HUD_LINE_STEP (HUD_MASK_HEIGHT+2)
+#define HUD_LINE_STEP 17
+enum { HUD_BATTLE, HUD_DELIVERY, HUD_ORDER, HUD_STORY, HUD_WORK, HUD_TRAVEL };
 
 typedef struct {
     int count;
     char row[OBJECTIVE_ROWS][OBJECTIVE_BYTES+1];
+    unsigned char kind[OBJECTIVE_ROWS];
 } ObjectiveLines;
 typedef u32 (TC *HudSurface)(u32);
 typedef u32 (TC *HudText)(u32,int,int,const char *);
@@ -27,9 +29,11 @@ static void hud_copy(char *out,const char *in,int limit) {
     out[n]=0;
 }
 
-static void hud_add(ObjectiveLines *lines,const char *text) {
-    if(lines->count<OBJECTIVE_ROWS)
+static void hud_add(ObjectiveLines *lines,int kind,const char *text) {
+    if(lines->count<OBJECTIVE_ROWS) {
+        lines->kind[lines->count]=kind;
         hud_copy(lines->row[lines->count],text,OBJECTIVE_BYTES);
+    }
     ++lines->count;
 }
 
@@ -53,7 +57,7 @@ static void hud_native(ObjectiveLines *lines) {
         } else {
             FMT(text,"의뢰 %s",hud_target(q[4]));
         }
-        hud_add(lines,text);
+        hud_add(lines,q[1]==1?HUD_DELIVERY:q[1]==0?HUD_BATTLE:HUD_ORDER,text);
     }
 }
 
@@ -92,7 +96,7 @@ static void hud_rework(ObjectiveLines *lines) {
             else FMT(text,"이벤트 %s",label);
         } else
             FMT(text,"이벤트 %s",label);
-        hud_add(lines,text);
+        hud_add(lines,e->goal==6?HUD_BATTLE:HUD_ORDER,text);
     }
 }
 
@@ -103,7 +107,7 @@ static void hud_story(ObjectiveLines *lines) {
         u32 state=V(entry[1]);
         if(!state || state>=10) continue;
         hud_copy(goal,(const char *)V(entry[2]+state*4),OBJECTIVE_BYTES);
-        if(*goal) hud_add(lines,goal);
+        if(*goal) hud_add(lines,HUD_STORY,goal);
     }
 }
 
@@ -117,13 +121,13 @@ static void hud_queues(ObjectiveLines *lines,const EXSave *s) {
     if(research) {
         u32 days=((s->artifacts>>21)-now())&2047u;
         FMT(text,"연구 %d일 %s",days<1024?days:0,projects[research]);
-        hud_add(lines,text);
+        hud_add(lines,HUD_WORK,text);
     }
     if(s->recipe && s->recipe<=EX_RECIPE_COUNT) {
         u32 days=s->due>now()?s->due-now():0;
         hud_copy(name,EX_RECIPES[s->recipe-1].name,28);
         FMT(text,"제작 %d일 %s",days,name);
-        hud_add(lines,text);
+        hud_add(lines,HUD_WORK,text);
     }
 }
 
@@ -137,7 +141,7 @@ static void hud_expeditions(ObjectiveLines *lines) {
         if(order) {
             FMT(text,"무역 %s",(rt->save.completed>>16)&15u?
                 hud_target(order&127):"포룸 적재");
-            hud_add(lines,text);
+            hud_add(lines,HUD_DELIVERY,text);
         }
     }
     for(int i=0;i<4;i++) {
@@ -147,19 +151,18 @@ static void hud_expeditions(ObjectiveLines *lines) {
         days=run->due>now()?run->due-now():0;
         hud_copy(label,EX_MISSIONS[run->mission].name,32);
         FMT(text,"파견 %d일 %s",days,label);
-        hud_add(lines,text);
+        hud_add(lines,HUD_TRAVEL,text);
     }
 }
 
 /* Rasterize into a private mask with the native CP949 font. Only glyphs and
    their one-pixel shadow are copied to the locked framebuffer. */
-static void hud_line(u32 surface,int right,int top,const char *text) {
+static void hud_line(u32 surface,int left,int top,const char *text,int color) {
     unsigned char mask[HUD_MASK_HEIGHT][HUD_MASK_WIDTH];
     u32 font[0x84/4];
     int length=0;
     while(text[length]) ++length;
     int width=length*6+3;
-    int left=right-width;
     int stride=V(surface+0x6c);
     int x0=V(surface+0x54),y0=V(surface+0x58);
     int x1=V(surface+0x5c),y1=V(surface+0x60);
@@ -182,16 +185,32 @@ static void hud_line(u32 surface,int right,int top,const char *text) {
         for(int x=0;x<width;x++) {
             int px=left+x+pass;
             if(mask[y][x]&&px>=x0&&px<=x1)
-                pixels[py*stride+px]=pass?0:0xa0;
+                pixels[py*stride+px]=pass?0:color;
         }
     }
 }
 
+/* Fixed 9-pixel glyphs keep the categories distinct even without color. */
+static void hud_mark(unsigned char *p,int stride,int kind) {
+    static const unsigned short shapes[][9]={
+        {257,387,198,108,56,108,238,68,130},  /* crossed swords */
+        {0,511,387,325,297,273,257,511,0},   /* letter */
+        {126,66,90,66,90,66,90,66,126},      /* orders */
+        {16,16,56,124,511,124,56,16,16},    /* story */
+        {124,40,40,40,68,186,253,257,254},  /* flask */
+        {256,448,496,508,240,152,12,6,1}    /* voyage */
+    };
+    static const unsigned char colors[]={0x7d,0xd2,0x20,0x6b,0x40,0x50};
+    for(int y=0;y<9;y++,p+=stride)
+        for(int x=0;x<9;x++)if(shapes[kind][y]&(1<<x))p[x]=colors[kind];
+}
+
+static int cmd_present(u32 parent);
 EXPORT void SC we_objectives_draw(u32 parent) {
     ObjectiveLines lines;
     u32 surface;
-    int visible,extra,right,top;
-    char left[16];
+    int visible,extra,right,top,width=88;
+    char more[16];
     if(!parent || (V(parent)!=0x462738 && V(parent)!=0x461954) ||
        !world() || V(0x4880e0) || G(19) || !V(0x46019c)) return;
     if(V(parent+0xc)<256 || V(parent+0x10)<180) return;
@@ -199,21 +218,53 @@ EXPORT void SC we_objectives_draw(u32 parent) {
     if(!surface) return;
 
     if(V(parent)==0x461954)route_field(parent,surface);
+    if(cmd_present(parent))return;
+    if(!V(surface+0x14)||!V(surface+0x18))return;
     lines.count=0;
     hud_native(&lines);
     hud_rework(&lines);
     hud_story(&lines);
     hud_expeditions(&lines);
-    if(!lines.count) return;
     visible=lines.count<OBJECTIVE_ROWS?lines.count:OBJECTIVE_ROWS;
     extra=lines.count-visible;
-    if(extra) FMT(left,"+%d",extra);
+    if(extra) {FMT(more,"+%d",extra);width=126;}
+    for(int i=0;i<visible;i++){
+        int n=0;while(lines.row[i][n])++n;
+        if(width<24+6*n)width=24+6*n;
+    }
+    /* The plate is informational. Keep the same hit area while hidden so
+       pointing at a town or army behind it never toggles it on and off. */
+    int height=20+visible*HUD_LINE_STEP;
+    /* 405b40 copies all six words, including wheel and button flags. */
+    u32 mouse=V(0x487738),cursor[6];
+    if(mouse&&((T1)0x405b40)(mouse,PTR(cursor))){
+        u32 x=V(parent+4)+V(parent+0xc)-8-width,y=V(parent+8)+24;
+        if(cursor[0]-x<(u32)width&&cursor[1]-y<(u32)height)return;
+    }
 
     ((HudSurface)0x403a70)(surface);
-    right=(int)(V(surface+0x54)+V(parent+0xc))-8;
-    if(right>(int)V(surface+0x5c)-6)right=V(surface+0x5c)-6;
-    top=V(surface+0x58)+24;
-    for(int i=0;i<visible;i++)hud_line(surface,right,top+i*HUD_LINE_STEP,lines.row[i]);
-    if(extra)hud_line(surface,right,top+visible*HUD_LINE_STEP,left);
+    right=(int)(V(surface+0x48)+V(parent+0xc))-8;
+    top=(int)V(surface+0x4c)+24;
+    int left=right-width,stride=V(surface+0x6c);
+    unsigned char *pixels=(unsigned char*)V(surface+0x50);
+    /* Never slide across the map during partial repaints of the viewport. */
+    if(pixels&&left>=0&&top>=0&&right<=stride&&left>=(int)V(surface+0x54)&&
+       top>=(int)V(surface+0x58)&&right-1<=(int)V(surface+0x5c)&&top+height-1<=(int)V(surface+0x60)){
+        unsigned char *base=pixels+top*stride+left;
+        for(int y=0;y<height;y++){
+            unsigned char *p=base+y*stride;
+            memset(p,y==0?0xf2:y==height-1?0:y==19?0x57:y<19?0x5b:0x5d,width);
+            p[0]=0x63;p[width-1]=0x5f;
+            if(y>=2&&y<=17)memset(p+3,0x5e,19);
+        }
+        hud_line(surface,left+6,top+4,"F8",0xd2);
+        hud_line(surface,left+27,top+4,"작전 수첩",0xd0);
+        if(extra)hud_line(surface,left+85,top+4,more,0xd2);
+        for(int i=0;i<visible;i++){
+            int y=20+i*HUD_LINE_STEP;
+            hud_mark(base+(y+3)*stride+5,stride,lines.kind[i]);
+            hud_line(surface,left+18,top+y+2,lines.row[i],0xa0);
+        }
+    }
     ((HudSurface)0x403a90)(surface);
 }

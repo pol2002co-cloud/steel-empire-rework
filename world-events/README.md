@@ -1,5 +1,8 @@
 ﻿# 신규 전역 이벤트 자체 작성 소스
 
+해상 교역은 shipping.c와 port_ui.c, 항구 간 항로는 sea_routes.py, 선박 그림은 shipping_art.c에서 관리합니다. exchange_ui.c에서 도착 화물을 선택합니다. 육로와 해상은 regional_market.c의 정산 로직을 공유합니다.
+
+
 field_operations_atlas.png와 boss_profiles_atlas.png는 새 현장·기체 그림의 원본입니다. quest_art.py가 게임에서 읽는 QuestScenes.sqa를 생성합니다.
 world_event_simple_catalog.py는 38종의 단일 목표·자동 완료 사건 데이터입니다.
 world_event_catalog.py는 기존 진행 카드·보상의 호환성 유지를 위한 이전 사건 데이터입니다.

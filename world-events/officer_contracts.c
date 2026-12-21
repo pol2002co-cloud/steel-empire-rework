@@ -60,17 +60,24 @@ EXPORT u32 SC we_officer_hire(u32 t,u32 index){
  return sign_contract(t,row,20000+index*5000);
 }
 static void officer_menu(u32 parent,u32 t){
+ EXRuntime *rt=exp_get(1);
  for(int base=0;;){
   const char *choices[5];char lines[3][84];int n=13-base;if(n>3)n=3;
+  u32 ids[13],candidates[5]={0};int count=0;
+  for(int pinned=1;pinned>=0;pinned--)
+   for(int i=0;i<13;i++)if(favorite(rt?&rt->save:0,256+i)==pinned)ids[count++]=i;
   for(int j=0;j<n;j++){
-   u32 k=base+j,p=officer_template(k);
+   u32 k=ids[base+j],p=officer_template(k);candidates[j]=p;
    FMT(lines[j],"%s / %s / %s",legacy_jobs[k+1],p?(const char *)(p+0x18):"자료 없음",
-       officer_retired(256+k)?"계약 종료":officer_owned(t,256+k)?"계약 완료":now()<k*5?"도착 예정":"면담 가능");choices[j]=lines[j];
+       officer_retired(256+k)?"계약 종료":officer_owned(t,256+k)?"계약 완료":now()<k*5?"도착 예정":V(resource(0))<20000+k*5000?"계약금 부족":"면담 가능");choices[j]=lines[j];
   }
   choices[n]="다음 명단";choices[n+1]="닫기";
-  int pick=scene_select(parent,ART_GARRISON,choices,n+2);if(pick<0||pick>n)return;
+  char caption[64];FMT(caption,"지휘관 영입 / 면담 후보  %d/5",base/3+1);
+  int pick=roster_pick(parent,ART_GARRISON,choices,n+2,candidates,ROSTER_HIRE,caption);
+  if(pick==ROSTER_REFRESH){base=0;continue;}
+  if(pick<0||pick>n)return;
   if(pick==n){base=base+n<13?base+n:0;continue;}
-  u32 k=base+pick,p=officer_template(k);if(!p){message(parent,"인물 자료를 확인하세요.");return;}
+  u32 k=ids[base+pick],p=officer_template(k);if(!p){message(parent,"인물 자료를 확인하세요.");return;}
   char line[210];const char *name=(const char *)(p+0x18);
   if(officer_retired(256+k)){scene_say(parent,35+k,name,"계약을 해지한 지휘관입니다.");continue;}
   if(officer_owned(t,256+k)){scene_say(parent,35+k,name,"이미 계약한 지휘관입니다.");continue;}

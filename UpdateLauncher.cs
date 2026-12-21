@@ -19,7 +19,7 @@ internal sealed class ReleaseInfo {
 
 internal static class UpdatePackage {
  public const string Repository="pol2002co-cloud/steel-empire-rework";
- public const string CurrentVersion="0.30.1";
+ public const string CurrentVersion="0.40.0";
  public const int MaxZipBytes=64*1024*1024;
  public static ReleaseInfo ParseRelease(string json) {
   var root=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json);
@@ -54,13 +54,13 @@ internal static class UpdatePackage {
  public static void Verify(string path,long bytes,string expected) {
   if(new FileInfo(path).Length!=bytes||!String.Equals(Hash(path),expected,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("다운로드 파일 검증 실패. 게임 파일은 변경하지 않았습니다.");
  }
- public static void Download(string url,string destination,int limit) {
+ public static void Download(string url,string destination,int limit,Action<int> progress=null) {
   var request=(HttpWebRequest)WebRequest.Create(url);request.UserAgent="SteelEmpire-Rework-Updater/"+CurrentVersion;request.Timeout=30000;request.ReadWriteTimeout=30000;
   using(var response=(HttpWebResponse)request.GetResponse()) {
    if(response.ContentLength>limit)throw new InvalidDataException("다운로드 파일이 너무 큽니다.");
    using(var input=response.GetResponseStream())using(var output=new FileStream(destination,FileMode.CreateNew)) {
     byte[] buffer=new byte[16384];int n,total=0;
-    while((n=input.Read(buffer,0,buffer.Length))>0){total=checked(total+n);if(total>limit)throw new InvalidDataException("다운로드 제한을 초과했습니다.");output.Write(buffer,0,n);}
+    while((n=input.Read(buffer,0,buffer.Length))>0){total=checked(total+n);if(total>limit)throw new InvalidDataException("다운로드 제한을 초과했습니다.");output.Write(buffer,0,n);if(progress!=null)progress(total);}
    }
   }
  }
@@ -133,8 +133,9 @@ internal static class UpdatePackage {
 }
 
 internal sealed class PlayProfile {
- public int Shape=3, Mode=0; public bool Quick=false;
- public static readonly string[] Shapes={"4:3 · 기본 비율","16:9 · 1280 × 720","16:9 · 1920 × 1080","16:9 · 2560 × 1440","16:9 · 1600 × 900"};
+ public const int FullHD=5;
+ public int Shape=FullHD, Mode=0; public bool Quick=false;
+ public static readonly string[] Shapes={"4:3 · 원본 픽셀","16:9 · 1280 × 720","16:9 · 1920 × 1080","16:9 · 2560 × 1440","16:9 · 1600 × 900","4:3 · 1920 × 1080 (권장)"};
  public static readonly string[] Modes={"창 모드","테두리 없는 전체 창","전체 화면"};
  public static PlayProfile Read(string path){
   var p=new PlayProfile();
@@ -154,15 +155,21 @@ internal sealed class PlayProfile {
   finally{if(File.Exists(tmp))File.Delete(tmp);}
  }
  public void Save(string path){Write(path,"shape="+Shape+"\r\nmode="+Mode+"\r\nquick="+(Quick?"1":"0")+"\r\n",Encoding.ASCII);}
- public string Configure(string input,Rectangle work){
+ public string Configure(string input,Rectangle work,Rectangle screen){
   int aspect=Shape==0?4:16, divisor=Shape==0?3:9;
-  int width=new[]{1280,1280,1920,2560,1600}[Shape];
-  int units=Math.Max(1,Math.Min(width/aspect,Math.Min(Math.Max(aspect,work.Width-32)/aspect,Math.Max(divisor,work.Height-80)/divisor)));
+  int width=new[]{1280,1280,1920,2560,1600,1920}[Shape];
+  bool hd=Shape==FullHD;
+  // The 16:9 output contains a centered 4:3 viewport. Drop only the frame if needed.
+  bool frameless=hd && (work.Width<width+32 || work.Height<1080+80);
+  int availableWidth=frameless?screen.Width:work.Width-32,availableHeight=frameless?screen.Height:work.Height-80;
+  int units=Math.Max(1,Math.Min(width/aspect,Math.Min(availableWidth/aspect,availableHeight/divisor)));
   var values=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
    {"width",(Mode==0?units*aspect:0).ToString()},{"height",(Mode==0?units*divisor:0).ToString()},
    {"windowed",Mode==2?"false":"true"},{"fullscreen",Mode==0?"false":"true"},
-   {"border",Mode==0?"true":"false"},{"maintas",Shape==0?"true":"false"},{"boxing","false"},
+   {"border",Mode==0&&!frameless?"true":"false"},{"maintas",hd||Shape==0?"true":"false"},{"boxing","false"},
    {"resizable","false"},{"savesettings","0"},{"adjmouse","true"},{"posX","-32000"},{"posY","-32000"}};
+  if(hd){values["renderer"]="opengl";values["shader"]="SteelFullHD.glsl";values["d3d9_filter"]="0";}
+  else if(Shape==0){values["shader"]="Nearest neighbor";values["d3d9_filter"]="0";}
   var lines=new List<string>();bool active=false,found=false;
   foreach(string line in input.Replace("\r\n","\n").TrimEnd('\n').Split('\n')){
    string trim=line.Trim();
@@ -180,7 +187,90 @@ internal sealed class PlayProfile {
 }
 
 internal sealed partial class UpdateLauncher : Form {
+ bool installingHd;
+ const string HdHash="75e6775d7fc0708bb6e1e853540927baa54a98613fa24c80e882276a8d065870";
+ string HdLabel(){
+  var file=new FileInfo(Path.Combine(dir,"SteelArt.hdp"));
+  return !file.Exists?"HD 원화 설치":file.Length!=HDUpgrade.NewSize?"HD 원화 복구":profile.Shape==PlayProfile.FullHD?"HD 원화 확인":"HD 원화 적용";
+ }
+ internal static string HdDelta(string folder,string temp,Action<int> progress,Action<string,string,int,Action<int>> download){
+  const string name="SteelArt035.delta";
+  var local=new FileInfo(Path.Combine(folder,name));
+  if(local.Exists&&local.Length==HDUpgrade.DeltaSize&&UpdatePackage.Hash(local.FullName)==HDUpgrade.DeltaHash)return local.FullName;
+  string path=Path.Combine(temp,name);
+  download("https://github.com/"+UpdatePackage.Repository+"/releases/download/v0.40.0/"+name,path,HDUpgrade.DeltaSize,progress);
+  UpdatePackage.Verify(path,HDUpgrade.DeltaSize,HDUpgrade.DeltaHash);
+  return path;
+ }
+ internal static void EnsureHd(string folder,string temp,Action<int> progress){
+  string target=Path.Combine(folder,"SteelArt.hdp");
+  if(UpdatePackage.Hash(Path.Combine(folder,"SteelEmpire.exe"))!="e4ead4d35606643524b2a01b45d53355e7f079f8370d240a6e1734962324e45a" ||
+     UpdatePackage.Hash(Path.Combine(folder,"ddraw.dll"))!="ec8338d2db17c3e1db6acb6a8c1984b6114b7566817a0a92ce59fca2fb64b528" ||
+     UpdatePackage.Hash(Path.Combine(folder,"SteelFullHD.glsl"))!="4056def12730207a36f111c30d6d1c7c0dcba9f1320e5dc011e647b96be6dff6" ||
+     UpdatePackage.Hash(Path.Combine(folder,"QuestScenes.sqa"))!="0f182b9b975877a2b632992461ab432ac130955709eef54515dfdbe6ee48fabf" ||
+     UpdatePackage.Hash(Path.Combine(folder,"patch104.pak"))!="f5847fb67371c799637cf9dc07039b8884c8aae9e0ffcfb50969d8a66f8846cb")
+    throw new InvalidDataException(VersionLabel+" 실행 파일과 기본 데이터가 일치하는지 확인해 주세요.");
+  string present=File.Exists(target)?UpdatePackage.Hash(target):null;
+  if(present==HDUpgrade.NewHash)return;
+  ServicePointManager.SecurityProtocol=(SecurityProtocolType)3072;
+  const int size=196875653;
+  int last=-1,received=0,remaining=present==HdHash?0:size;
+  string delta=HdDelta(folder,temp,delegate(int bytes){
+   received=bytes;
+   int percent=(int)(100L*bytes/(HDUpgrade.DeltaSize+remaining));if(last!=percent)progress(last=percent);
+  },UpdatePackage.Download);
+  string basePack=target;
+  if(present!=HdHash){
+  basePack=Path.Combine(temp,"base.hdp");
+  string zip=Path.Combine(temp,"hd.zip"),pack=Path.Combine(temp,"art.bin");
+  UpdatePackage.Download("https://github.com/"+UpdatePackage.Repository+"/releases/download/v0.32.1/SteelEmpire-Rework-v0.32.1-HD-Addon.zip",zip,size,
+   delegate(int bytes){int percent=(int)(100L*(received+bytes)/(received+size));if(last!=percent)progress(last=percent);});
+  UpdatePackage.Verify(zip,size,"518eed8d779460af1a27e73bd389c4f2290fe58edad24681ecbf4640a595e9e9");
+  using(var z=ZipFile.OpenRead(zip))z.GetEntry("art.bin").ExtractToFile(pack);
+  UpdatePackage.Verify(pack,335595388,"6cc38cab884f6ad9bcf9ea062367536b487249479c372babca64fab467c65b21");
+  HD321.Build(folder,pack,basePack);
+  UpdatePackage.Verify(basePack,353422177,HdHash);
+  }
+  progress(101);
+  string tmp=target+"."+Guid.NewGuid().ToString("N")+".tmp";
+  try{
+   HDUpgrade.Build(basePack,delta,tmp,Path.Combine(folder,"patch104.pak"));
+   UpdatePackage.Verify(tmp,HDUpgrade.NewSize,HDUpgrade.NewHash);
+   if(UpdatePackage.GameBusy(folder,Process.GetCurrentProcess().Id))throw new IOException("게임과 다른 런처를 종료해 주세요.");
+   if(File.Exists(target))File.Replace(tmp,target,target+"."+Guid.NewGuid().ToString("N")+".bak");
+   else File.Move(tmp,target);
+  }finally{if(File.Exists(tmp))File.Delete(tmp);}
+ }
+ void InstallHd(){
+  if(checking||offline)return;
+  if(UpdatePackage.GameBusy(dir,Process.GetCurrentProcess().Id)){MessageBox.Show(this,"게임과 다른 런처, 에디터를 닫아 주세요.");return;}
+  if(MessageBox.Show(this,"설치된 원화를 확인하고 GitHub에서 필요한 파일만 내려받습니다. 최대 약 240MB를 다운로드하며 임시 공간을 포함해 약 1.4GB가 필요합니다.\r\n\r\n완료 후 풀HD 원본 비율로 설정할까요?","HD 원화 팩",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
+  var button=Controls["hd"];
+  installingHd=checking=true;button.Enabled=run.Enabled=update.Enabled=false;
+  Status("원화 확인 중…",false);
+  string stage=Path.Combine(Path.GetTempPath(),"SteelReworkUpdate-"+Guid.NewGuid().ToString("N"));
+  var job=new BackgroundWorker{WorkerReportsProgress=true};
+  job.DoWork+=delegate{
+   try{Directory.CreateDirectory(stage);EnsureHd(dir,stage,delegate(int n){job.ReportProgress(n);});}
+   finally{ClearStage(stage);}
+  };
+  job.ProgressChanged+=delegate(object sender,ProgressChangedEventArgs e){
+   Status(e.ProgressPercentage>100?"원화 구성 중…":"HD 다운로드 "+e.ProgressPercentage+"%",false);
+  };
+  job.RunWorkerCompleted+=delegate(object sender,RunWorkerCompletedEventArgs e){
+   installingHd=checking=false;if(IsDisposed||Disposing)return;
+   button.Enabled=run.Enabled=update.Enabled=true;
+   try{
+    if(e.Error!=null)throw e.Error;
+    profile.Shape=PlayProfile.FullHD;SyncProfile();profile.Save(ProfilePath);
+    Status("HD 원화 적용 완료",true);
+   }catch(Exception ex){Status("HD 적용 실패",false,ex.Message);MessageBox.Show(this,ex.Message,"HD 원화 팩");}
+   button.Text=button.AccessibleName=HdLabel();button.Invalidate();
+  };
+  job.RunWorkerAsync();
+ }
  void Launch() {
+  if(installingHd)return;
   try {
    using(var gate=new Mutex(false,"Local\\SteelEmpireWideLauncher")){
     bool held;try{held=gate.WaitOne(0);}catch(AbandonedMutexException){held=true;}
@@ -190,14 +280,15 @@ internal sealed partial class UpdateLauncher : Form {
      var p=new PlayProfile{Shape=profile.Shape,Mode=profile.Mode,Quick=profile.Quick};
      string cfg=Path.Combine(dir,"SteelReworkDisplay.ini"),ini=Path.Combine(dir,"ddraw.ini"),exe=Path.Combine(dir,"SteelRework.exe");
      if(!File.Exists(exe)||!File.Exists(ini)||!File.Exists(Path.Combine(dir,"ddraw.dll")))throw new IOException("게임이 설치된 폴더에서 실행해 주세요.");
-     PlayProfile.Write(cfg,p.Configure(File.ReadAllText(ini,Encoding.Default),Screen.FromControl(this).WorkingArea),Encoding.Default);
+    var screen=Screen.FromControl(this);
+    PlayProfile.Write(cfg,p.Configure(File.ReadAllText(ini,Encoding.Default),screen.WorkingArea,screen.Bounds),Encoding.Default);
      p.Save(ProfilePath);
      var start=new ProcessStartInfo(exe){WorkingDirectory=dir,UseShellExecute=false};
      start.EnvironmentVariables["CNC_DDRAW_CONFIG_FILE"]=cfg;start.EnvironmentVariables["STEEL_REWORK_QUICK_START"]=p.Quick?"1":"0";
      if(!offline)using(var process=Process.Start(start)){} Status("실행 설정 저장 완료",true);
     }finally{gate.ReleaseMutex();}
    }
-  }catch(Exception ex){MessageBox.Show(this,ex.Message,"실행 안내");}
+  }catch(Exception ex){if(offline)throw;MessageBox.Show(this,ex.Message,"실행 안내");}
  }
  void Check() {
   if(checking||offline)return;checking=true;update.Enabled=false;Status("업데이트 확인 중…",false);
@@ -233,5 +324,51 @@ internal sealed partial class UpdateLauncher : Form {
  [STAThread] static int Main(string[] args) {
   try {if(args.Length>0&&args[0]=="--apply")return UpdatePackage.Apply(args);SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new UpdateLauncher());return 0;}
   catch(Exception ex){MessageBox.Show(ex.Message,"강철제국 업데이트 오류",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
+ }
+}
+
+public class HD321 {
+ public static void Build(string game,string pack,string tmp){
+ byte[] pal=new byte[768];
+ using(var d=File.OpenRead(Path.Combine(game,"Data.pak"))){
+ d.Position=972256;
+ int j=0;
+ while(j<768){
+ int flags=d.ReadByte();
+ for(int k=0;k<8 && j<768;k++){
+ int a=d.ReadByte();if(a<0)throw new EndOfStreamException();
+ if((flags&(1<<k))==0){pal[j++]=(byte)a;continue;}
+ int pair=a+(d.ReadByte()<<8);
+ int dist=pair&4095;
+ for(int n=(pair>>12)+2;n>0 && j<768;n--){pal[j]=pal[j-dist];j++;}
+ }
+ }
+ }
+ byte[] p=File.ReadAllBytes(Path.Combine(game,"patch104.pak")),q=File.ReadAllBytes(Path.Combine(game,"QuestScenes.sqa"));
+ using(var r=new BinaryReader(File.OpenRead(pack)))
+ using(var f=new BinaryWriter(File.Open(tmp,FileMode.CreateNew))){
+ f.Write(r.ReadBytes(16));f.Write(pal);
+ for(int i=0;i<616;i++){
+ byte[] head=r.ReadBytes(24);f.Write(head);
+ int size=BitConverter.ToInt32(head,0)*BitConverter.ToInt32(head,4);
+ int ops=r.ReadInt32();
+ byte[] frame=new byte[size];
+ if(ops==-1)frame=r.ReadBytes(size);
+ else if(ops==-2)Buffer.BlockCopy(q,r.ReadInt32(),frame,0,size);
+ else for(int j=0;j<ops;j++){
+ int a=r.ReadInt32(),b=r.ReadInt32(),n=r.ReadInt32();
+ if(i!=0)Buffer.BlockCopy(p,a,frame,b,n);
+ else for(int k=0;k<n;k++)if(p[a+k]!=0)frame[b+k]=p[a+k];
+ }
+ f.Write(frame);
+ if(head[12]!=0)f.Write(r.ReadBytes(size*36));
+ }
+ byte[] mask=new byte[640*480*32];
+ for(int j=r.ReadInt32();j>0;j--){
+ int a=r.ReadInt32(),b=r.ReadInt32(),n=r.ReadInt32();
+ for(int k=0;k<n;k++){int v=p[a+k];mask[(b+k)*32+(v>>3)]|=(byte)(1<<(v&7));}
+ }
+ f.Write(mask);
+ }
  }
 }

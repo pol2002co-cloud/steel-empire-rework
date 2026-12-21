@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -126,18 +126,18 @@ internal sealed partial class UpdateLauncher {
  }
  static readonly string[] pages={"작전 본부","패치 노트","버그 제보","개발자 커피"};
  static readonly string[] planes={"sun","moon","iron"};
- static readonly string[] captions={"천둥새","밤까마귀","철왕"};
- static readonly string[] newsArt={"guards","shop","medal","guards","team","medal"};
- static readonly string[] newsTitle={"떠돌이 용병단 요격","포룸 감옥과 주점 영입","개발자 커피","적 고유 영웅 포획","시나리오 영웅 영구 해고","리워크 화면 개편"};
- static readonly string[] newsText={"전투군단을 두 칸 안으로 보내 떠돌이 부대를 누르세요.","석방 후 90일 동안 주점 주인에게서 영입할 수 있습니다.","선택 후원용 토스 QR을 런처에서 확인할 수 있습니다.","승리 후 적 영웅과 계약해 아군으로 영입하세요.","포룸에서 대기 중인 영웅의 계약을 끝낼 수 있습니다.","시작 메뉴부터 전투 정보창까지 새롭게 바꿨습니다."};
- static readonly string[] versions={"0.30.1","0.30.1","0.29.1","0.29.0","0.29.0","0.29.0"};
+ static readonly string[] captions={"천둥매","밤까마귀","철왕"};
+ static readonly string[] newsArt={"crown","shop","team","study","guards","medal"};
+ static readonly string[] newsTitle={"F8 도시별 수비 기록","F7 도시 교역소","F6 인사와 관심 인물","전승 전술과 특성 12종","용병단 잔당의 급습","개발자 커피"};
+ static readonly string[] newsText={"최근 두 차례의 방어 결과와 탈환 조건을 확인하세요.","도착 화물을 매각하고 상선을 건조해 항로를 여세요.","후보 카드에 별을 붙여 관심 인물을 먼저 찾으세요."};
+ static readonly string[] versions={UpdatePackage.CurrentVersion,UpdatePackage.CurrentVersion,UpdatePackage.CurrentVersion,UpdatePackage.CurrentVersion,UpdatePackage.CurrentVersion,"0.29.1"};
  static readonly string[][] story={
-  new[]{"금빛 후광과 별빛이 반짝이는 부대가 떠돌이 용병단입니다.","떠돌이 부대에 두 칸 이내로 접근한 뒤 야전 교전을 선택하세요.","승리하면 지휘관을 포룸 감옥에 수감합니다.","월드맵  ›  깃발이 달린 부대  ›  야전 교전"},
-  new[]{"지휘 본부에서 떠돌이 지휘관을 골라 석방하세요.","석방 후 90일 안에 포룸 주점에서 영입할 수 있습니다.","만석일 때는 주점 주인의 석방 지휘관 영입을 선택하세요.","F6  ›  인사 / 포로  ›  떠돌이 포로 / 협상"},
+  new[]{"수도 공략에서 지도를 열고 도시나 본거지를 선택하세요.","수비 기록을 누르면 최근 두 차례의 방어 결과가 보입니다.","함락된 곳은 기록을 눌러 탈환 조건을 확인하세요.","F8 › 다음 목표 › 제국 통치 › 수도 공략 › 수비 기록"},
+  new[]{"도착 화물을 누르면 수송대의 매각 화면이 열립니다.","항만·조선소에서 상선을 건조하고 추천 항로를 찾으세요.","화물을 싣고 출항한 뒤 해적과 폭풍에 대응하세요.","F7 › 교역소 › 도착 화물 또는 항만·조선소"},
+  new[]{"후보 카드의 별을 클릭하거나 표시된 번호 키를 누르세요.","임명과 영입 명단에서 관심 인물을 먼저 볼 수 있습니다.","이름이 같으면 카드 오른쪽의 인물 번호로 구분하세요.","포룸 F6 › 인사 또는 F7 › 전승 › 지휘관 영입"},
+  new[]{"전승한 대원에게 액티브와 패시브를 하나씩 장착하세요.","군단장으로 임명하면 전투마다 새 전술을 한 번 쓸 수 있습니다.","전투 중 T로 효과를 보고 다시 T로 확정하세요. X는 취소입니다.","포룸 F7  ›  전승 / 레이드 / 영입  ›  전승 훈련  ›  전승 전술"},
+  new[]{"본거지를 잃은 용병단의 잔당이 주변 도시를 노립니다.","약탈 뒤 옛 본거지를 급습하므로 수비대를 미리 보강하세요.","전투군단을 잔당 가까이 보내거나 목표 도시에서 출격하세요.","제국 작전 지도  ›  잔당 추적 · 본거지 급습"},
   new[]{"개발자 커피 탭을 열어 토스 앱으로 QR을 읽어 주세요.","송금 전 받는 분과 금액을 확인해 주세요.","후원 여부와 관계없이 모든 패치를 무료로 이용할 수 있습니다.","작전 본부  ›  개발자 커피"},
-  new[]{"격파 후 협상을 켜고 적 고유 영웅이 참전한 전투에서 승리하세요.","용병단 여섯 곳의 본거지에서는 수장도 포획할 수 있습니다.","영입 비용은 레벨당 5,000겔더이며, 최대 7명까지 수용합니다.","포룸  ›  지휘 본부  ›  인사  ›  포로"},
-  new[]{"포룸에서 영웅의 장비와 보직을 해제하고 대기시켜 주세요.","비트만은 해고할 수 없습니다. 해고 후에는 다시 영입할 수 없습니다.","관련 사건이 막힐 수 있으니 다른 슬롯에 먼저 저장하세요.","포룸  ›  지휘 본부  ›  인사  ›  제대 / 영구 해고"},
-  new[]{"시작 화면의 사물 위에 기능 이름을 표시합니다.","주점과 상점, 연구소, 관청 등에 청색과 금색을 적용했습니다.","기존 버튼과 클릭 위치는 유지했습니다.","시작 메뉴  ›  불러오기  ›  작전 기록"},
  };
 
  void InitHangar(float scale){
@@ -176,6 +176,10 @@ internal sealed partial class UpdateLauncher {
   shape=Add("shape",0,5,"화면 비율","down",663,419,271,42,delegate{Choose(shape,false);});
   skip=Add("quick",0,6,"오프닝 건너뛰기","tick",560,477,230,43,delegate{profile.Quick=!profile.Quick;SyncProfile();});
   skip.AccessibleRole=AccessibleRole.CheckButton;
+  Add("hd",0,7,HdLabel(),"",790,477,144,43,InstallHd);
+  FormClosing+=delegate(object sender,FormClosingEventArgs e){
+   if(installingHd && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Status("HD 설치 중입니다",false);}
+  };
   for(int i=0;i<6;i++){
    int j=i;Add("article"+i,1,9,newsTitle[i],"",33,135+i*59,315,56,delegate{article=j;Invalidate(true);},i);
   }
@@ -230,6 +234,8 @@ internal sealed partial class UpdateLauncher {
  }
  void RefreshKeys(int group){foreach(Key k in keys)if(k.Kind==group)k.Invalidate();Invalidate();}
  void SyncProfile(){
+  Controls["hd"].Text=Controls["hd"].AccessibleName=HdLabel();
+  Controls["hd"].Invalidate();
   mode.Text=PlayProfile.Modes[profile.Mode];shape.Text=PlayProfile.Shapes[profile.Shape];
   mode.AccessibleName="화면 방식 "+mode.Text;shape.AccessibleName="화면 비율 "+shape.Text;
   skip.AccessibleName=skip.Text+(profile.Quick?" 켬":" 끔");
@@ -305,7 +311,9 @@ internal sealed partial class UpdateLauncher {
    if(i!=0)Rule(g,0x253D48,0,0,w,0);
    g.InterpolationMode=InterpolationMode.HighQualityBicubic;Picture(g,newsArt[i],3,10,81,46);
    Border(g,lit?Gold:0x6F7061,2,9,83,48);
-   Print(g,k.Text,103,20,w-135,16,fg,true);
+   Fill(g,0x071B23,103,9,34,23);Border(g,lit?Gold:0x8A734D,103,9,34,23);
+   Print(g,k.Text.Substring(0,2),103,20,34,14,Gold,true,1,"Segoe UI");
+   Print(g,k.Text.Substring(3),147,20,w-180,16,fg,true);
    Print(g,newsText[i],103,44,w-130,13,Muted);
    Glyph(g,"arrow",w-13,m,lit?Gold:0x829DAF);
   }else if(k.Kind==5){
@@ -394,11 +402,11 @@ internal sealed partial class UpdateLauncher {
  }
  void Home(Graphics g){
   Banner(g);
-  Band(g,31,327,469,"최근 패치","note");Band(g,558,327,377,"화면 설정","gear");
+  Band(g,31,327,469,"게임 단축키와 새 기능","note");Band(g,558,327,377,"화면 설정","gear");
   Rule(g,Line,530,318,530,542);
   Print(g,"화면 방식",560,385,96,15,Muted,true);
   Print(g,"해상도",560,440,96,15,Muted,true);
-  Print(g,profile.Mode==0?"창 크기는 모니터 작업 영역에 맞춰 조정됩니다.":"모니터 해상도로 실행되며 선택한 비율만 적용됩니다.",560,531,389,13,Muted);
+  Print(g,profile.Mode!=0?"모니터 해상도에 맞춰 선택한 비율로 표시합니다.":profile.Shape==PlayProfile.FullHD?"Full HD 출력 시 양옆에 여백을 두고 원본 비율을 유지합니다.":"창 크기는 모니터 작업 영역에 맞춰 조정됩니다.",560,531,389,13,Muted);
  }
 
  void Journal(Graphics g){

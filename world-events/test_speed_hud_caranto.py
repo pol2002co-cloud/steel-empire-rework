@@ -1,13 +1,14 @@
 from test_battle_speed import *
-for speed in (0,1,6,10):
+for speed in (0,1,6,10,256):
  u=setup(); hud=0x1010000;surf=0x1020000
  w(u,0x48ed68,speed);w(u,hud+12,640);w(u,hud+20,surf)
  u.reg_write(UC_X86_REG_ESI,hud);u.reg_write(UC_X86_REG_ECX,surf);calls=[]
  def draw(u,pc,n,data):
   sp=u.reg_read(UC_X86_REG_ESP)
   if pc==0x403bd0:
-   assert [r(u,sp+i) for i in (4,8)]==[608,8]
-   assert bytes(u.mem_read(r(u,sp+12),len('x%d'%(speed or 1))))==('x%d'%(speed or 1)).encode()
+   assert [r(u,sp+i) for i in (4,8)]==[592 if speed==256 else 608,8]
+   label=b'SKIP' if speed==256 else ('x%d'%(speed or 1)).encode()
+   assert bytes(u.mem_read(r(u,sp+12),len(label)+1))==label+b'\0'
    calls.append(pc);ret(u,12)
   elif pc==0x403a90:calls.append(pc);ret(u)
  u.hook_add(UC_HOOK_CODE,draw);u.emu_start(0x43ccd0,0x43ccd5,count=60)

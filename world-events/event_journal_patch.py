@@ -33,16 +33,20 @@ def emit(put,asm,address,patch):
         records.extend([s(e['name']),0x48d398+4*e['flag'],states,pages(e['conditions']),pages(e['route']),arr(e['related']+[0])])
     table=arr(records)
     # __stdcall select(parent, pointer-array, count), 0-based result.
-    select=code('''
-      push ebp; mov ebp,esp; push ebx; push esi; push edi; sub esp,0x3c;
+    # Rework-only suffix: title, navigation id and six faction counts.
+    command_setup=put(bytes(4))
+    select=code(f'''
+      push ebp; mov ebp,esp; push ebx; push esi; push edi; sub esp,0x4c;
       mov esi,esp; mov ecx,esi; call 0x412f40;
       push 235; push 88; push dword ptr [ebp+8]; mov ecx,esi; call 0x413080;
       mov edi,[ebp+12]; mov ebx,[ebp+16];
     append: test ebx,ebx; jz choose; push dword ptr [edi]; mov ecx,esi; call 0x4130b0;
       add edi,4; dec ebx; jmp append;
-    choose: mov ecx,esi; call 0x413240; push eax;
+    choose: mov eax,[{command_setup}]; test eax,eax; jz run;
+      push esi; call eax;
+    run: mov ecx,esi; call 0x413240; push eax;
       mov ecx,esi; call 0x412fe0; pop eax;
-      add esp,0x3c; pop edi; pop esi; pop ebx; pop ebp; ret 12
+      add esp,0x4c; pop edi; pop esi; pop ebx; pop ebp; ret 12
     ''')
     # __stdcall speech(parent, title, text). Text is owned by caller throughout.
     speech=code('''
@@ -56,6 +60,7 @@ def emit(put,asm,address,patch):
     ''')
     from quest_art import emit as emit_art
     art = emit_art(put,asm,address,speech,select)
+    art['command_setup_cell']=hex(command_setup)
     art_speech = int(art['quest_art_speech'],16)
     art_select = int(art['quest_art_select'],16)
     story_scenes = put(bytes((0,4,2,3,2,2,3,1,2)))

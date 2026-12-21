@@ -3,7 +3,7 @@ from pathlib import Path
 import struct
 
 ROOT = Path(__file__).resolve().parent
-WIDTH, HEIGHT, SCENES = 218, 172, 120
+WIDTH, HEIGHT, SCENES = 218, 172, 129
 RAW = WIDTH * HEIGHT
 FRAME_BYTES = 53383  # Event.pak / 시작1.Spr, decompressed including the _RLE file header
 HEADER = struct.pack("<4I", int.from_bytes(b"SQA2", "little"), WIDTH, HEIGHT, SCENES)
@@ -15,8 +15,12 @@ def import_atlas():
     palette = Image.new("P", (1, 1))
     palette.putpalette((ROOT / "extracted/Data.pak/steel.pal").read_bytes()[:768])
     payload = bytearray(HEADER)
+    def finish(panel):
+        # Each atlas is already resized with Lanczos. A second sharpen and a
+        # blue shadow tint exaggerate palette steps in skin and small buildings.
+        return panel.convert("RGB").quantize(palette=palette, dither=Image.Dither.NONE)
     def add_panel(panel):
-        payload.extend(panel.quantize(palette=palette,dither=Image.Dither.NONE).tobytes())
+        payload.extend(finish(panel).tobytes())
 
     def add_grid(filename,rows,focus):
         with Image.open(ROOT / filename) as source:
@@ -64,6 +68,25 @@ def import_atlas():
     from field_sprites import field_cards
     for frame in field_cards(payload):
         payload.extend(frame)
+    # Append the nine Forum illustrations. Existing quest IDs stay stable.
+    from interface_skin import label, metal, brass
+    from PIL import ImageDraw
+    names = ("포룸", "지휘 본부", "작전 수첩", "연구소", "무역 센터", "공항", "막사", "정비와 생산", "관청")
+    with Image.open(ROOT / "forum_atlas.png") as atlas:
+        w,h = atlas.width // 3, atlas.height // 3
+        for i,name in enumerate(names):
+            x,y = i%3*w, i//3*h
+            crop = atlas.crop((x+4,y+4,x+w-4,y+h-4)).convert("RGB")
+            panel = ImageOps.fit(crop, (WIDTH,HEIGHT), Image.Resampling.LANCZOS)
+            panel = finish(panel)
+            draw = ImageDraw.Draw(panel)
+            left = (WIDTH - 50 - len(name)*14)//2
+            right = WIDTH-1-left
+            metal(draw, (left,144,right,169),94,True)
+            for cx in (left+10, right-10):
+                brass(draw,cx,156)
+            label(panel,109,156,name,14,209)
+            payload.extend(panel.tobytes())
     assert len(payload) == 16 + SCENES * RAW
     (ROOT / "QuestScenes.sqa").write_bytes(payload)
 
@@ -133,7 +156,7 @@ def emit(put, asm, address, stock_speech, stock_select=None):
         cmp dword ptr [esi+2048],{int.from_bytes(b"SQA2","little")}; jne close_file;
         cmp dword ptr [esi+2052],{WIDTH}; jne close_file; cmp dword ptr [esi+2056],{HEIGHT}; jne close_file;
         mov eax,[esi+2060]; cmp eax,{SCENES}; je valid_count;
-        cmp eax,92; je valid_count; cmp eax,80; je valid_count; cmp eax,64; je valid_count; cmp eax,48; je valid_count; cmp eax,35; je valid_count; cmp eax,34; je valid_count; cmp eax,23; je valid_count; cmp eax,10; jne close_file;
+        cmp eax,120; je valid_count; cmp eax,92; je valid_count; cmp eax,80; je valid_count; cmp eax,64; je valid_count; cmp eax,48; je valid_count; cmp eax,35; je valid_count; cmp eax,34; je valid_count; cmp eax,23; je valid_count; cmp eax,10; jne close_file;
       valid_count:
         cmp dword ptr [ebp+8],eax; jae close_file;
         mov ebx,[ebp+8]; imul ebx,{RAW}; add ebx,16;

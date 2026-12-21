@@ -1,4 +1,4 @@
-param([switch]$Test,[switch]$Preview,[switch]$Release,[string]$CoffeeQr)
+﻿param([switch]$Test,[switch]$Preview,[switch]$Release,[string]$CoffeeQr,[string]$KeepLocalQr)
 $ErrorActionPreference='Stop'
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
 $refs=@('/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Web.Extensions.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll')
@@ -25,12 +25,34 @@ Export-LauncherArt dominion_atlas guards 819 3 400 315
 Export-LauncherArt dominion_atlas shop 1227 326 399 312
 Export-LauncherArt dominion_atlas medal 1227 3 399 315
 Export-LauncherArt dominion_atlas study 411 647 400 314
-$inputs=@("$PSScriptRoot\UpdateLauncher.cs","$PSScriptRoot\HangarLogic.cs","$PSScriptRoot\Hangar.cs")
+$inputs=@("$PSScriptRoot\UpdateLauncher.cs","$PSScriptRoot\HangarLogic.cs","$PSScriptRoot\Hangar.cs","$PSScriptRoot\hd\HDUpgrade.cs")
 $assets=@('sun','moon','iron','tavern','crown','team','guards','shop','medal','study') | ForEach-Object {"/resource:$art\$_.png,$_.png"}
 $options=@('/nologo','/platform:x86','/optimize+','/codepage:65001')
 if($Release){$options+='/define:REWORK_RELEASE'}
 $qrTemp=$null
 try {
+if($KeepLocalQr){
+ if($CoffeeQr -or $Release){throw "Local resource reuse is for development builds only"}
+ $trustedLaunchers=@(
+  'E13CD4504CEA60F4A12C8DF234FCE311B9CFF2FF1E6A26F15BD931A49A2CF1AB'
+  'DD447678A74724AD5270622F9B9148ED9B9D333A9672A200F491C82D151BB8F6'
+ )
+ if((Get-FileHash -LiteralPath $KeepLocalQr).Hash -notin $trustedLaunchers){throw 'Expected a verified local 0.32.1 or 0.33.0 launcher'}
+ $qrTemp=[IO.Path]::GetTempFileName()
+ $env:REWORK_SOURCE=$KeepLocalQr
+ $env:REWORK_TEMP=$qrTemp
+ & "$env:WINDIR\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command {
+  $ErrorActionPreference='Stop'
+  $source=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($env:REWORK_SOURCE))
+  $stream=$source.GetManifestResourceStream('coffee.qr')
+  if(!$stream){throw 'Existing resource not found'}
+  $file=[IO.File]::Create($env:REWORK_TEMP)
+  try{$stream.CopyTo($file)}finally{$file.Dispose();$stream.Dispose()}
+ }
+ if($LASTEXITCODE -ne 0 -or !(Get-Item $qrTemp).Length){throw "Resource transfer failed"}
+ $assets+="/resource:$qrTemp,coffee.qr"
+ $options+='/define:COFFEE_QR'
+}
 if($CoffeeQr){
  $qrTemp=[IO.Path]::GetTempFileName()
  $qrArgs=@('run','--offline','--with','pillow==13.0.0','--with','zxing-cpp==3.2.2','python','-X','utf8',"$PSScriptRoot\coffee_qr.py",(Resolve-Path -LiteralPath $CoffeeQr).Path)

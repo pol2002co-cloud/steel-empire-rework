@@ -121,7 +121,7 @@ print('PASS 13 portraits, native recruitment, cost, date, duplicate protection, 
 
 
 # Force only the engine's random source, leaving native hit/crit/armor math intact.
-def roll(u,pc,size,data):u.reg_write(UC_X86_REG_EAX,0);ret(u)
+def roll(u,pc,size,data):u.reg_write(UC_X86_REG_EAX,getattr(u,'lg_accuracy_roll',0));ret(u)
 u.hook_add(UC_HOOK_CODE,roll,begin=0x45046d,end=0x45046d)
 def passive(mask):
     w(u,P+0x80,0x40000000|mask);order(1)

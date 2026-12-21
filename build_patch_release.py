@@ -1,12 +1,12 @@
-﻿"""Private build: no original game bytes or decoded assets enter the output tree."""
+"""Private build: no original game bytes or decoded assets enter the output tree."""
 from pathlib import Path
-import os, base64, hashlib, json, shutil, struct, subprocess, sys, zipfile
+import os, hashlib, json, shutil, struct, subprocess, sys, zipfile
 ROOT=Path(__file__).resolve().parent
 WORK=ROOT.parents[1]/'steel-rework'
 GAME=Path('C:/Games/DGGL/EoSteel_Win')
-VERSION='0.30.1'
-GAMEPLAY_VERSION='0.30.1'
-PREVIOUS_TAG='v0300'
+VERSION='0.40.0'
+GAMEPLAY_VERSION=VERSION
+PREVIOUS_TAG='v0321'
 VERSION_TAG='v'+VERSION.replace('.','')
 OUT=ROOT/('output-'+VERSION_TAG)
 OFFICER_GUIDE='전투배속·전승·지휘관-v01816.txt'
@@ -32,23 +32,21 @@ CSC=Path('C:/Windows/Microsoft.NET/Framework/v4.0.30319/csc.exe')
 sys.path.insert(0,str(WORK))
 from archive import entries,decode
 
-WORLD_EVENT_SOURCES+=('field_sprites.py','test_prison_roaming.py','test_inn_release.py','test_field_units.py','test_forum_desk.py','test_profiles.py','test_roads25.py','test_operations.py','test_edition.py','test_frontier.py','test_simulation.py','test_issue2.py','dialog_withdrawal.py','test_city_attack.py','tavern_safety.py','test_tavern_bartender.py')
+WORLD_EVENT_SOURCES+=('field_sprites.py','test_prison_roaming.py','test_inn_release.py','test_siege_lookup.py','test_field_units.py','test_forum_desk.py','test_profiles.py','test_roads25.py','test_operations.py','test_edition.py','test_frontier.py','test_simulation.py','test_issue2.py','dialog_withdrawal.py','test_city_attack.py','tavern_safety.py','test_tavern_bartender.py')
+WORLD_EVENT_SOURCES+=('test_field_roundtrip.py','raid_hd_sources.py','test_raid_hd.py',
+ 'forum_atlas.png','test_forum_art.py','unit_remaster.py','test_unit_remaster.py',
+ 'building_remaster.py','test_building_remaster.py','city_remaster.py','test_city_remaster.py',
+ 'gallery_remaster.py','test_gallery_remaster.py','event_remaster.py','test_event_remaster.py',
+ 'effects_remaster.py','test_effects_remaster.py','test_field_motion.py','SteelFullHD.glsl')
+WORLD_EVENT_SOURCES=tuple(dict.fromkeys(WORLD_EVENT_SOURCES+('caravan.c', 'command_ui.c', 'exchange_ui.c', 'guild_panel.c', 'imperial_atlas.c', 'port_ui.c', 'regional_market.c', 'remnants.c', 'roster_ui.c', 'shipping.c', 'shipping_art.c', 'trade_icons.c', 'trade_routes.c', 'boss_facing_patch.py', 'command_icons.py', 'imperial_map.py', 'trade_icons.py', 'terrain.py', 'sea_routes.py', 'test_arrival39.py', 'test_port_ui.py', 'test_ship_save.py', 'test_ship_events.py', 'test_sea_routes.py', 'test_return_trip.py', 'test_guild_ui.py', 'test_market_guild.py', 'test_trade_routes39.py', 'test_forum_defeat.py', 'test_payoff.py', 'test_governor_speech.py', 'test_enemy_front.py', 'test_specialties.py', 'test_caravan.py', 'test_exchange_ui.py', 'test_favorites.py', 'test_defense_log.py', 'test_monthly_market.py', 'test_campaign37.py', 'test_imperial_atlas.py', 'test_roster_ui.py', 'test_legacy_tactics.py', 'test_remnants.py', 'test_market_save.py', 'test_autosnap.py', 'test_economy_qol.py', 'test_command_ui.py', 'test_battle_auto.py', 'test_forum_supply.py', 'test_hq_entry.py', 'test_hq_full.py', 'test_migrate25.py', 'test_regional_market.py', 'test_siege_front.py', 'test_trade_roads.py', 'test_city_attack_matrix.py', 'test_caranto_return.py', 'test_dominion.py', 'test_delivery_singleton.py', 'test_specialty_ui.py', 'test_market38.py', 'test_remnant_save.py')))
 def sha(b):return hashlib.sha256(b).hexdigest()
 def text(p,t):p.parent.mkdir(parents=True,exist_ok=True);p.write_text(t,encoding='utf-8-sig')
-def delta(a,b):
- assert len(b)>=len(a)
- runs=[];i=0
- while i<len(a):
-  if a[i]==b[i]:i+=1;continue
-  start=i
-  while i<len(a) and a[i]!=b[i]:i+=1
-  runs.append([start,base64.b64encode(bytes(x^y for x,y in zip(a[start:i],b[start:i]))).decode()])
- return dict(source_sha256=sha(a),target_sha256=sha(b),length=len(b),xor=runs,append=base64.b64encode(b[len(a):]).decode())
 def unpack(pak):
  return {n:decode(pak[o:o+s]) if f else pak[o:o+s] for n,f,o,s,r in entries(pak)}
 def build():
  OUT.mkdir(exist_ok=True);(OUT/'payload').mkdir(exist_ok=True)
  meta=json.loads((WORK/'manifest.json').read_text(encoding='utf-8'))
+ assert meta['version']==VERSION==GAMEPLAY_VERSION
  original=next(p.read_bytes() for p in (GAME/'ReworkBackups').rglob('SteelEmpire.exe') if sha(p.read_bytes())==meta['source_sha256'])
  engine=(WORK/'package/SteelEmpire.exe').read_bytes();assert sha(engine)==meta['output_sha256']
  pak=(WORK/'package/patch104.pak').read_bytes();updated=unpack(pak)
@@ -56,12 +54,13 @@ def build():
  # Keep the manifest small enough for old launchers. patch.delta contains
  # bytewise differences only. Each input, output and the stream are checked.
  index={}
- for arc in ('Data.pak','patch102.pak','Bg.pak','MiniGame.pak','Map.pak'):
+ for arc in ('Data.pak','patch102.pak','Bg.pak','MiniGame.pak','Map.pak',
+             'Human.pak','Machine.pak','Body.pak','Turret.pak','World.pak','Battle.pak','Event.pak','Building.pak'):
   raw=(GAME/arc).read_bytes()
   for n,fl,pos,length,size in entries(raw):
    if n not in updated or n in index:continue
    if n.endswith('.cmp') and arc!='patch102.pak':continue
-   archives[arc]=sha(raw)
+   if arc not in archives:archives[arc]=sha(raw)
    index[n]=(arc,bytes(decode(raw[pos:pos+length]) if fl else raw[pos:pos+length]))
  for name,b in updated.items():
   archive,source=index[name]
@@ -76,19 +75,51 @@ def build():
   change=dict(source_sha256=sha(source),target_sha256=sha(b),length=len(b),offset=len(chunks),insert_at=at,insert_length=shift)
   chunks.extend(x^y for x,y in zip(baseline.ljust(len(b),b'\0'),b))
   patches.append(dict(name=name,archive=archive,delta=change))
+ # Store the engine using the same verified binary XOR stream as graphics.
+ # An inline JSON patch no longer fits the 2 MiB manifest limit of installed launchers.
+ assert len(engine)>=len(original)
+ engine_change=dict(source_sha256=sha(original),target_sha256=sha(engine),length=len(engine),
+                    offset=len(chunks),insert_at=0,insert_length=0)
+ chunks.extend(x^y for x,y in zip(original.ljust(len(engine),b'\0'),engine))
  (OUT/'patch.delta').write_bytes(chunks)
  previous=json.loads((ROOT/('output-'+PREVIOUS_TAG)/'patch-manifest.json').read_text(encoding='utf-8-sig'))
  # Local pre-release with prestige and the first two reprisal variants.
  support=sorted({'d64899e1cd654632c767c88a88e12f1b09658e3f6dc6e6f26ffc2eb94fecbfe0','ae85806beb2967d5b08283cdf6173d5afa1f8967d5d9640b639c848c76907fa3',previous['engine']['target_sha256'],*previous['supported_executable_hashes'],meta['source_sha256'],meta['output_sha256'],*[sha(p.read_bytes()) for p in WORK.glob('SteelEmpire-v*.exe')]})
+ # Include the tested development builds whose owners receive this release.
+ for label in ('035','036','037','038','0381','039','040'):
+  rec=WORK.parent/'checks'/(label+'-verified.json')
+  if rec.is_file():
+   snapshot=json.loads(rec.read_text('utf-8-sig'))
+   for key in ('prior','installed'):
+    record=snapshot.get(key,{}).get('SteelEmpire.exe','')
+    current=(record['sha256'] if isinstance(record,dict) else record).lower()
+    if len(current)==64 and all(x in '0123456789abcdef' for x in current):support.append(current)
+ support=sorted(set(support))
  assert 'CurrentVersion="'+VERSION+'"' in (WORK/'launcher/UpdateLauncher.cs').read_text(encoding='utf-8-sig')
- subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(WORK/'launcher/build.ps1'),'-Release','-Test']+
+ # Keep release resources and binaries separate from the local development launcher.
+ stage=ROOT/('launcher-'+VERSION_TAG)
+ stage.mkdir(exist_ok=True)
+ (stage/'hd').mkdir(exist_ok=True)
+ shutil.copy2(WORK/'hd/HDUpgrade.cs',stage/'hd/HDUpgrade.cs')
+ launch=stage/'launcher';launch.mkdir(exist_ok=True)
+ for name in ('build.ps1','coffee_qr.py','UpdateLauncher.cs','Hangar.cs','HangarLogic.cs','LauncherIcon.cs','HangarTests.cs','UpdaterTests.cs'):
+  shutil.copy2(WORK/'launcher'/name,launch/name)
+ for name in ('dominion_atlas.png','legend_machine_atlas.png'):shutil.copy2(WORK/name,stage/name)
+ subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(launch/'build.ps1'),'-Release','-Test']+
                 (['-CoffeeQr',os.environ['STEEL_RELEASE_QR']] if os.environ.get('STEEL_RELEASE_QR') else []),check=True)
- payload=['SteelRework.exe','SteelRework169.exe','SteelReworkQHD.exe','ddraw.dll','ddraw.ini','SteelCharacterEditor-사용법.txt','SteelRework169-사용법.txt']
+ payload=['SteelRework.exe','SteelRework169.exe','SteelReworkQHD.exe','ddraw.dll','ddraw.ini','SteelFullHD.glsl','SteelCharacterEditor-사용법.txt','SteelRework169-사용법.txt']
  for name in payload:shutil.copy2(WORK/'package'/name,OUT/'payload'/name)
- for folder,names in [(WORK/'launcher',['SteelReworkLauncher.exe','SteelReworkLauncher-사용법.txt']),
+ renderer=WORK.parent/'checks/SteelHD.dll'
+ assert sha(renderer.read_bytes())=='ec8338d2db17c3e1db6acb6a8c1984b6114b7566817a0a92ce59fca2fb64b528'
+ shutil.copy2(renderer,OUT/'payload/ddraw.dll')
+ shutil.copy2(launch/'SteelReworkLauncher.exe',OUT/'payload/SteelReworkLauncher.exe')
+ payload.append('SteelReworkLauncher.exe')
+ for folder,names in [(WORK/'launcher',['SteelReworkLauncher-사용법.txt']),
                       (WORK/'editor',['SteelEquipmentEditor-사용법.txt'])]:
   for name in names:
    shutil.copy2(folder/name,OUT/'payload'/name);payload.append(name)
+ helpfile=OUT/'payload/SteelReworkLauncher-사용법.txt'
+ text(helpfile,helpfile.read_text('utf-8-sig').replace('[v0.40.0-dev 로컬 개발본]','[v0.40.0 해상 교역]'))
  shutil.copy2(WORK/'editor/SteelCharacterEditor-사용법.txt',OUT/'payload/SteelCharacterEditor-사용법.txt')
  for name in (WORLD_GUIDE,'QuestScenes.sqa'):
   shutil.copy2(WORK/name,OUT/'payload'/name);payload.append(name)
@@ -121,13 +152,13 @@ if($v -ne $env:STEEL_VERIFY_TAG){throw "Embedded launcher $v does not match $env
  payload.append('SteelEquipmentEditor.exe')
  subprocess.run([str(CSC),'/nologo','/target:winexe','/platform:x86','/optimize+','/codepage:65001','/out:'+str(OUT/'payload/SteelRecovery.exe'),'/r:System.Windows.Forms.dll','/r:System.Drawing.dll',str(WORK/'SteelRecovery.cs')],check=True)
  payload.append('SteelRecovery.exe')
- manifest=dict(changes_sha256=sha(chunks),version=VERSION,gameplay_version=GAMEPLAY_VERSION,engine=delta(original,engine),archives=archives,entries=patches,pak_sha256=sha(pak),supported_executable_hashes=support,payload={n:sha((OUT/'payload'/n).read_bytes()) for n in payload})
+ manifest=dict(changes_sha256=sha(chunks),version=VERSION,gameplay_version=GAMEPLAY_VERSION,engine=engine_change,archives=archives,entries=patches,pak_sha256=sha(pak),supported_executable_hashes=support,payload={n:sha((OUT/'payload'/n).read_bytes()) for n in payload})
  assert len(json.dumps(manifest,ensure_ascii=False,separators=(',',':')))<2097152, 'Previous launchers must be able to parse the manifest'
  text(OUT/'patch-manifest.json',json.dumps(manifest,ensure_ascii=False,separators=(',',':')))
  for name in ['Install-Patch.ps1','PatchEngine.cs']:text(OUT/name,(ROOT/name).read_text(encoding='utf-8-sig'))
  (OUT/'Install-Patch.cmd').write_text('@echo off\r\npowershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "%~dp0Install-Patch.ps1"\r\npause\r\n',encoding='ascii')
  restore=(ROOT.parent/'Restore-Update.ps1').read_text(encoding='utf-8-sig').replace("'patch104.pak',","'patch104.pak','ReworkCharacterTemplates.dat','QuestScenes.sqa','"+WORLD_GUIDE+"',")
- restore=restore.replace("'patch104.pak',","'SteelRecovery.exe','patch104.pak',")
+ restore=restore.replace("'patch104.pak',","'SteelRecovery.exe','SteelFullHD.glsl','SteelArt.hdp','patch104.pak',")
  restore=restore.replace("$ErrorActionPreference='Stop'", "$ErrorActionPreference='Stop'\nImport-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Utility\\Microsoft.PowerShell.Utility.psd1') -Force")
  text(OUT/'Restore-Patch.ps1',restore)
  third=OUT/'third-party';third.mkdir(exist_ok=True)
@@ -145,7 +176,11 @@ if($v -ne $env:STEEL_VERIFY_TAG){throw "Embedded launcher $v does not match $env
  shutil.copy2(WORK/OFFICER_GUIDE,docs/OFFICER_GUIDE)
  guides=['field-units-preview.png','포로와-영웅-가이드-v0290.md','국가점령-가이드-v0280.md','리워크-화면-v0290.png','launcher.png']
  for name in guides[:-1]:shutil.copy2(WORK/name,docs/name)
- shutil.copy2(WORK/'launcher/preview-100-0.png',docs/'launcher.png')
+ shutil.copy2(launch/'preview-100-0.png',docs/'launcher.png')
+ text(docs/'harbor.md',HARBOR_GUIDE);guides.append('harbor.md')
+ for shot in ('town','yard','map','buy','pirate'):
+  name='harbor-'+shot+'.png';guides.append(name)
+  shutil.copy2(WORK.parent/('checks/040-lessons/'+shot+'.png'),docs/name)
  # Strict allowlist: do not copy previous source bundles, extracted scripts, binaries or dumps.
  public=ROOT/('public-source-'+VERSION_TAG);public.mkdir(exist_ok=True)
  shutil.copy2(OUT/'README.md',public/'README.md')
@@ -161,7 +196,10 @@ if($v -ne $env:STEEL_VERIFY_TAG){throw "Embedded launcher $v does not match $env
  text(events/'README.md',WORLD_SOURCE_README)
  # Build tooling is useful, but requires the developer's private, owned game inputs.
  shutil.copy2(Path(__file__),public/'build_patch_release.py')
- shutil.copy2(WORK/'launcher/build.ps1',public/'build-launcher.ps1')
+ text(public/'build-launcher.ps1',(WORK/'launcher/build.ps1').read_text('utf-8-sig').replace(r'$PSScriptRoot\..\hd\HDUpgrade.cs',r'$PSScriptRoot\hd\HDUpgrade.cs'))
+ hd=('HDUpgrade.cs','build_renderer.ps1','steel_hd.h')
+ (public/'hd').mkdir(exist_ok=True)
+ for name in hd:shutil.copy2(WORK/'hd'/name,public/'hd'/name)
  shutil.copy2(WORK/'launcher/coffee_qr.py',public/'coffee_qr.py')
  shutil.copy2(WORK/'SteelRecovery.cs',public/'SteelRecovery.cs')
  launcher_art=('dominion_atlas.png','legend_machine_atlas.png')
@@ -169,6 +207,7 @@ if($v -ne $env:STEEL_VERIFY_TAG){throw "Embedded launcher $v does not match $env
  allowed_public={'coffee_qr.py','SteelRecovery.cs','build-launcher.ps1',*launcher_art,'README.md','PatchEngine.cs','Install-Patch.ps1','Install-Patch.cmd','Restore-Patch.ps1','build_patch_release.py',*OWN_CS_SOURCES,'Launcher.cs','WideLauncher.cs','WideLauncherQHD.cs','third-party/cnc-ddraw-LICENSE.txt'}
  allowed_public.update('docs/'+name for name in [*guides,'CHANGELOG.md','확장캠페인-v090-사용법.txt','보스-아군배치-수정-v091.txt','유적수호대-v0150-사용법.txt','퀘스트개편-v0160-사용법.txt',WORLD_GUIDE,FIELD_GUIDE,VISUAL_GUIDE,RAID_GUIDE,OFFICER_GUIDE])
  allowed_public.update('world-events/'+name for name in [*WORLD_EVENT_SOURCES,'README.md'])
+ allowed_public.update('hd/'+name for name in hd)
  assert {p.relative_to(public).as_posix() for p in public.rglob('*') if p.is_file()}==allowed_public,'Unexpected public source file; inspect the version output before packaging'
  assets=ROOT/('assets-'+VERSION_TAG);assets.mkdir(exist_ok=True)
  paths=[(f'SteelEmpire-Rework-v{VERSION}-PatchOnly.zip',OUT),(f'SteelEmpire-Rework-v{VERSION}-PatchSource.zip',public)]
@@ -177,13 +216,26 @@ if($v -ne $env:STEEL_VERIFY_TAG){throw "Embedded launcher $v does not match $env
    for p in sorted(folder.rglob('*')):
     if p.is_file():z.write(p,p.relative_to(folder).as_posix())
   with zipfile.ZipFile(assets/name) as z:assert z.testzip() is None
+ # Keep optional HD data out of the old launcher's 64 MiB / 128 MiB limits.
+ patch=assets/paths[0][0]
+ with zipfile.ZipFile(patch) as package:
+  assert patch.stat().st_size<=64*1024**2
+  assert sum(f.file_size for f in package.infolist())<=128*1024**2
+ delta=WORK.parent/'checks/SteelArt035.delta'
+ assert sha(delta.read_bytes())=='e0cb94f749e2a07421d516c0b6a24d7eafc5cab6040184e0c699dcd5a77e346b'
+ shutil.copy2(delta,assets/delta.name)
+ assert {f.name for f in assets.iterdir()}-{'SHA256SUMS.txt'}=={paths[0][0],paths[1][0],delta.name}
  text(assets/'SHA256SUMS.txt',''.join(sha(p.read_bytes())+'  '+p.name+'\n' for p in sorted(assets.iterdir()) if p.name!='SHA256SUMS.txt'))
- text(ROOT/'build-report.json',json.dumps({p.name:dict(bytes=p.stat().st_size,sha256=sha(p.read_bytes())) for p in assets.iterdir()},indent=2))
- print((ROOT/'build-report.json').read_text(encoding='utf-8-sig'))
+ text(ROOT/('build-report-'+VERSION_TAG+'.json'),json.dumps({p.name:dict(bytes=p.stat().st_size,sha256=sha(p.read_bytes())) for p in assets.iterdir()},indent=2))
+ print((ROOT/('build-report-'+VERSION_TAG+'.json')).read_text(encoding='utf-8-sig'))
 
-README='# 강철제국 리워크 v0.30.1\n\n[배포 목록](https://github.com/pol2002co-cloud/steel-empire-rework/releases) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues)\n\n## 떠돌이 용병단과 포룸 감옥\n\n- 월드맵의 금빛 후광과 반짝이는 별빛은 떠돌이 용병단 8개 부대의 표식입니다. 전차·항공기·레이드 보스, 상단과 수송대, 공연단의 크기와 색을 원본 지도에 맞췄습니다.\n- 전투군단을 떠돌이 부대 두 칸 이내로 접근시킨 뒤 해당 부대를 눌러 **야전 교전**을 선택하세요. 같은 도시 부근에 주둔한 전투군단도 출격할 수 있습니다.\n- 떠돌이 용병단 8개 중 하나를 격파하면 그 지휘관이 포룸 감옥으로 이송됩니다. 패배·퇴각 시 수감되지 않습니다. 시간이 지나도 석방 전에는 다시 출전하지 않습니다.\n- **F6 → 인사 / 포로 → 떠돌이 포로 / 협상**에서 한 명씩 석방하거나 **포룸 감옥 / 일괄 석방**을 이용하세요. 석방일부터 90일 안에 포룸 또는 기존 지정 도시의 주점에서 계약하면 포룸 막사에 합류합니다.\n- 좌석에 보이지 않으면 **주점 주인 → 석방 지휘관 영입 → 다음 명단**을 확인하세요. 기한이 지나면 다시 야전으로 돌아갑니다. 구버전의 기존 영입 기한은 유지됩니다.\n\n## 포룸 관청과 전역 지도\n\n- 포룸 관청을 누르면 원래 관청 업무와 함께 **지휘 본부(F6)**, **도시 업무(F7)**, **의뢰와 작전 수첩(F8)**이 나타납니다. 시청·정부청사로 발전해도 같은 메뉴가 나옵니다. 특수병기 제작과 재배치는 정비창(F9)에서 진행합니다.\n- 도시 업무에서 연구·파견·무역을 선택하세요. 전승 훈련과 레이드, 지휘관 영입은 **전승 / 레이드 / 영입**에 있습니다. 작전 수첩에서 도시와 주둔군, 공연 및 행사표를 확인합니다.\n- **지휘 본부 → 인사 / 포로 → 포로 / 영웅·일반 → 전원 석방**을 누르면 대상 수를 보여줍니다. 영웅과 일반 포로가 함께 있다면 일반 포로만 석방할 수도 있습니다. 석방 확정을 눌러야 명단에서 빠집니다.\n- 떠돌이 지휘관 외의 일반 포획 대상이 있는 전투에서 승리하면 전투당 한 번, 5% 확률로 최대 한 명을 잡습니다. 고유 영웅을 우선합니다. 퇴각하거나 모의전에서 싸우면 잡히지 않습니다.\n- 새 전역 의뢰는 수락 후 방문·납품·건설·점령해야 합니다. 목적지의 기존 주둔군은 밖으로 출발했다가 돌아오거나 다른 군단을 보내세요. 자원은 도착 시 공통 재고에서 빠집니다. 물품은 군단 가방에, 기체는 해당 군단에 배치해 가져가세요. 이미 완공한 건물은 포룸에 귀환해 인계합니다. 현장 사건은 도착 후 선택지를 고릅니다. 업데이트 전 수락한 의뢰는 이전 조건을 따릅니다.\n- 월드맵에서 떠돌이 용병단과 레이드 부대를 눌러 출격할 수 있습니다. 미니맵 빨강은 떠돌이, 주황은 레이드·보복입니다. 아래 그림은 원본 보병·전차와 리워크 부대 14종을 같은 배율로 확대한 식별표입니다.\n\n![월드맵 부대 식별표](docs/field-units-preview.png)\n\nWindows용 강철제국 한국어 원본 보유자를 위한 비공식 누적 패치입니다. 처음 설치할 때도 이전 패치가 필요 없습니다. 게임 본편은 포함되지 않습니다.\n\n![리워크 런처 작전 본부](docs/launcher.png)\n\n## 설치와 업데이트\n\n1. 게임과 에디터를 종료합니다. 자동 업데이트를 지원하는 기존 런처는 **업데이트 확인**을 누르세요. 수동 설치할 때는 런처도 종료하세요.\n2. 수동 설치는 **PatchOnly.zip**을 게임 폴더 밖에 모두 풀고 `Install-Patch.cmd`를 실행합니다. `SteelEmpire.exe`가 있는 원본 게임 폴더를 선택하세요.\n3. 설치가 끝나면 게임 폴더의 **SteelReworkLauncher.exe**를 실행하세요. 기존 저장을 이어 할 수 있습니다. 주요 사건 전이나 영구 해고 전에는 다른 슬롯에도 저장하세요.\n\n설치기는 원본 실행 파일과 Data.pak, patch102.pak, Bg.pak, Map.pak, MiniGame.pak를 확인합니다. 이전 리워크 사용자는 ReworkBackups 안에 검증 가능한 원본 실행 파일이 있어야 합니다. 변경 데이터인 patch.delta를 설치 파일과 함께 두세요. 별도 수정판 또는 원본이 없는 환경은 설치를 중단합니다.\n\n교체 전 파일과 저장은 게임 폴더의 ReworkBackups에 백업합니다. 해당 버전 백업 안의 Restore-Patch.ps1을 게임과 런처가 종료된 상태에서 실행하면 교체 전 파일을 복원합니다. 저장은 자동으로 되돌리지 않습니다. 최신판에서 저장한 기록은 이전 버전에서 정상적으로 열리지 않을 수 있습니다.\n\n## v0.29.4 런처 긴급 수정\n\nv0.29.3 설치 후에도 런처가 v0.29.2로 표시되어 업데이트를 반복하는 문제를 수정했습니다. 게임과 에디터를 종료하고 런처에서 **업데이트 확인**을 누르세요. 자동 설치가 어려우면 런처도 닫고 위 누적 패치를 수동으로 설치하세요. v0.29.3의 게임 수정 사항이 포함됩니다.\n\n## v0.29.3 변경 사항\n\n- 밀로셰비치·그락쿠스·베브 결투에서 아군 임시 부대를 파견대와 분리했습니다. 첫 파견대가 전투에 대신 나오거나 사건 종료 시 해산되는 문제를 막습니다.\n- 중장갑 해병 교리의 방어력 +15를 아군 해병 인물 정보창에도 표시합니다. 전투 보정은 한 번만 적용되며 저장된 기본 방어력은 바뀌지 않습니다.\n- 기존 저장을 이어서 사용할 수 있습니다. 이미 잘못된 부대로 전투가 시작됐거나 파견대가 사라졌다면 업데이트 후 사건 시작 전 저장을 불러오세요.\n\n## v0.29.2 변경 사항\n\n적이 점령한 도시에서 공격 안내 직후 전투에 진입할 때 게임이 종료되던 오류를 수정했습니다. 기존 저장을 그대로 사용할 수 있습니다.\n\n## v0.29.1 변경 사항\n\n- 포룸에서 주점 주인과 대화할 때 확인창이 겹쳐 열리는 것을 막고, 대기 인물 또는 의뢰인 정보가 없을 때의 예외 처리를 보강했습니다.\n- 런처 버튼과 탭을 오갈 때 이전 글자나 그림이 남는 현상을 개선했습니다.\n- 개발자 커피에 선택 후원용 토스 QR을 넣었습니다. 모든 기능은 후원 없이 이용할 수 있습니다.\n\n[그림으로 보는 플레이 가이드 HTML 다운로드](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.29.1/SteelEmpire-Rework-v0.29.1-Guide.html)\n\n## 누적판의 주요 기능\n\n- **작전 본부 런처**에서 게임 실행, 화면 설정, 에디터, 패치 노트, 버그 제보와 개발자 커피 안내를 이용할 수 있습니다. 후원은 선택 사항이며 현재 결제 링크는 없습니다.\n- **포로와 영웅**은 지휘 본부의 인사 메뉴에서 관리합니다. 적 고유 영웅을 최대 7명까지 수용하고 레벨당 5,000겔더로 영입합니다. 본거지에서 수장이 빠지면 부관이 대행합니다. **영구 해고 시 해당 인물이 필요한 사건을 진행할 수 없게 될 수 있습니다.**\n- **점령과 행군**은 국가별 수도와 영주 교체, 주둔과 탈환, 정규군의 독립 행군을 지원합니다.\n- **사무라이와 전투**에는 독립 병과, 레이드, 떠돌이 용병단과 수비대 등 그동안의 개발판 변경이 포함됩니다.\n- **화면 개편**으로 시작 메뉴, 불러오기, 인물 정보, 시설과 전투 화면의 공통 UI가 바뀝니다.\n\n[포로와 영웅 사용법](docs/포로와-영웅-가이드-v0290.md) · [국가 점령 안내](docs/국가점령-가이드-v0280.md) · [전승 및 레이드](docs/전승과-레이드-플레이가이드.md)\n\n## 배포 구성\n\nPatchOnly가 설치용이며 PatchSource는 공개 가능한 설치·편집 도구와 리워크 소스입니다. 원본 게임 데이터와 개인 저장은 포함하지 않습니다. 소스만으로 게임 전체를 빌드할 수 없습니다. 압축 파일의 SHA-256은 릴리스의 SHA256SUMS.txt에서 확인할 수 있습니다.\n'
+README='# 강철제국 리워크 v0.40.0 · 해상 교역\n\n[최신 릴리스](https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues) · [항해 가이드](docs/harbor.md)\n\n원본 게임 보유자용 누적 패치입니다. 처음 설치할 때는 **[PatchOnly.zip](https://github.com/pol2002co-cloud/steel-empire-rework/releases/download/v0.40.0/SteelEmpire-Rework-v0.40.0-PatchOnly.zip)**만 받으세요. 압축을 모두 풀고 게임과 런처를 종료한 뒤 `Install-Patch.cmd`를 실행합니다. 자동 업데이트를 지원하는 기존 런처에서는 **업데이트 확인**을 누르세요.\n\n### 항구에서 첫 교역 시작하기\n\n- 수송대가 마을에 도착하면 **F7 → 교역소 → 도착 화물**을 누르세요. 상품과 수량을 확인하고 매각할 수 있습니다.\n- **교역소 → 항만·조선소**에서 쾌속선·화물선·무장선을 건조합니다. 최대 3척이 15개 항구를 오갑니다. 항구 개방 상태는 캠페인 진행에 따라 달라집니다.\n- 빈 배로 **추천 항로 찾기 → 추천 상품 5개 보기 → 선박에 매입 → 확정**을 누릅니다. **항로 지도로 → 출항 준비 → 확정**을 누르고 교역소를 닫으면 항해가 시작됩니다.\n- 해적을 만나면 함포 사격, 회피 사격, 협상, 도주를 선택합니다. 폭풍을 만나면 피항하거나 강행합니다. 입항한 배의 화물은 직접 판매하세요.\n\n[화면으로 보는 항해 가이드](https://github.com/pol2002co-cloud/steel-empire-rework/blob/v0.40.0/docs/harbor.md)\n\n### v0.32.1 이후 누적 변경\n\n도시별 특산품과 시세, 왕복 교역로, 상회 투자, 육상 습격 대응, 제국 통치 지도, 수비 기록과 지휘관 선택 화면을 포함합니다. 완납 후 독촉, 아군 점령 대사, 적의 도시 공세와 포룸 함락 시 종료 오류도 수정했습니다.\n\n### 선택 설치와 저장 호환\n\n- **HD 원화**는 설치한 런처의 HD 원화 버튼에서 적용합니다. 필요한 자료를 자동으로 받아 검증합니다. `SteelArt035.delta`는 런처가 사용하는 추가 자료이며 직접 실행할 필요가 없습니다.\n- 기존 저장은 빈 선단으로 시작합니다. 새 버전에서 저장한 기록은 구버전으로 열지 마세요. 이전 버전으로 돌아갈 계획이라면 업그레이드 전 저장을 따로 보관하세요.\n- 원본 게임과 개인 저장은 포함하지 않습니다. PatchSource는 공개용 소스이고 SHA256SUMS.txt는 파일 검증용입니다.\n\n## 관련 안내\n\n[포로와 영웅](docs/포로와-영웅-가이드-v0290.md) · [국가 점령](docs/국가점령-가이드-v0280.md) · [전승 및 레이드](docs/전승과-레이드-플레이가이드.md)\n\n공개 소스에는 원본 게임 자료, 전체 빌드 환경과 개인 저장이 포함되지 않습니다. 게임을 실행하려면 보유한 원본에 누적 패치를 적용하세요.\n'
+HARBOR_GUIDE='# 상선으로 첫 수익 내기\n\n모든 마을에서 **F7 → 교역소**로 들어갑니다. 포룸에서는 3번입니다. 항구가 없는 내륙에서 새 배를 주문하면 포룸 외항에서 건조합니다. 아래 화면의 가격, 위험과 목적지는 플레이 상황에 따라 바뀝니다.\n\n## 도착한 수송대의 짐 팔기\n\n오른쪽 아래 **도착 화물**을 누르면 해당 군단이 가져온 상품이 선택됩니다. 수량을 확인하고 **화물 매각 → 확정**을 누르세요. 도착한 수송대가 여럿이면 군단 교체로 골라 보세요. 현지에서 방금 산 상품은 도착 화물에 포함되지 않습니다.\n\n![포룸 교역소의 도착 화물](harbor-town.png)\n\n## 배 고르기\n\n**항만·조선소**에서 빈 자리를 고릅니다. 건조 주문을 확정하고 교역소를 닫으면 시간이 흐릅니다. 상선은 육상 군단과 별개로 최대 세 척까지 보유합니다.\n\n| 선종 | 적재 | 하루 이동 칸 | 함포 | 비용 | 기간 |\n|---|---:|---:|---:|---|---|\n| 제비급 쾌속선 | 30 | 96 | 22 | 90,000겔더와 철 20 | 1일 |\n| 들소급 화물선 | 54 | 60 | 28 | 180,000겔더와 철 45 | 2일 |\n| 해오라기급 무장선 | 36 | 76 | 42 | 280,000겔더와 철 80 | 3일 |\n\n![선종별 비교와 건조 주문](harbor-yard.png)\n\n## 선적하고 출항하기\n\n정박한 배를 선택하고 **추천 항로 찾기**를 누르세요. 빈 배는 추천 상품 5개의 예상 차익에서 운항비를 빼고, 짐이 있으면 현재 실은 상품 전체를 기준으로 비교합니다. 직접 고를 때는 지도 위 항구를 누르세요.\n\n![출항 전 예상 시간과 운항비](harbor-map.png)\n\n**추천 상품 5개 보기 → 선박에 매입 → 확정**을 누르세요. 다른 상품은 **화물 매매 → 항구 상품**에서 고릅니다. 예시에서는 회중시계 5개에 207,500겔더를 지불합니다. 벨케레까지 운항비 5,300겔더를 내면 예상 순익은 61,700겔더입니다. 입항할 때 시세가 달라지거나 통행료를 내면 실제 수익이 달라집니다.\n\n![회중시계 5개 매입](harbor-buy.png)\n\n**항로 지도로 → 출항 준비 → 확정**을 누르고 교역소를 닫으세요. 어느 마을에서나 항만을 열어 각 배의 위치와 남은 시간을 볼 수 있습니다. 입항한 배를 선택하고 **화물 매매 → 선박 화물 매각**을 누르세요. 도착한 마을에서는 **도착 화물**도 사용할 수 있습니다.\n\n## 해적과 폭풍에 대응하기\n\n조우 보고를 받으면 교역소의 **항만·조선소**에서 해당 호선을 선택합니다. 명령이 필요한 배만 대기합니다.\n\n![해적 조우 시 함포 사격과 협상](harbor-pirate.png)\n\n- 적선 내구를 모두 깎으면 현상금을 받습니다. 함포 사격은 화력이 높고 회피 사격은 피해를 덜 받습니다.\n- 협상하면 통행료를 냅니다. 도주 실패나 대파 시 화물의 4분의 1을 잃고 입항이 늦어집니다.\n- 폭풍에서 피항하면 24시간이 더 걸립니다. 강행하면 선체 내구가 18 줄어듭니다.\n- 정박 후 **수리·개조**에서 내구를 회복하거나 선창, 기관, 장갑포 중 하나를 선택합니다. 내구가 25 미만이면 수리 후 출항하세요.\n'
 
 WORLD_SOURCE_README='''# 신규 전역 이벤트 자체 작성 소스
+
+해상 교역은 shipping.c와 port_ui.c, 항구 간 항로는 sea_routes.py, 선박 그림은 shipping_art.c에서 관리합니다. exchange_ui.c에서 도착 화물을 선택합니다. 육로와 해상은 regional_market.c의 정산 로직을 공유합니다.
+
 
 field_operations_atlas.png와 boss_profiles_atlas.png는 새 현장·기체 그림의 원본입니다. quest_art.py가 게임에서 읽는 QuestScenes.sqa를 생성합니다.
 world_event_simple_catalog.py는 38종의 단일 목표·자동 완료 사건 데이터입니다.

@@ -107,7 +107,9 @@ static int origin_for(const Event *e){
     return count?cities[((F0)S_RNG)()%count]:0;
 }
 enum { ART_CONVOY=10, ART_HANDOVER, ART_REWARD, ART_RESEARCH, ART_DEPARTURE, ART_TRADE,
-       ART_GARRISON=23, ART_TANK_DEALER=24, ART_AIR_DEALER=25, ART_ROUTE=26, ART_STAGE=27, ART_RUIN_GATE=28 };
+       ART_GARRISON=23, ART_TANK_DEALER=24, ART_AIR_DEALER=25, ART_ROUTE=26, ART_STAGE=27, ART_RUIN_GATE=28,
+       ART_FORUM=120, ART_COMMAND, ART_LOGBOOK, ART_LAB, ART_COMMERCE,
+       ART_AIRPORT, ART_SCHOOL, ART_FACTORY, ART_OFFICE };
 static void scene_say(u32 parent,int scene,const char *title,const char *text){char b[152];int at=0,n,last;if(!text)return;while(text[at]){n=0;last=0;while(text[at+n]&&n<138){unsigned char ch=text[at+n];if(ch>=128){if(n>136)break;n+=2;}else{if(ch==' ')last=n;n++;}}if(text[at+n]&&last>35)n=last;memcpy(b,text+at,n);b[n++]='@';b[n++]='w';b[n]=0;if(scene>=0&&UI_ART_SPEECH)((F4)UI_ART_SPEECH)(parent,PTR(title),PTR(b),scene);else ((F3)UI_SPEECH)(parent,PTR(title),PTR(b));at+=n-2;while(text[at]==' ')at++;}}
 static void say(u32 parent,const char *title,const char *text){scene_say(parent,-1,title,text);}
 static int quest_scene(int id){
@@ -123,6 +125,8 @@ static int quest_intro_scene(const Event *event) {
     return quest_scene(eid(event));
 }
 static int select(u32 parent,const char **labels,int count){return ((F3)UI_SELECT)(parent,PTR(labels),count);}
+static int roster_jobs(u32,int,const char **,int,const int *,int,const char *);
+static int roster_pick(u32,int,const char **,int,const u32 *,int,const char *);
 static int scene_select(u32 parent,int scene,const char **labels,int count){
     if(scene<0 || !UI_ART_SELECT)return select(parent,labels,count);
     return ((F4)UI_ART_SELECT)(parent,PTR(labels),count,scene);
@@ -196,7 +200,7 @@ static int destination(u32 *c,const Choice *ch){
   if(s>score){score=s;best=i;}
  }
  return best;
-}static u32 choose_army(u32 parent,u32 t,int type){const char *labels[5];char names[9][64];u32 list[9];int i,n=0,base=0,ans,count;for(i=0;t&&i<15&&n<9;i++){u32 a=V(t+0x50654+i*4);if(!army_ok(a)||V(a+8)!=t||(type==-2&&V(a+0x18)>=3)||(type>=0&&V(a+0x18)!=(u32)type))continue;FMT(names[n],"제%d군단 / 인원 %d",V(a+0x14),V(a+0x1c));list[n++]=a;}if(!n){message(parent,"이 도시에 조건을 만족하는 군단이 없습니다. 군단장/병력 상태와 주둔 위치를 확인하세요.");return 0;}if(n==1)return list[0];for(;;){count=n-base;if(count>4)count=4;for(i=0;i<count;i++)labels[i]=names[base+i];if(base+count<n)labels[count++]="다음 군단 목록";ans=scene_select(parent,type==3?ART_STAGE:ART_ROUTE,labels,count);if(ans<0)return 0;if(ans<4&&base+ans<n)return list[base+ans];base+=4;if(base>=n)base=0;}}
+}static u32 choose_army(u32 parent,u32 t,int type){const char *labels[5];char names[9][64];u32 list[9];int i,n=0,base=0,ans,count;for(i=0;t&&i<15&&n<9;i++){u32 a=V(t+0x50654+i*4);if(!army_ok(a)||V(a+8)!=t||(type==-2&&V(a+0x18)>=3)||(type>=0&&V(a+0x18)!=(u32)type))continue;FMT(names[n],"제%d군단 / 인원 %d",V(a+0x14),V(a+0x1c));list[n++]=a;}if(!n){message(parent,"이 도시에 조건을 만족하는 군단이 없습니다. 군단장/병력 상태와 주둔 위치를 확인하세요.");return 0;}if(n==1)return list[0];for(;;){count=n-base;if(count>4)count=4;for(i=0;i<count;i++)labels[i]=names[base+i];if(base+count<n)labels[count++]="다음 군단 목록";u32 actors[5]={0};for(i=0;i<4&&base+i<n;i++)actors[i]=list[base+i];ans=roster_pick(parent,type==3?ART_STAGE:ART_ROUTE,labels,count,actors,1,"군단 선택 / 군단장과 병력");if(ans<0)return 0;if(ans<4&&base+ans<n)return list[base+ans];base+=4;if(base>=n)base=0;}}
 static int move(u32 parent,u32 *c){u32 a=resolve_army(c),t,actor,target,w=world();int i;if(!army_ok(a)||!c[2]||!w)return 0;target=town_actor(c[2]);if(!target)return 0;t=V(a+8);if(t){for(i=0;i<100;i++)if(!V(w+0xac+i*4))break;if(i==100)return 0;((T1)0x4382e0)(t,V(a+0x14));actor=V(a+0x10);if(!actor)return 0;}else actor=V(a+0x10);if(!actor)return 0;V(a+0x55a4)=V(actor+0x34);V(a+0x55a8)=V(actor+0x38);V(a+0x55ac)=20;((T1)0x4200a0)(actor,target);V(w+0x80)=actor;return 1;}
 static const Choice *chosen(u32 *c){const Event *e;u32 s,idx;if(!c||ID(c)>=WORLD_EVENT_COUNT)return 0;if((c[7]&LEGACY_FORM)&&ID(c)>=LEGACY_EVENT_COUNT)return 0;e=(c[7]&LEGACY_FORM)?&LEGACY_EVENTS[ID(c)]:&EVENTS[ID(c)];s=STAGE(c);idx=(c[7]>>24)&3;if(s>=(u32)e->count||idx>=(u32)e->stages[s].count)return 0;return &e->stages[s].choices[idx];}
 static void battle_result(void){u32 result=G(81),slot=G(82)&3;u32 *c;if(!result||slot<1||slot>3)return;c=card(slot-1);if(STATUS(c)==2){if(result==3){c[0]|=2u<<24;c[5]&=~READY_SHOWN;}else c[0]&=~(2u<<24);}G(81)=0;G(82)&=~3u;}
@@ -722,18 +726,24 @@ static u32 world_contract_menu(u32 parent){
  we_tick(parent);
  for(;;){char summary[2][80];int active=0;for(i=0;i<3;i++){u32 *c=card(i);quest_row(c,rows[i]);if(STATUS(c)&&ID(c)<WORLD_EVENT_COUNT)active++;labels[i]=rows[i];}FMT(summary[0],"전체 %d종/행사표 / 완료 %d종",WORLD_EVENT_COUNT,total());FMT(summary[1],"닫기 / 의뢰 %d/3",active);labels[3]=summary[0];labels[4]=summary[1];ans=scene_select(parent,4,labels,5);if(ans<0||ans==4)return 1;if(ans==3){catalog(parent);continue;}if(ans>=0&&ans<3&&detail(parent,ans)==2)return 1;}
 }
+static void field_guide(u32 parent);
 static u32 router(u32 parent){
- char board[64];int pending=0,active=0;
-    const char *route[]={"본편 이벤트 진행/조건",board,"작전 수첩/민간 공연","해외 파견/유적","닫기"};int ans;
+ char board[72];int pending=0,active=0,ready=0;
+ const char *route[]={"본편 사건 / 진행과 조건",board,"도시 찾기 / 공연 · 행사 · 저장","해외 파견 / 유적 · 설계도","다음 목표 / 제국 · 포로 · 연구"};int ans;
  if(!parent||(V(parent)!=0x462738&&V(parent)!=0x461954))return 1;
  for(int i=0;i<3;i++){
         u32 *c=card(i);
         if(!c||ID(c)>=WORLD_EVENT_COUNT)continue;
         if(STATUS(c)==1)pending++;
-        if(STATUS(c)==2||STATUS(c)==3)active++;
+        if(STATUS(c)==2)active++;
+        if(STATUS(c)==3)ready++;
     }
-    FMT(board,"전역 의뢰 / 소식 %d 진행 %d",pending,active);
-    ans=scene_select(parent,4,route,5);
+    FMT(board,"전역 의뢰 / 소식 %d · 진행 %d · 정산 %d",pending,active,ready);
+    ans=scene_select(parent,ART_LOGBOOK,route,5);
+if(ans==4){
+if(G(19)||G(81)||(G(82)&3)||V(0x4880e0)||expedition_battle_active()){message(parent,"본편 대화와 전투가 끝난 뒤 목표를 확인하세요.");return 1;}
+field_guide(parent);return 1;
+}
  if(ans==0)return 0;
  if(ans==2){
     const char *tools[]={"도시/주둔군 찾기","민간군단 자동 공연","연간 행사표","저장/불러오기","닫기"};

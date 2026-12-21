@@ -63,7 +63,7 @@ static int field_pick_city(u32 parent,int filter){
         if(filter==FIELD_FRIENDLY&&!occupied(t))continue;
         if(filter==FIELD_AIRPORT&&!facility(t,20))continue;
         if(filter==FIELD_OTHER&&!field_other_armies(t))continue;
-        if(filter==FIELD_TRADE&&!trade_destination(t))continue;
+        if(filter==FIELD_TRADE&&(!trade_destination(t)||t==ui_town(parent)))continue;
         if(filter==FIELD_CONTRACT&&!field_orders(id,0)&&!field_orders(id,1)&&!field_event_goals(id))continue;
         int j=count;
         while(j&&field_before(t,cities[j-1])){cities[j]=cities[j-1];j--;}
@@ -143,12 +143,15 @@ static void field_people(u32 parent,u32 t){
 }
 
 static void field_market_report(u32 parent,u32 t){
-    u32 home=town_actor(1),city=V(t+4),actor=town_actor(city);
+    u32 city=V(t+4);
     char line[180];int ids[EX_RECIPE_COUNT],count=0;
-    if(home&&actor&&trade_destination(t)){
-        FMT(line,"포룸 출발 화물 / 매입가의 %d%%에 판매. 계약과 적재는 포룸에서 진행합니다.",trade_quote(100,dist(home,actor)));
-        scene_say(parent,ART_TRADE,(const char *)(t+0x14),line);
-    }else message(parent,"이 도시는 포룸 출발 교역품의 판매처가 아닙니다.");
+    if(trade_destination(t)){
+        EXRuntime *rt=exp_get(1);
+        const char *options[]={"교역품 시세 / 추천 도시","전차·항공기 판매점","닫기"};
+        int k=scene_select(parent,ART_TRADE,options,3);
+        if(k==0&&rt)market_compare(parent,&rt->save,t);
+        if(k!=1)return;
+    }
     for(int i=0;i<EX_RECIPE_COUNT;i++)
         if(exp_market_listed(city,EX_RECIPES[i].machine))ids[count++]=i;
     if(!count){message(parent,"이 도시에는 차량/항공기 판매점이 없습니다.");return;}
@@ -179,7 +182,7 @@ static void field_market_report(u32 parent,u32 t){
         scene_say(parent,(model>=6&&model<=16)?ART_TANK_DEALER:ART_AIR_DEALER,(const char *)(t+0x14),line);
     }
 }
-static int field_city(u32 parent,int id){
+static int field_destination(u32 parent,int id,int military){
     u32 t=town(id),actor=town_actor(id);char text[220];
     if(!t||!actor)return 0;
     int group=we_native_lord(t,2);
@@ -197,11 +200,11 @@ static int field_city(u32 parent,int id){
     char heading[110];FMT(heading,"%s / 영주 %s",(const char*)(t+0x14),lord_name(t));
     scene_say(parent,ART_ROUTE,heading,text);
     for(;;){
-        const char *actions[]={"주둔군/지휘관 확인","이 도시로 군단 이동","뒤로","현지 시세/기체 시장","지도에서 위치 보기"};
+        const char *actions[]={"주둔군/지휘관 확인",military?"이곳으로 전투군단 이동":"이 도시로 군단 이동","뒤로","현지 시세/기체 시장","지도에서 위치 보기"};
         int on_map=V(parent)==0x461954&&V(parent+0x38);
         int choice=scene_select(parent,ART_ROUTE,actions,on_map?5:4);
         if(choice==0){const char *roster[]={"군단/지휘관","군단 소속 대원","도시 대기 영웅/용병","뒤로"};int r=scene_select(parent,ART_GARRISON,roster,4);if(r==2)field_reserve(parent,t);if(r==1)field_people(parent,t);if(r==0 && field_garrison(parent,t))return 1;continue;}
-        if(choice==1)return order_city_move(parent,id,0,0,0);
+        if(choice==1)return order_city_move(parent,id,military,0,0);
         if(choice==3){field_market_report(parent,t);continue;}
         if(choice==4&&on_map){
             typedef void (TC *WorldMessage)(u32,u32,int,int);
@@ -212,6 +215,7 @@ static int field_city(u32 parent,int id){
         return 0;
     }
 }
+static int field_city(u32 parent,int id){return field_destination(parent,id,0);}
 static void field_notebook(u32 parent){
     for(;;){
         const char *modes[]={"도시명으로 찾기","수송/탈환/전역 목표 도시","주둔군별 찾기","공항이 있는 도시","닫기"};
@@ -228,6 +232,237 @@ static void field_notebook(u32 parent){
         int id=field_pick_city(parent,filter);
         if(id&&field_city(parent,id))return;
     }
+}
+
+/* F8 quick routes. Build every row from the live ledger and route through the
+   existing confirmations. Opening the guide never advances time or a quest. */
+static void guide_quests(u32 parent){
+    int ids[3],count=0;char rows[3][120];const char *opts[5];
+    for(int state=3;state>=1;state--)for(int i=0;i<3;i++){
+        u32 *c=card(i);
+        if(!c||STATUS(c)!=(u32)state||ID(c)>=WORLD_EVENT_COUNT)continue;
+        ids[count]=i;
+        quest_row(c,rows[count]);
+        opts[count]=rows[count];count++;
+    }
+    if(!count){
+        message(parent,"새 의뢰는 시간이 지나면 도착합니다. 본편 조건은 F8 첫 항목에서 확인하세요.");
+    }
+    opts[count]="수송·탈환 목표 도시 찾기";
+    opts[count+1]="닫기";
+    int k=scene_select(parent,ART_LOGBOOK,opts,count+2);
+    if(k==count){
+        int city=field_pick_city(parent,FIELD_CONTRACT);
+        if(city)field_city(parent,city);
+        return;
+    }
+    if(k<0||k>=count)return;
+    int slot=ids[k];u32 *c=card(slot);
+    if(!c||ID(c)>=WORLD_EVENT_COUNT)return;
+    int offer=STATUS(c)==1;
+    int result=detail(parent,slot);
+    /* Newly accepted travel orders can be issued without reopening F8. */
+    c=card(slot);
+    if(offer&&result==1&&c&&STATUS(c)==2&&ID(c)<WORLD_EVENT_COUNT&&TRAVELLING(c)&&c[2]){
+        char target[80];FMT(target,"%s 군단 이동",town_name(c[2]));
+        const char *next[]={target,"나중에 이동"};
+        if(scene_select(parent,ART_ROUTE,next,2)==0)quest_move(parent,c);
+    }
+}
+
+/* Finish a country already taken before suggesting a fresh capital. */
+static void guide_nation(u32 parent,EXRuntime *rt){
+    EXSave *s=&rt->save;
+    int next=-1,rank=0;
+    for(int i=0;i<NS_COUNT;i++){
+        int flags=s->guards[0][i];
+        if((flags&NS_SETTLED)||realm_lock(s,i))continue;
+        u32 t=town(realms[i].capital);
+        if(!t)continue;
+        int score=flags&NS_RULE?3:national_commander(t)?2:1;
+        if(score>rank){next=i;rank=score;}
+    }
+    if(next<0){message(parent,"현재 진행할 국가가 없습니다. 수도 공략에서 각 수도의 사건 조건을 확인하세요.");return;}
+    const Realm *r=realm_at(next);
+    int target=rank==3?r->goal:r->capital;
+    char text[200];const char *actions[]={"도시 정보 / 군단 이동","닫기","점령전 / 영주 임명"};
+    if(rank==3){
+        FMT(text,"%s에 전투군단을 남기고 다른 군단을 %s에 보내세요. 현지 수비대 %d/%d단계 · 단계당 20만 겔더.",town_name(r->capital),town_name(target),s->militia[target],r->rank);
+        actions[2]="현지 수비대 편성";
+    }else{
+        FMT(text,"%s · %s %d/3. %s. 지휘관이 있는 전투군단을 남기세요. 안정화 포상 %d만 겔더.",town_name(target),siege_next(s,next+6),siege_stage(s,next+6),rank==2?"전투군단 주둔 중":"전투군단 필요",r->level);
+    }
+    scene_say(parent,80,r->title,text);
+    int here=ui_town(parent)&&ui_town(parent)==town(target);
+    int pick=scene_select(parent,ART_GARRISON,actions,here?3:2);
+    if(pick==0)field_destination(parent,target,1);
+    if(pick==2&&here){
+        if(rank==3)district_office(parent,s);
+        else national_council(parent,rt,next);
+    }
+}
+/* Keep the same live garrison test as campaign_patch.eligible, once per city. */
+static int guide_blockers(int faction,unsigned char *ids){
+    int count=0;
+    for(int id=1;id<=62;id++){
+        u32 city=town(id);if(!city)continue;
+        for(int slot=0;slot<15;slot++){
+            u32 unit=V(city+0x50654+slot*4);
+            if(!unit||V(unit)!=raid_homes[faction]-51||!V(unit+0x14)||(int)V(unit+0x1c)<=0)continue;
+            ids[count++]=id;break;
+        }
+    }
+    return count;
+}
+static int guide_liberation(u32 parent,int faction,const unsigned char *ids,int count){
+    char back[96];
+    FMT(back,"본거지 목록으로 / %s · %d곳",town_name(raid_homes[faction]),count);
+    for(int base=0;;){
+        char rows[3][48],more[40];const char *choices[5];
+        int n=count-base<3?count-base:3;
+        for(int j=0;j<n;j++){
+            FMT(rows[j],"해방 / %s",town_name(ids[base+j]));
+            choices[j]=rows[j];
+        }
+        int end=n;
+        if(count>3){
+            FMT(more,"%s · %d/%d",base+n<count?"다음 도시":"첫 도시로",base/3+1,(count+2)/3);
+            choices[end++]=more;
+        }
+        choices[end]=back;
+        int pick=scene_select(parent,ART_ROUTE,choices,end+1);
+        if(pick<0||pick>=end)return 0;
+        if(pick==n){base=base+n<count?base+n:0;continue;}
+        if(field_destination(parent,ids[base+pick],1))return 1;
+    }
+}
+static void guide_empire(u32 parent,EXRuntime *rt,int held,u32 mask){
+    EXSave *s=&rt->save;
+    char detail[80],bases[48],office[48],meeting[48];
+    const char *actions[]={"본거지 / 해방 도시 찾기","수도 공략 / 제국 지도 · 수비대","영지와 통치 / 연합 전선 · 전리품",detail,"닫기"};
+    if(s->crown){
+        int settled=0,peace=0;
+        for(int i=0;i<NS_COUNT;i++)settled+=(s->guards[0][i]&NS_SETTLED)!=0;
+        for(int i=0;i<6;i++)peace+=(s->peace>>i)&1;
+        FMT(detail,"다음 통치 목표 / 종전 %d/6 · 안정화 %d/%d",peace,settled,NS_COUNT);
+    }else{
+        u32 cash=V(resource(0));
+        int built=facility(town(1),3);
+        FMT(bases,"본거지 %d/3 · 해방 도시 찾기",held>3?3:held);
+        FMT(office,"포룸 정부청사 %s · 귀환",built?"완공":"미완공");
+        if(cash<5000000u)FMT(meeting,"선포 회의 · 부족 %d겔더",5000000u-cash);
+        else FMT(meeting,"선포 회의 · %s",held>=3&&built?"조건 충족":"500만 겔더 확보");
+        actions[0]=bases;actions[1]=office;actions[2]=meeting;
+        FMT(detail,"선포 조건 %d/3 / 자세히 보기",
+            (held>=3)+built+(cash>=5000000u));
+    }
+    int k;
+    while((k=scene_select(parent,80,actions,5))==3){
+        if(s->crown){guide_nation(parent,rt);return;}
+        scene_say(parent,80,"제국 선포 조건","본거지 3곳을 점령하고 포룸에 정부청사를 완공하세요. 선포 비용은 500만 겔더입니다. 점령지에 전투군단을 남기세요.");
+    }
+    if(k==1){
+        if(s->crown)nation_menu(parent,s);
+        else field_city(parent,1);
+        return;
+    }
+    if(k==2){
+        if(!ui_town(parent)){message(parent,"도시 화면에서 F8의 다음 목표를 열어 회의를 진행하세요.");return;}
+        dominion_menu(parent,s);return;
+    }
+    if(k!=0)return;
+    for(int base=0;;){
+        char rows[3][64];const char *choices[5];
+        unsigned char ids[3][62];int remaining[3];
+        for(int j=0;j<3;j++){
+            int i=base+j;
+            remaining[j]=mask&(1u<<i)?0:guide_blockers(i,ids[j]);
+            if(mask&(1u<<i))FMT(rows[j],"[점령] %s",town_name(raid_homes[i]));
+            else if(remaining[j])FMT(rows[j],"[해방 필요 %d곳] %s",remaining[j],town_name(raid_homes[i]));
+            else FMT(rows[j],"[공격 가능] %s / %s",town_name(raid_homes[i]),siege_next(s,i));
+            choices[j]=rows[j];
+        }
+        choices[3]=base?"이전 용병단 · 2/2":"다음 용병단 · 1/2";choices[4]="닫기";
+        int choice=scene_select(parent,ART_GARRISON,choices,5);
+        if(choice==3){base=3-base;continue;}
+        if(choice<0||choice>=3)return;
+        if(remaining[choice]){
+            if(guide_liberation(parent,base+choice,ids[choice],remaining[choice]))return;
+            continue;
+        }
+        field_destination(parent,raid_homes[base+choice],1);
+        return;
+    }
+}
+
+static void guide_recruits(u32 parent,EXRuntime *rt){
+    EXSave *s=&rt->save;
+    int ready=0;u32 soon=0;
+    for(int i=0;i<8;i++)if(company_hireable(s,i,1)){
+        u32 days=s->recruit_until[i]-now();
+        ready++;if(!soon||days<soon)soon=days;
+    }
+    char line[200],inn[72];
+    FMT(line,"일반·영웅 포획 %s / 영웅 %d/7 · 일반 %d명 · 떠돌이 %d명. 영웅과 일반은 감옥에서 계약하고 떠돌이는 석방 후 90일 안에 주점에서 영입하세요.",
+        s->prefs&PREF_NO_OFFER?"꺼짐":"5%",hero_count(s),soldier_count(s),roaming_count(s));
+    scene_say(parent,88,"포룸 인사 안내",line);
+    if(!town(1)||ui_town(parent)!=town(1)){
+        const char *move[]={"포룸 위치 / 군단 이동","닫기"};
+        if(scene_select(parent,ART_ROUTE,move,2)==0)field_city(parent,1);
+        return;
+    }
+    if(ready)FMT(inn,"주점 %d명 / 최단 %d일",ready,soon);
+    else FMT(inn,"주점 / 떠돌이 현황");
+    const char *choices[]={"감옥 / 영입·석방",inn,"포획 설정","닫기"};
+    int k=scene_select(parent,88,choices,4);
+    if(k==0)prison_menu(parent,rt);
+    if(k==1)company_menu(parent,rt);
+    if(k==2)settings_menu(parent,s);
+}
+
+static void guide_tools(u32 parent,EXRuntime *rt){
+    const char *choices[]={"자동 전투 / SKIP","군사 연구","기체 생산 / 훈련","정비창 기체 강화","닫기"};
+    int k=scene_select(parent,ART_COMMAND,choices,5);
+    if(k<0||k>3)return;
+    if(!k){
+        scene_say(parent,ART_GARRISON,"전투 조작","전투 중 F5로 스킬을 자동 사용하며 빠르게 진행합니다. F2 기본, F3 6배, F4 10배 중 하나를 누르면 자동 진행을 멈춥니다.");
+        return;
+    }
+    if(!town(1)||ui_town(parent)!=town(1)){
+        message(parent,"포룸 도시 화면에서 F8의 다음 목표를 열면 바로 실행할 수 있습니다.");
+        field_city(parent,1);return;
+    }
+    if(k==1)military_school(parent,&rt->save);
+    if(k==2)command_menu(parent,rt);
+    if(k==3)workshop(parent,&rt->save);
+}
+
+static void field_guide(u32 parent){
+    EXRuntime *rt=exp_get(1);
+    if(!rt){message(parent,"작전 정보를 읽지 못했습니다. 월드맵에서 다시 열어 주세요.");return;}
+    EXSave *s=&rt->save;
+    int held=0,ready=0,progressing=0,offers=0;
+    u32 mask=G(94)==0x43504e31u?G(96)&63u:0;
+    for(int k=0;k<6;k++)held+=(mask>>k)&1;
+    for(int i=0;i<3;i++){
+        u32 *c=card(i);
+        if(!c||ID(c)>=WORLD_EVENT_COUNT)continue;
+        if(STATUS(c)==3)ready++;
+        if(STATUS(c)==2)progressing++;
+        if(STATUS(c)==1)offers++;
+    }
+    char quest[72],realm[72],jail[72];
+    if(ready)FMT(quest,"의뢰 보상 정산 %d건",ready);
+    else FMT(quest,"의뢰 / 진행 %d · 소식 %d",progressing,offers);
+    if(s->crown)FMT(realm,"제국 통치 / 본거지 · 수도 공략");
+    else FMT(realm,"제국 선포 / 본거지 %d/3",held>3?3:held);
+    FMT(jail,"포로 영입 %d명 / 주점",hero_count(s)+soldier_count(s)+roaming_count(s));
+    const char *choices[]={quest,realm,jail,"전투·연구·생산·강화","닫기"};
+    int k=scene_select(parent,ART_LOGBOOK,choices,5);
+    if(k==0)guide_quests(parent);
+    if(k==1)guide_empire(parent,rt,held,mask);
+    if(k==2)guide_recruits(parent,rt);
+    if(k==3)guide_tools(parent,rt);
 }
 
 /* Open the same six-slot frame used by the city office (42f2b1).

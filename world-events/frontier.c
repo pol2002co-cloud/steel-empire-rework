@@ -49,6 +49,19 @@ static void campaign_victory(EXSave *s){
 }
 static void guard_monthly(EXSave *s);
 static void district_tick(EXSave *s);
+/* Serialized alongside the selected subject. Never spend while no job is active. */
+#define PREF_CHAIN_STUDY 64u
+static const u32 study_price[]={100000,200000,400000,700000,1000000,1500000,2000000,3000000,5000000,10000000};
+static const u32 study_days[]={5,7,10,15,20,25,30,40,60,60};
+static const u32 study_need[]={0,0,0,0,0,1,2,3,5,10};
+static int next_study(EXSave *s,int k,u32 level){
+ u32 *stock=k%2?&s->alloy:&s->engine;
+ u32 home=town(1);
+ if(level>=10||!home||!facility(home,17)||(level>=3&&!facility(home,3))||
+    *stock<study_need[level]||V(resource(0))<study_price[level])return 0;
+ V(resource(0))-=study_price[level];*stock-=study_need[level];s->finish=now()+study_days[level];
+ return 1;
+}
 static void campaign_tick(EXSave *s){
  district_tick(s);
  guard_monthly(s);
@@ -58,9 +71,12 @@ static void campaign_tick(EXSave *s){
  if(s->reserve_kind&&s->reserve_deadline&&now()>=s->reserve_deadline)s->reserve_kind=0;
  if(!s->raid_kind&&s->reserve_kind)swap_raid(s);
  if(s->subject&&now()>=s->finish&&!s->notice){
-    s->study[s->subject-1]++;
-    s->notice=12+s->subject;
-    s->subject=s->finish=0;
+    int k=s->subject-1;
+    if(s->study[k]<10)s->study[k]++;
+    if(!(s->prefs&PREF_CHAIN_STUDY)||!next_study(s,k,s->study[k])){
+       s->notice=12+s->subject;
+       s->subject=s->finish=0;
+    }
  }
  if(s->credit&&exp_credit(s->credit,0,0))s->credit=0;
 }
@@ -82,17 +98,27 @@ static void campaign_news(u32 parent,EXSave *s){
     else return;
  }else if(n<=12){
     FMT(line,"레이드 승리! 통치/독립 부대 > 제국/연합전/국가 점령에서 수령. 합금 %d / 동력기관 %d / 황제의 핵 %d / 희귀 보급품 누적 %d",s->alloy,s->engine,s->core,s->rare);
- }else FMT(line,"군사 연구 완료 / %s / %d단계",subjects[n-13],s->study[n-13]);
+ }else{
+    int k=n-13;
+    if((s->prefs&PREF_CHAIN_STUDY)&&s->study[k]<10)
+       FMT(line,"%s %d단계 완료 / 자동 종료. 다음 단계에 연구소, 4단계부터 정부청사, 금 %d, %s %d개가 필요합니다.",subjects[k],s->study[k],study_price[s->study[k]],k%2?"합금":"동력기관",study_need[s->study[k]]);
+    else FMT(line,"군사 연구 완료 / %s / %d단계",subjects[k],s->study[k]);
+    s->prefs&=~PREF_CHAIN_STUDY;
+ }
  scene_say(parent,n==25?60:n<=8?(s->recruit_until[n-1]==ROAM_PRISON?99+n:107+n):n==9?34:n<=12?61+n-10:59,"전황 보고",line);
 }
 static void military_school(u32 parent,EXSave *s){
  if(!town(1)||!facility(town(1),17)){message(parent,"포룸 연구소가 필요합니다.");return;}
  char line[220],labels[3][68];const char *choices[5];
- const u32 price[]={100000,200000,400000,700000,1000000,1500000,2000000,3000000,5000000,10000000};
- const u32 days[]={5,7,10,15,20,25,30,40,60,60},need[]={0,0,0,0,0,1,2,3,5,10};
+ if(s->notice>=13&&s->notice<=24)campaign_news(parent,s);
  if(s->subject){
-    FMT(line,"%s / 완료까지 %d일",subjects[s->subject-1],s->finish>now()?s->finish-now():0);
-    message(parent,line);return;
+    FMT(line,"%s / %d단계 완료까지 %d일",subjects[s->subject-1],s->study[s->subject-1]+1,s->finish>now()?s->finish-now():0);
+    message(parent,line);
+    if(s->prefs&PREF_CHAIN_STUDY){
+       const char *cancel[]={"자동 연구 유지","이번 단계 후 중단"};
+       if(scene_select(parent,89,cancel,2)==1)s->prefs&=~PREF_CHAIN_STUDY;
+    }
+    return;
  }
  for(int base=0;;base=(base+3)%12){
     for(int j=0;j<3;j++){
@@ -107,51 +133,115 @@ static void military_school(u32 parent,EXSave *s){
     if(level>=3&&!facility(town(1),3)){message(parent,"4단계부터 정부청사가 필요합니다.");return;}
     if(level>=10){message(parent,"최대 단계입니다.");return;}
     u32 *stock=k%2?&s->alloy:&s->engine;
-    FMT(line,"%s / %d일 / %d 엘더 / %s %d개 필요 (보유 %d)",subjects[k],days[level],price[level],
-        k%2?"합금":"동력기관",need[level],*stock);
+    FMT(line,"%s / %d일 / 금 %d / %s %d개 필요 (보유 %d)",subjects[k],study_days[level],study_price[level],
+        k%2?"합금":"동력기관",study_need[level],*stock);
     scene_say(parent,89,"군사 연구",line);
-    const char *confirm[]={"연구 시작","취소","급행 / 2배 비용"};
     int rush=project_director(town(1),0x17)!=0;
-    int mode=scene_select(parent,89,confirm,rush?3:2);
-    if(mode!=0&&!(rush&&mode==2))return;
-    u32 fee=price[level]*(mode==2?2:1);
-    u32 duration=mode==2?(days[level]+1)/2:days[level];
-    if(*stock<need[level]||V(resource(0))<fee){message(parent,"자금 또는 재료 부족");return;}
-    V(resource(0))-=fee;*stock-=need[level];
+    const char *confirm[]={"한 단계 연구","취소",rush?"급행 / 금 2배":"즉시 완료 / 금 3배","자동 연속 연구","즉시 완료 / 금 3배"};
+    int mode=scene_select(parent,89,confirm,rush?5:4);
+    if(mode==2&&!rush)mode=4;
+    if(mode!=0&&mode!=2&&mode!=3&&mode!=4)return;
+    u32 fee=study_price[level]*(mode==2?2:mode==4?3:1);
+    u32 duration=mode==2?(study_days[level]+1)/2:study_days[level];
+    if(*stock<study_need[level]||V(resource(0))<fee){message(parent,"자금 또는 재료 부족");return;}
+    if(mode==3||mode==4){
+       if(mode==3){
+          u32 sum=0,items=0;
+          for(int j=level;j<10;j++){sum+=study_price[j];items+=study_need[j];}
+          FMT(line,"10단계까지 최대 금 %d / %s %d개. 단계마다 차감하고 자원이나 시설 부족 시 중단합니다. 연구소에서 자동 해제 가능.",sum,k%2?"합금":"동력기관",items);
+       }else FMT(line,"%d단계 즉시 완료 / 금 %d / %s %d개",level+1,fee,k%2?"합금":"동력기관",study_need[level]);
+       scene_say(parent,89,subjects[k],line);
+       const char *accept[]={"취소","비용 확인 후 진행"};
+       if(scene_select(parent,89,accept,2)!=1)return;
+    }
+    V(resource(0))-=fee;*stock-=study_need[level];
+    s->prefs&=~PREF_CHAIN_STUDY;
+    if(mode==4){s->study[k]++;message(parent,"군사 연구 완료");return;}
+    if(mode==3)s->prefs|=PREF_CHAIN_STUDY;
     s->subject=k+1;s->finish=now()+duration;return;
  }
 }
-/* Share the same world pixel position between the map and field encounter. */
-/* Use the same route for drawing, targeting, and interception. 
-   Alternate campaign maps retain their own town positions. */
-static void road_position(int row,u32 start,u32 end,int time,int *x,int *y){
- if(row<0||row>=374||time<=0||time>=144)return;
- const unsigned short *r=road_paths[row];
- int a=V(start+0x34)+240*V(start+0x38),b=V(end+0x34)+240*V(end+0x38);
- if(a==r[1]&&b==r[0])time=144-time;
- else if(a!=r[0]||b!=r[1])return;
- const int step[]={1,-1,240,-240,2651,-2651};
- int n=(r[3]*time+72)/144,p=r[2];
- for(int i=r[4];i<r[5]&&n;i++){
-   int code=road_steps[i],count=(code>>3)+1;
-   if(n<count)count=n;
-   p+=step[code&7]*count;n-=count;
- }
- *x=(p%240)*32;*y=(p/240)*32;
+/* Read-only, fixed-cost map paths. Both the minimap and the field use the
+   same projection. Alternate maps with different towns never use these roads. */
+static int road_line(int a,int b,int t,int span,int *x,int *y){
+ int dx=b%240-a%240,dy=b/240-a/240;
+ *x=32*(a%240)+32*dx*t/span;
+ *y=32*(a/240)+32*dy*t/span;
+ return dx<0?-1:1;
 }
-static int patrol_xy(int i,int *x,int *y){
- u32 pos=town_actor(company_site(i));if(!pos)return 0;
- *x=32*(int)V(pos+0x34);*y=32*(int)V(pos+0x38);
- int elapsed=(int)(V(0x48d388)%720)-576;
- if(elapsed>0){
-    u32 end=town_actor(company_site(i)==companies[i].inn?companies[i].route:companies[i].inn);
-    if(end){
-      *x+=(32*(int)V(end+0x34)-*x)*elapsed/144;
-      *y+=(32*(int)V(end+0x38)-*y)*elapsed/144;
-   road_position(i,pos,end,elapsed,x,y);
-    }
+static int road_travel(int src,int dst,u32 start,u32 end,int t,int span,int march,int *x,int *y){
+ int a=V(start+0x34)+240*V(start+0x38),b=V(end+0x34)+240*V(end+0x38);
+ if(src<1||src>71||dst<1||dst>62||src==dst||!road_towns[src][0]||
+    a!=road_towns[src][0]||b!=road_towns[dst][0])
+    return road_line(a,b,t,span,x,y);
+ int entry=march?0:road_towns[src][2],exit=march?0:road_towns[dst][2],length=entry+exit;
+ /* Distance in world pixels for wheels and patrols, tile index for the native
+    army actor. A ferry has a travel cost even though it occupies one link. */
+ for(int i=src;i!=dst;){
+    const u16 *edge=road_links[road_next[i*62+dst-1]];
+    length+=edge[march?3:4];
+    i=edge[0]+edge[1]-i;
  }
- return 1;
+ int at=(length*t+(march?span/2:0))/span;
+ if(at<entry)return road_line(a,road_towns[src][1],at,entry,x,y);
+ at-=entry;
+ for(int i=src;i!=dst;){
+    int link=road_next[i*62+dst-1];
+    const u16 *edge=road_links[link];
+    int n=edge[march?3:4];
+    if(at<=n){
+       int backward=edge[1]==i,lo=edge[2],hi=road_links[link+1][2],p=road_towns[i][1];
+       while(lo<hi){
+          int code=road_steps[backward?--hi:lo++],op=code&15,count=1+(code>>4);
+          int cost=(march?1:road_cost[op])*count;
+          int q=p+road_delta[op]*(backward?-count:count);
+          if(at<=cost)return road_line(p,q,at,cost,x,y);
+          p=q;at-=cost;
+       }
+    }
+    at-=n;i=edge[0]+edge[1]-i;
+ }
+ return road_line(road_towns[dst][1],b,at,exit?exit:1,x,y);
+}
+static void road_position(int row,u32 start,u32 end,int time,int *x,int *y){
+ if(row<8||row>=374||time<=0||time>=144)return;
+ road_travel(raid_homes[(row-8)/61],2+(row-8)%61,start,end,time,144,1,x,y);
+}
+static int road_tick(void){
+ u32 span=V(0x48d384),tick=V(0x48d38c);
+ return span&&tick<span?tick*256/span:0;
+}
+/* The native clock counts ticks within an hour, including fast-forward.
+   No wall-clock extrapolation: pausing and reloading restore the same pixel. */
+#define PATROL_END (144*256)
+static int patrol_time(void){
+ int hours=(int)(V(0x48d388)%720)-576;
+ if(hours<0)return 0;
+ return hours*256+road_tick();
+}
+static int camp_scale(int t){
+ if(t>PATROL_END/2)t=PATROL_END-t;
+ return t<4*256?4*256-t:0;
+}
+/* 0 unavailable, 1 camped, 2..9 moving in the native compass order. */
+static int patrol_xy(int i,int *x,int *y){
+ int reverse=company_site(i)!=companies[i].inn;
+ u32 a=town_actor(companies[i].inn),b=town_actor(companies[i].route),pos=reverse?b:a;
+ if(!pos)return 0;
+ *x=32*(int)V(pos+0x34);*y=32*(int)V(pos+0x38);
+ int t=patrol_time();if(!t||!a||!b)return 1;
+ if(reverse)t=PATROL_END-t;
+ int ax=V(a+0x34),ay=V(a+0x38),bx=V(b+0x34),by=V(b+0x38),span=PATROL_END;
+ if(ax+240*ay==road_towns[companies[i].inn][0]&&bx+240*by==road_towns[companies[i].route][0]){
+    const u16 (*p)[2]=patrol_points+patrol_starts[i];
+    while(p[1][1]<t)p++;
+    ax=p[0][0]%240;ay=p[0][0]/240;bx=p[1][0]%240;by=p[1][0]/240;
+    t-=p[0][1];span=p[1][1]-p[0][1];
+ }
+ int dx=bx-ax,dy=by-ay;
+ *x=32*ax+32*dx*t/span;*y=32*ay+32*dy*t/span;
+ if(reverse){dx=-dx;dy=-dy;}
+ return 2+(dy<0?(dx<0?7:dx>0?1:0):dy>0?(dx<0?5:dx>0?3:4):dx<0?6:2);
 }
 static int march_fallback(EXSave *s,int *x,int *y){
  if(!s->invader||s->invader>6||!s->alert_city||s->fallen||now()>=s->alert_end)return 0;
@@ -266,7 +356,8 @@ static void company_menu(u32 parent,EXRuntime *rt){
         opts[j]=label[j];
     }
     opts[count]="다음 명단";opts[count+1]="닫기";
-    int pick=scene_select(parent,88,opts,count+2);
+    u32 actors[5]={0};for(int j=0;j<count;j++)actors[j]=guest_row(base+j);
+   int pick=roster_pick(parent,88,opts,count+2,actors,0,"떠돌이 용병단 / 대표 지휘관");
     if(pick==count)continue;
     if(pick<0||pick>=count)return;
     int i=base+pick;const Company *c=&companies[i];u32 row=guest_row(i);
@@ -319,10 +410,12 @@ static u32 available_governor(u32 ident){
  }
  return 0;
 }
+static void patrol_monthly(EXSave *s);
 static void guard_monthly(EXSave *s){
  u32 month=now()/30+1;
  if(s->guard_month==month)return;
  s->guard_month=month;
+ if(month>1)patrol_monthly(s);
  for(int i=0;i<6;i++){
     if(!s->guard[i])continue;
     if(s->crown&&(s->peace&(1u<<i))&&G(94)==0x43504e31u&&(G(96)&(1u<<i)))continue;
@@ -341,21 +434,8 @@ static void guard_monthly(EXSave *s){
     }
  }
 }
-static void territory(u32 parent,EXSave *s){
- for(int base=0;;base=3-base){
-    char text[3][90],line[180];const char *rows[5];
-    for(int j=0;j<3;j++){
-        int i=base+j;
-        if(s->crown&&(s->peace&(1u<<i)))
-            FMT(text[j],"%s / %s",town_name(raid_homes[i]),G(96)&(1u<<i)?"협약 수비":"종전");
-        else FMT(text[j],"%s / %s / 수비 %d",town_name(raid_homes[i]),G(96)&(1u<<i)?"점령":"미점령",s->guard[i]);
-        rows[j]=text[j];
-    }
-    rows[3]="다음 지역";rows[4]="닫기";
-    int choice=scene_select(parent,ART_GARRISON,rows,5);
-    if(choice==3)continue;
-    if(choice<0||choice>=3)return;
-    int i=base+choice;
+static void territory_at(u32 parent,EXSave *s,int i,int action){
+    char line[180];
     u32 t=town(raid_homes[i]);
     if(!t||G(94)!=0x43504e31u||!(G(96)&(1u<<i)))return;
     int present=0;
@@ -372,12 +452,14 @@ static void territory(u32 parent,EXSave *s){
         return;
     }
     if(!present&&!s->guard[i]){message(parent,"점령 군단이 철수하기 전에 창설하세요.");return;}
+    if(action<0){
     u32 p=available_governor(s->governor[i]);
     FMT(line,"현지 수비대 %d/3 / 월 유지비 %d / 총독 %s. 총독이 포룸 대기 중일 때 방어 보너스가 적용됩니다.",
         s->guard[i],30000*s->guard[i],p?(const char *)(p+0x18):"없음");
     scene_say(parent,60,town_name(raid_homes[i]),line);
     const char *actions[]={"수비 증원 30만","총독 자동 추천","수비대 해산","닫기"};
-    int action=scene_select(parent,ART_GARRISON,actions,4);
+    action=scene_select(parent,ART_GARRISON,actions,4);
+    }
     if(action==0){
         if(s->guard[i]>=3||V(resource(0))<300000){message(parent,"최대 단계이거나 자금이 부족합니다.");return;}
         V(resource(0))-=300000;s->guard[i]++;
@@ -394,11 +476,29 @@ static void territory(u32 parent,EXSave *s){
         if(!best){message(parent,"대기 중인 후보가 없습니다.");return;}
         FMT(line,"%s Lv%d / 총독 임명",(const char *)(best+0x18),V(best+0x48));
         const char *confirm[]={line,"취소"};
-        if(scene_select(parent,ART_GARRISON,confirm,2)==0)s->governor[i]=V(best);
+        const u32 actors[]={best,0};
+        if(roster_pick(parent,ART_GARRISON,confirm,2,actors,0,"본거지 총독 임명")==0)s->governor[i]=V(best);
     }else if(action==2){
         const char *confirm[]={"해산 후 철수","취소"};
         if(scene_select(parent,ART_GARRISON,confirm,2)==0)s->guard[i]=s->governor[i]=0;
     }
+}
+static void territory(u32 parent,EXSave *s){
+ for(int base=0;;base=3-base){
+    char text[3][90];const char *rows[5];
+    for(int j=0;j<3;j++){
+        int i=base+j;
+        if(s->crown&&(s->peace&(1u<<i)))
+            FMT(text[j],"%s / %s",town_name(raid_homes[i]),G(96)&(1u<<i)?"협약 수비":"종전");
+        else FMT(text[j],"%s / %s / 수비 %d",town_name(raid_homes[i]),G(96)&(1u<<i)?"점령":"미점령",s->guard[i]);
+        rows[j]=text[j];
+    }
+    rows[3]="다음 지역";rows[4]="닫기";
+    int choice=scene_select(parent,ART_GARRISON,rows,5);
+    if(choice==3)continue;
+    if(choice<0||choice>=3)return;
+    territory_at(parent,s,base+choice,-1);
+    return;
  }
 }
 static int machine_grade(u32 m){
@@ -446,20 +546,35 @@ static void workshop(u32 parent,EXSave *s){
     u32 cost=50000*(grade+1)*(grade+1),need=grade/3;
     FMT(line,"%s / %d 엘더 / 합금 %d / HP +5%%, 화력과 방어 +3%%",labels[choice],cost,need);
     scene_say(parent,87,"기체 강화",line);
-    const char *confirm[]={"강화 진행","취소"};
-    if(scene_select(parent,ART_GARRISON,confirm,2)!=0)return;
+    const char *confirm[]={"한 단계 강화","취소","가능한 만큼 강화"};
+    int mode=scene_select(parent,ART_GARRISON,confirm,3);
+    if(mode!=0&&mode!=2)return;
     if(V(resource(0))<cost||s->alloy<need){message(parent,"자금 또는 합금 부족");return;}
     if(!V(m+0x58)||V(m+0x54)>V(m+0x58))return;
     for(int off=0x58;off<=0x6c;off+=4)if(V(m+off)>1000000)return;
-    for(int off=0x58;off<=0x6c;off+=4){
+    u32 target=grade+1;
+    if(mode==2){
+       while(target<limit){
+          u32 extra=50000*(target+1)*(target+1);
+          if(cost+extra>V(resource(0))||need+target/3>s->alloy)break;
+          cost+=extra;need+=target/3;target++;
+       }
+       FMT(line,"+%d → +%d / 금 %d, 합금 %d 소비 / 남는 금 %d, 합금 %d",grade,target,cost,need,V(resource(0))-cost,s->alloy-need);
+       scene_say(parent,87,"일괄 강화",line);
+       const char *accept[]={"취소","이 비용으로 강화"};
+       if(scene_select(parent,87,accept,2)!=1)return;
+    }
+    /* Match single-level rounding and preserve absolute HP damage. */
+    for(;grade<target;grade++)for(int off=0x58;off<=0x6c;off+=4){
         u32 pct=off==0x58?5:3;
         u32 gain=(V(m+off)*pct+50)/(100+grade*pct);
         V(m+off)+=gain;
         if(off==0x58)V(m+0x54)+=gain;
     }
-    V(m+40)=0x52574b00u|(grade+1);
+    V(m+40)=0x52574b00u|target;
     V(resource(0))-=cost;s->alloy-=need;
-    message(parent,"기체 강화 완료");return;
+    FMT(line,"기체 강화 완료 / +%d",target);
+    message(parent,line);return;
  }
 }
 static void district_office(u32 parent,EXSave *s);
@@ -526,7 +641,7 @@ static void district_tick(EXSave *s){
  }
  if(s->alert_city&&!s->defense_battle&&now()>=s->alert_end){
     u32 city=s->alert_city;
-    if(s->invader)loss_city(s);else if(exp_random(s)%100>=35+15*s->militia[city]&&s->militia[city])s->militia[city]--;
+    if(s->invader)loss_city(s);else district_auto_defense(s,city);
     s->alert_city=0;
  }
  if(s->guard_month==now()/30+1)return;
@@ -609,14 +724,8 @@ static void routes_menu(u32 parent,EXSave *s){
     manage_party(parent,s,base+pick);return;
  }
 }
-static void district_office(u32 parent,EXSave *s){
- const char *rows[]={"용병단 본거지","현지 수비대","독립 상단/수송/공연",s->fallen&&s->alert_city?"탈환전 출격":"긴급 방어전","제국/연합전/국가 점령"};
- int choice=scene_select(parent,60,rows,5);
- if(choice==4)dominion_menu(parent,s);
- if(choice==0)territory(parent,s);
- if(choice==2)routes_menu(parent,s);
- if(choice==1){
-    u32 t=ui_town(parent),city=t?V(t+4):0;
+static void district_guard(u32 parent,EXSave *s,u32 city,int act){
+    u32 t=town(city);
     if(!open_district(city)){message(parent,"안전한 일반 도시에서 이용하세요.");return;}
     int present=0;
     for(int j=0;j<15;j++){
@@ -624,17 +733,19 @@ static void district_office(u32 parent,EXSave *s){
         if(army_ok(a)&&V(a+8)==t&&V(a+0x18)<3)present=1;
     }
     if(!present){message(parent,"창설과 증원에는 전투군단이 필요합니다.");return;}
+    if(act<0){
     char line[160];
     FMT(line,"수비 %d/3 / 단계당 월 순수익 15000 / 위기 시 7일간 지원 가능",s->militia[city]);
     scene_say(parent,60,town_name(city),line);
     const char *opts[]={"20만 지불 / 증원","닫기","수비대 편성"};
-    int act=scene_select(parent,60,opts,3);
+    act=scene_select(parent,60,opts,3);
+    }
     if(act==2&&s->militia[city])guard_plan(parent,s,city);
     if(act!=0)return;
     if(s->militia[city]>=3||V(resource(0))<200000){message(parent,"최대 단계 또는 자금 부족");return;}
     V(resource(0))-=200000;s->militia[city]++;
  }
- if(choice==3){
+static void district_defend(u32 parent,EXSave *s){
     EXRuntime *rt=exp_get(0);
     u32 city=s->alert_city,t=city?town(city):0;
     if(!rt||!t||now()>=s->alert_end||(!open_district(city)&&!(city==s->fallen&&s->former&&s->invader))){message(parent,"현재 지원 가능한 도시가 없습니다.");return;}
@@ -653,7 +764,18 @@ static void district_office(u32 parent,EXSave *s){
         rt->raid_battle=s->raid_fighting=s->defense_battle=0;
         message(parent,"출격 실패");
     }
+}
+static void district_office(u32 parent,EXSave *s){
+ const char *rows[]={"용병단 본거지","현지 수비대","독립 상단/수송/공연",s->fallen&&s->alert_city?"탈환전 출격":"긴급 방어전","제국/연합전/국가 점령"};
+ int choice=scene_select(parent,60,rows,5);
+ if(choice==4)dominion_menu(parent,s);
+ if(choice==0)territory(parent,s);
+ if(choice==2)routes_menu(parent,s);
+ if(choice==1){
+    u32 t=ui_town(parent),city=t?V(t+4):0;
+    district_guard(parent,s,city,-1);
  }
+ if(choice==3)district_defend(parent,s);
 }
 
 static int trainee(u32 t,u32 p){
@@ -663,7 +785,7 @@ static int trainee(u32 t,u32 p){
 }
 static void dojo(u32 parent,u32 home){
  for(int start=0;;){
-    u32 people[3];int count=0;
+    u32 people[5]={0};int count=0;
     for(int group=0;group<2;group++){
         u32 head=V(home+(group?0x50a58:0x50a4c));
         for(u32 n=head?V(head):0,i=0;n&&n!=head&&i<10000;n=V(n),i++){
@@ -679,7 +801,7 @@ static void dojo(u32 parent,u32 home){
         u32 p=people[j];FMT(line[j],"%s Lv%d / %s",(const char *)(p+0x18),V(p+0x48),legacy_jobs[V(p+0x38)]);opts[j]=line[j];
     }
     int end=n;if(count>3)opts[end++]="다음 명단";opts[end]="닫기";
-    int pick=scene_select(parent,64,opts,end+1);
+    int pick=roster_pick(parent,64,opts,end+1,people,0,"동방 도장 / 사무라이 전직");
     if(pick<0||pick>=end)return;
     if(pick==n){start=start+n<count?start+n:0;continue;}
     u32 p=people[pick];char detail[160];

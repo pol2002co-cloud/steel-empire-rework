@@ -324,7 +324,8 @@ def attach_queue(u):
   elif pc==0x4500e6:pass
   else:return
   u.reg_write(UC_X86_REG_EAX,value);ret(u,argc*4 if pc not in (0x450452,0x4500e6) else 0)
- u.hook_add(UC_HOOK_CODE,boundary)
+ for pc in (0x5fc000,0x5fc020,0x450452,0x4500e6,*api.values()):
+  u.hook_add(UC_HOOK_CODE,boundary,begin=pc,end=pc)
 
 
 def pump(u):

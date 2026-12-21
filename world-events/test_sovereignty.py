@@ -7,7 +7,7 @@ LORD=(104,15,160,197,158,94,150,240,116,67)
 GOAL=(6,12,17,20,26,33,41,47,54,59)
 RANK=(1,1,1,2,2,1,2,2,2,2)
 LEVEL=(45,50,52,60,85,62,80,68,78,74)
-PROFILE=(32,33,40,34,39,37,39,36,38,37)
+PROFILE=((32,33,34),(33,34,36),(40,34,37),(34,36,38),(),(33,37,38),(),(34,36,39),(36,38,39),(34,37,39))
 def model(n):return ROWS+(n-1)*0x4e4
 def council(u,i,*tail):
  cmd(u,3,4,3,*([3]*(i//3)),i%3,*tail)
@@ -16,6 +16,21 @@ def settle_nation(u,n):
  w(u,G+81*4,n);tick(u)
  assert r(u,G+81*4)==0
 def flags(u,s,i):return u.mem_read(s+1336+i,1)[0]
+def gates(u,s,k):return u.mem_read(s+4624+k,1)[0]
+def conquer(u,i):
+ s=state(u)
+ if i in (4,6):
+  before=len(u.data['battles'])
+  council(u,i,0)
+  assert len(u.data['battles'])==before
+  return
+ for stage in range(gates(u,s,6+i),3):
+  council(u,i,0)
+  assert r(u,s+392)==1 and not(flags(u,s,i)&1),(i,stage,u.data['texts'][-2:])
+  assert u.data['battles'][-1][1]==PROFILE[i][stage]*256+LEVEL[i]-4+7*stage
+  settle_nation(u,3)
+  assert gates(u,s,6+i)==stage+1
+  if stage<2:assert not flags(u,s,i)&1
 def owner(u,t):return invoke(u,'we_native_lord',t,2)
 def hook(u,pc,size,reg,t,res):
  sp=0x13dd000
@@ -57,12 +72,7 @@ for i,c in enumerate(CAP):
   w(u,addr,locked);council(u,i)
   assert not flags(u,s,i) and not u.data['battles']
   w(u,addr,done)
- council(u,i,0)
- if i not in (4,6):
-  assert flags(u,s,i)==64 and r(u,s+392)==1,(i,flags(u,s,i),u.data['texts'][-2:])
-  assert tuple(u.data['battles'][-1])==(army(1),PROFILE[i]*256+LEVEL[i])
-  settle_nation(u,3)
- else:assert not u.data['battles']
+ conquer(u,i)
  assert flags(u,s,i)&1 and owner(u,t)==1 and r(u,t+0xa0)==model(14),(i,flags(u,s,i),u.data['texts'][-3:])
  assert owner(u,g)==i+2 and r(u,t+8)==i+2
  assert hook(u,0x435e92,6,UC_X86_REG_EBX,t,UC_X86_REG_EAX)==old
@@ -76,12 +86,13 @@ for i,c in enumerate(CAP):
  station(u,army(2),1);tick(u)
  assert owner(u,t)==i+2 and r(u,t+0xa0)==old and r(u,g+0xa0)==g+0x56700,(i,flags(u,s,i),owner(u,t),hex(r(u,t+0xa0)),hex(old),hex(r(u,g+0xa0)))
  assert flags(u,s,i)&7==4
- station(u,army(1),c);council(u,i,0)
- if i not in (4,6):settle_nation(u,3)
+ before=len(u.data['battles'])
+ station(u,army(1),c);tick(u)
+ assert owner(u,t)==1 and len(u.data['battles'])==before
  assert r(u,CASH[0])==cash+LEVEL[i]*10000
  print('PASS country',i+2,'civilian, victory, lord, succession, withdrawal, one reward')
 u,s,t,g=fixture(8)
-council(u,8,0);settle_nation(u,3)
+conquer(u,8)
 assert hook(u,0x44b10f,6,UC_X86_REG_ESI,t,UC_X86_REG_EAX)==t+0x56700
 assert r(u,t+0xa0)==t+0x56700
 w(u,t+0xa0,model(93));w(u,G+10*4,4)
@@ -111,7 +122,7 @@ print("PASS all six enemy governments and strategic recapture")
 
 # Integrated remote service route. No direct write to the goal's militia.
 u,s,t,g=fixture(0)
-council(u,0,0);settle_nation(u,3)
+conquer(u,0)
 station(u,army(2),6);w(u,PARENT+0x50,g)
 before=r(u,CASH[0])
 u.data['answers']=[4,3,0,1,0]
@@ -125,7 +136,7 @@ w(u,g+8,2);w(u,g+0x10,4);tick(u)
 assert owner(u,g)==1 and r(u,CASH[0])==before+250000
 station(u,army(3),7)
 w(u,tp(7)+8,3);w(u,tp(7)+0x10,14);w(u,tp(7)+0xa0,model(15))
-council(u,1,0);settle_nation(u,3)
+conquer(u,1)
 assert owner(u,tp(7))==1 and owner(u,t)==1
 station(u,army(1),1);tick(u)
 assert owner(u,t)==2 and owner(u,tp(7))==1

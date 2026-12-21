@@ -4,8 +4,10 @@ Build from original game assets only, never from an installed reskin.
 """
 from pathlib import Path
 import struct
+import re
+from math import cos, sin, pi
 from functools import lru_cache
-from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageChops
+from PIL import Image, ImageDraw, ImageFont, ImageChops, ImageFilter
 from archive import ROOT, SRC, entries, decode
 
 PAL=(ROOT/'extracted/Data.pak/steel.pal').read_bytes()[:768]
@@ -82,6 +84,123 @@ def brass(d,x,y):
     d.point((x,y+1),243)
 def blank(size,c=94):
     p=Image.new('P',size,c);p.putpalette(PAL);return p
+
+# Ordered from deep shade to direct light in the original steel.pal.
+IRON=(95,94,93,92,155,154,153,152,151,150,149,148,147,146,145,144,48,208)
+BRONZE=(95,31,30,29,28,27,26,25,24,23,22,21,20,19,18,17,16,50,208)
+SEA=(95,94,93,92,91,90,89,88,87,86,85,84,83,82,81,80,48,208)
+GOLD=(95,31,104,103,102,101,100,99,98,244,243,242,241,240,211,210,209,208)
+
+# Prevent quantization from assigning reserved palette slots to new pixels.
+RESERVED=set(range(16))|set(range(224,240))|{124,255}
+STATIC=blank((1,1))
+STATIC.putpalette(bytes(channel for i,c in enumerate(COLORS)
+                        for channel in (COLORS[95] if i in RESERVED else c)))
+SAFE_INDEX=[95 if i in RESERVED else i for i in range(256)]
+KEEP_SLOT=[255 if i in RESERVED else 0 for i in range(256)]
+
+def enamel(p,style='city'):
+    # Average the original dither in colour. Keep fine type, window frames
+    # and dark sprite contours sharper than broad areas of grass and cloud.
+    rgb=p.convert('RGB')
+    mix={'city':.55, 'sky':.29, 'desk':.36, 'works':.30, 'interior':.45}[style]
+    near=rgb.filter(ImageFilter.BoxBlur(1))
+    contrast=ImageChops.difference(rgb,near).convert('L')
+    weight=contrast.point(lambda d: mix*max(0,255-4*d))
+    smooth=Image.composite(near,rgb,weight)
+    # Lift midtones without clipping snow or washing out black outlines.
+    if style=='interior':
+        # Compress highlights behind live text with one exposure per pixel,
+        # keeping the original hue instead of clipping each channel.
+        exposure=smooth.convert('L').point(lambda v: 255/(1+v/92))
+        smooth=ImageChops.multiply(smooth,exposure.convert('RGB'))
+        curve=[round(1.7*v) for v in range(256)]
+    else:
+        gain=1.23 if style=='works' else 1.04 if style=='sky' else 1.15
+        curve=[round(v*(gain-(gain-1)*v/255)) for v in range(256)]
+    rgb=smooth.point(curve*3)
+    out=rgb.quantize(palette=STATIC,dither=Image.Dither.NONE).point(SAFE_INDEX)
+    out.putpalette(PAL)
+    out.paste(p,mask=p.point(KEEP_SLOT,'L'))
+    return out
+
+def insignia(d,x,y,ink=241):
+    for side in (-1,1):
+        for j in range(4):
+            a=x+side*13; b=x+side*(43-j*6); v=y-8+j*4
+            d.polygon([(a,v),(b,v-4),(b-side*4,v-1),(a,v+2)],fill=ink if j<2 else 245)
+    for j in range(12):
+        a=j*pi/6
+        d.line((x+round(9*cos(a)),y+round(9*sin(a)),x+round(13*cos(a)),y+round(13*sin(a))),ink,3)
+    for r,c in ((10,ink),(8,94),(6,245),(5,94)):
+        d.ellipse((x-r,y-r,x+r,y+r),fill=c)
+    brass(d,x,y)
+
+def lantern(p,x,y):
+    # Cast a low pool of warm light on the cobbles, leaving roads visible.
+    d=ImageDraw.Draw(p)
+    for cx,cy,w,h in ((x,y,17,7),(x,y-18,13,13)):
+        mask=Image.radial_gradient('L').resize((2*w+1,2*h+1)).point(lambda v:max(0,180-v*2))
+        tile=p.crop((cx-w,cy-h,cx+w+1,cy+h+1))
+        lit=palette_map(tile,[29,28,101,99,98,244,241,240,210,209],160)
+        tile.paste(lit,mask=mask.point(lambda v:255 if v>44 else 0))
+        p.paste(tile,(cx-w,cy-h))
+    d.line((x,y,x+7,y+3),31,2)
+    d.rectangle((x-2,y-2,x+2,y),95,154)
+    d.line((x,y-16,x,y-2),95,3)
+    d.line((x-1,y-15,x-1,y-5),244)
+    d.rectangle((x-3,y-20,x+3,y-15),95,31)
+    d.rectangle((x-2,y-20,x+2,y-16),210,213)
+    d.line((x,y-19,x,y-17),208)
+    d.polygon([(x-4,y-21),(x,y-24),(x+4,y-21)],fill=95)
+    d.line((x-3,y-22,x,y-24),241)
+
+def forum(p):
+    out=enamel(p)
+    d=ImageDraw.Draw(out)
+    # Draw short reflections within existing waterways only.
+    sea=p.point([255 if b>r+21 and b>g+17 else 0 for r,g,b in COLORS],'L')
+    for i in range(8000):
+        x=(i*527+61)%1275;y=(i*131+i//17)%480
+        if sea.getpixel((x,y)) and sea.getpixel((x+4,y)):
+            d.line((x,y,x+1+i%4,y),86 if i%5 else 84)
+    # Isometric bridge bollards, warm rail lights, and the two lift towers.
+    for x,y in ((54,266),(98,292),(408,354),(447,375),(879,263),(925,284),
+                (1096,109),(1140,130),(491,216),(639,144),(810,161),(972,174),
+                (1040,331),(738,362),(1164,289),(528,58),(116,197)):
+        lantern(out,x,y)
+    for x,y in ((197,19),(191,190)):
+        d.line((x,y,x,y-16),31,2)
+        d.polygon([(x,y-15),(x+8,y-14),(x+18,y-17),(x+16,y-9),(x+8,y-6),(x,y-8)],fill=138,outline=95)
+        d.line((x+1,y-14,x+8,y-13,x+16,y-16),70)
+        d.line((x+2,y-10,x+8,y-9,x+15,y-12),242)
+        d.point((x,y-17),210)
+    return out
+
+def building(i,p):
+    return enamel(p,'works')
+def title_plate(p):
+    d=ImageDraw.Draw(p)
+    # A clipped instrument bezel in the unused sky above the open logbook.
+    d.polygon([(15,21),(25,13),(297,13),(307,21),(307,92),(298,100),
+               (25,100),(15,92)],fill=94,outline=92)
+    d.line((19,34,27,26,295,26,303,34),92)
+    d.line((19,82,27,90,295,90,303,82),92)
+    for x in range(10,320,10):
+        v=7 if x%50==0 else 3
+        d.line((x,7,x,7+v),91)
+    for x in (15,307):
+        d.line((x,22,x,93),245)
+        for y in (22,93):brass(d,x,y)
+    for a,b in ((25,110),(212,297)):
+        d.line((a,26,b,26),242)
+        d.line((a+6,28,b-6,28),246)
+        d.line((a,91,b,91),245)
+    insignia(d,161,25)
+    label(p,161,62,'강 철 제 국',42,244)
+    label(p,161,60,'강 철 제 국',42,208)
+    label(p,161,91,'R E W O R K',13,240,True)
+
 def palette_map(p,tones,peak=180):
     return p.point([tones[min(len(tones)-1,((r*3+g*6+b)*len(tones))//(10*peak))] for r,g,b in COLORS])
 def shade(p,mode='iron'):
@@ -93,13 +212,58 @@ def shade(p,mode='iron'):
 def mapart(p):
     w,h=p.size;out=blank(p.size)
     d=ImageDraw.Draw(out)
+    # Faint coastlines and compass rose under the live messages.
+    if w>=260:
+        coast=[(0,15),(20,10),(48,14),(53,8),(69,10),(77,21),(70,28),
+               (91,32),(112,23),(125,30),(114,38),(96,41),(81,51),
+               (58,48),(54,63),(26,55),(19,41),(0,36)]
+        for xx,yy in ((0,4),(140,-13),(97,49),(218,33)):
+            d.polygon([(xx+x,yy+y) for x,y in coast],fill=93,outline=92)
     for x in range(0,w,16):d.line((x,0,x,h),93)
     for y in range(0,h,16):d.line((0,y,w,y),93)
-    for k in range(3):
-        y=36+k*3
-        d.line((0,y,47,y+13,62,y+2,106,y+8,151,y-10,196,y+7,233,y-2,w,y+11),92 if k==0 else 93)
-    for x,y in ((47,49),(151,26),(233,34)):d.ellipse((x-2,y-2,x+2,y+2),outline=91)
+    cx,cy=w-42,h//2
+    for r in (18,24,27):
+        d.ellipse((cx-r,cy-r,cx+r,cy+r),outline=92)
+    for j in range(32):
+        a=j*pi/16
+        u,v=cos(a),sin(a)
+        d.line((cx+23*u,cy+23*v,cx+27*u,cy+27*v),91)
+        if j%4:continue
+        r=21 if j%8 else 33
+        d.polygon([(cx+u*r,cy+v*r),(cx-4*v,cy+4*u),(cx,cy)],fill=91)
+        d.polygon([(cx+u*r,cy+v*r),(cx+4*v,cy-4*u),(cx,cy)],fill=92)
     return out
+
+def panel_menu(active=False):
+    # The last two rows of the 48x24 sprite meet the first shortcut hitboxes.
+    out=blank((48,24))
+    metal(ImageDraw.Draw(out),(0,0,47,21),92 if active else 94,active)
+    label(out,24,11,'메뉴',13,209 if active else 240)
+    return out
+
+def shortcut_panel(out):
+    # Erase the original engraved MENU and horizontal rules beneath the
+    # live controls. The top of this sprite is cut out around the button.
+    d=ImageDraw.Draw(out)
+    d.rectangle((514,8,636,119),93)
+    d.line((514,118,635,118,635,8),155)
+    d.line((514,119,636,119,636,8),95)
+    for left,right in ((516,540),(595,632)):
+        d.line((left,17,right,17),245)
+        d.line((left,18,right,18),95)
+    d.line((567,32,567,110),155)
+    d.line((568,32,568,110),95)
+    brass(d,568,71)
+    # Native 32x15 controls (0x40a19c). The 31px highlighted HOME glyph
+    # occupies the leftmost column, so keep both bevels outside the glyphs.
+    for x in (525,579):
+        for y in range(30,115,17):
+            d.rectangle((x-1,y,x+32,y+14),94)
+            d.line((x-1,y+13,x-1,y+2),154)
+            d.line((x+32,y+2,x+32,y+14,x-1,y+14),95)
+            d.line((x,y+14,x+31,y+14),91)
+    out.paste(panel_menu(),(544,8))
+
 def resources(k,i,p):
     w,h=p.size;x=w-1;y=h-1
     out=shade(p);d=ImageDraw.Draw(out)
@@ -157,30 +321,27 @@ def resources(k,i,p):
             metal(d,(0,0,639,122),None)
             d.rectangle((127,25,191,102),94)
             out.paste(mapart(blank((286,83))),(214,22))
-            for x0,x1 in [(6,119),(128,190),(213,499),(521,558),(577,631)]:
+            for x0,x1 in [(6,119),(128,190),(213,499)]:
                 for yy in (6,113):
                     d.line((x0,yy,x1,yy),154)
                     d.line((x0+1,yy+1,x1,yy+1),92)
                     d.line((x0+4,yy,x0+14,yy),241)
-            for xx in (123,201,508,568):
+            for xx in (123,201,508):
                 d.rectangle((xx-3,4,xx+3,118),93,155)
                 d.line((xx-1,7,xx-1,115),151)
                 for yy in (12,110):brass(d,xx,yy)
             for xx,yy in [(65,11),(65,111),(8,62),(120,62)]:brass(d,xx,yy)
             emblem=shade(p.crop((143,50,184,84)),'brass')
             out.paste(emblem,(143,50))
-            metal(d,(531,2,591,22),94)
-            label(out,561,12,'메뉴',13,240)
+            shortcut_panel(out)
             d.line((137,77,182,77),92)
-        elif i<=2:
-            metal(d,(0,0,x,y),92 if i==2 else 94,i==2)
-            label(out,w//2,h//2,'메뉴',13,209 if i==2 else 240)
+        elif i<=2:out=panel_menu(i==2)
         elif i<=22:out=shade(p,'brass' if i%2==0 else 'iron')
         elif i<=30:out=shade(p,'brass' if i%2==0 else 'marine')
         elif i==39:out=mapart(p)
         elif i in (32,33,34,35,36,37,38):
             out=p.point([95 if max(c)<30 else (129 if i in (33,35) else 81 if i in (36,38) else 178 if i in (32,34) else 84) for c in COLORS])
-        elif i in (40,41,42,43,44,45,46):out=shade(p,'brass')
+        elif i in (40,41,42,43,44,45,46):out=enamel(p,'works')
     elif k==169:
         if i<=5:
             metal(d,(0,0,x,y),94,True)
@@ -224,7 +385,7 @@ def home(i,p):
         if i==3:return blank(p.size,210)
         return shade(p,'brass')
     # Keep the title, studio credit, and native menu space exactly registered.
-    base=palette_map(p,[95,94,93,92,91,89,153,151,149,146,144,208],224)
+    base=enamel(p,'works')
     flame=p.point([255 if r>g*1.25 and r>118 else 0 for r,g,b in COLORS],'L')
     base.paste(p,mask=flame)
     base.paste(p.crop((158,453,490,477)),(158,453))
@@ -243,7 +404,6 @@ def slot(slot,selected=False):
     d.rectangle((5,5,78,26),91 if selected else 93)
     d.line((80,5,80,26),210 if selected else 246)
     label(out,42,15,'기록  %02d'%slot,13,209 if selected else 144)
-    d.line((405,11,410,16,405,21),210 if selected else 90)
     return out
 
 def back(selected=False):
@@ -256,16 +416,55 @@ def continuation(i,p):
     if i:
         n=i-7 if i>7 else i
         return back(i>7) if n==7 else slot(n,i>7)
-    out=palette_map(p,[95,94,93,92,91,90,89],168)
+    out=enamel(p,'interior')
     d=ImageDraw.Draw(out);rules(d,640,480)
-    d.rectangle((92,44,544,415),94,152)
+    metal(d,(92,44,544,415),94,True)
+    out.paste(mapart(blank((440,354))),(98,53))
     d.rectangle((95,47,541,412),outline=92)
     label(out,320,79,'작 전 기 록',24,209)
     d.line((106,104,528,104),245)
-    for j in range(6):out.paste(slot(j+1),(104,122+j*40))
+    # The live rows begin at y=120 (0x442408) with a 40-pixel pitch.
+    for j in range(6):out.paste(slot(j+1),(104,120+j*40))
     out.paste(back(),(248,376))
-    for x in (116,520):brass(d,x,78)
+    for x in (163,471):insignia(d,x,78)
     return out
+
+def department(d,x,y,kind):
+    """Small department symbols in the six industrial appointment slots."""
+    def line(*pts,c=240,w=2):
+        d.line([(x+u,y+v) for u,v in pts],fill=c,width=w)
+    bright=209
+    if kind==0:
+        d.polygon([(x+a,y+b) for a,b in ((0,-14),(-2,-10),(-2,-4),(-14,2),(-14,5),
+                   (-2,2),(-1,9),(-5,11),(-5,13),(0,12),(5,13),(5,11),(1,9),(2,2),
+                   (14,5),(14,2),(2,-4),(2,-10))],fill=240)
+        line((0,-9),(0,6),c=bright,w=1)
+    elif kind==1:
+        d.rounded_rectangle((x-14,y+1,x+14,y+10),radius=5,outline=240,width=2)
+        d.rectangle((x-8,y-6,x+4,y),fill=240)
+        line((1,-5),(14,-8),c=bright,w=3)
+        for q in (-7,0,7):d.ellipse((x+q-2,y+4,x+q+2,y+7),fill=bright)
+    elif kind==2:
+        for j in (-9,-2,5):
+            line((-10,j),(0,j+5),(10,j),w=3,c=bright if j==-9 else 240)
+    elif kind==3:
+        for u in (-1,1):
+            line((-10*u,10),(11*u,-11),c=bright,w=3)
+            line((-10*u,2),(-2*u,10),w=3)
+            line((-12*u,12),(-6*u,6),c=242)
+    elif kind==4:
+        line((-6,-12),(6,-12),c=bright)
+        for u in (-1,1):
+            line((3*u,-12),(3*u,-4),(11*u,10),(0,10))
+        line((-5,2),(5,2),c=bright)
+        line((-6,5),(6,5))
+        line((-8,7),(8,7))
+    else:
+        line((-8,12),(-8,-12),(-2,-12),(-2,12))
+        line((-13,-6),(13,-6),(8,-10),(-11,-10),(-13,-6))
+        line((9,-5),(9,4),c=bright,w=1)
+        d.rectangle((x+5,y+4,x+12,y+9),fill=bright)
+        line((-12,12),(2,12))
 
 def location(n,i,p):
     w,h=p.size
@@ -296,22 +495,32 @@ def location(n,i,p):
     cool=n in ('항공기상점','항공군단배경','공항배경','항공기공장배경','연구소배경','정비창배경')
     warm=n in ('의뢰배경','용병조합','아이템상점','교역소','창고배경','건축사무소배경')
     accent=81 if cool else 241 if warm else 145
-    tone=[95,94,93,92,91,90,89,88,87] if cool else [95,94,93,158,157,156,155,154,153]
-    if warm:tone=[95,94,93,158,30,29,28,27,26]
-    out=palette_map(p,tone,154)
+    out=enamel(p,'interior')
     d=ImageDraw.Draw(out)
     if n=='관청배경':
         for j in range(4):
             for k in range(6):
                 x,y=138+80*k,12+j*87
-                metal(d,(x,y,x+78,y+64),94)
-                inner(d,(x+4,y+4,x+74,y+60))
-        out.paste(p.point([95 if max(c)<40 else 144 for c in COLORS]),mask=p.point([255 if sum(c)>340 else 0 for c in COLORS],'L'))
-    for xx in range(12,w-9,32):
-        for yy in range(12,h-6,32):
-            col=92 if out.getpixel((xx,yy)) in (94,95,93) else 91
-            d.line((xx-1,yy,xx+1,yy),col);d.line((xx,yy-1,xx,yy+1),col)
+                metal(d,(x,y,x+78,y+64),94,j==3)
+                inner(d,(x+4,y+4,x+74,y+60),j==3)
+                for r in (18,22):
+                    d.ellipse((x+39-r,y+32-r,x+39+r,y+32+r),outline=92 if j<3 else 104)
+                for side in (-1,1):
+                    a=x+39+side*30
+                    d.line((a,y+20,a,y+43),92 if j<3 else 103)
+                d.rectangle((x,y+66,x+78,y+83),94)
+        # Stamp only the emblems and captions, leaving the left player column free.
+        ink=p.point([209 if sum(c)>480 else 144 for c in COLORS])
+        mask=p.point([255 if sum(c)>340 else 0 for c in COLORS],'L')
+        ImageDraw.Draw(mask).rectangle((0,0,135,h),0)
+        ImageDraw.Draw(mask).rectangle((136,273,w,337),0)
+        out.paste(ink,mask=mask)
+        for k in range(6):department(d,177+80*k,305,k)
     rules(d,w,h,accent)
+    for xx in (w//2-58,w//2+58):
+        for j in range(-8,9):
+            x=xx+4*j
+            d.line((x,3,x,5 if j%4==0 else 3),accent if j%4==0 else 152)
     for j in range(6):
         x=w//2-22+8*j
         d.line((x,3,x+4,3),accent if (group+1)&(1<<j) else 92)
@@ -330,10 +539,12 @@ def screens():
     pack.update(interface_maps())
     return pack
 
-MAP_UI={'시작메뉴.map','주점.map','청산.map','파산.map','게임오버.map','고대유적.map'}
+WORLD_MAPS={'아시레마.map','포룸만.map','필드만.map'}
+MAP_UI={'시작메뉴.map','주점.map','청산.map','파산.map','게임오버.map','고대유적.map',
+        '포룸.map','불타는포룸.map'}|WORLD_MAPS
 def menu_object(k,i,p):
     x,y,width,caption=((122,138,126,"불러오기"),(31,92,60,"종료"),(78,106,132,"오프닝 보기"),(55,87,108,"새 게임"))[k]
-    out=p.copy();d=ImageDraw.Draw(out)
+    out=enamel(p,'desk');d=ImageDraw.Draw(out)
     metal(d,(x-width//2,y-12,x+width//2-1,y+11),92 if i>1 else 94,i>=2)
     if k!=1:
         for j in (-1,1):brass(d,x+j*(width//2-11),y)
@@ -341,25 +552,58 @@ def menu_object(k,i,p):
     return out
 
 def map_screen(n,source):
-    assert source[:4]==b'MAP*' and struct.unpack_from('<5I',source,4)==(1,1,640,480,1)
+    assert source[:4]==b'MAP*'
     out=bytearray(source)
+    if n in WORLD_MAPS or n=='포룸.map':
+        if n in WORLD_MAPS:
+            assert struct.unpack_from('<5I',source,4)==(240,270,32,32,2422)
+            # The tile indices and walk grid occupy the first 194464 bytes.
+            begin=64+240*270*3
+            end=begin+2422*32*32
+            # Pad each tile vertically so filtering adjacent tiles can't create seams.
+            tiles=Image.frombytes('P',(32,2422*32),bytes(source[begin:end]))
+            tiles.putpalette(PAL)
+            padded=blank((32,2422*44))
+            for i in range(2422):
+                tile=tiles.crop((0,i*32,32,i*32+32))
+                padded.paste(tile,(0,i*44+6))
+                for y in (0,31):
+                    edge=tile.crop((0,y,32,y+1)).resize((32,6))
+                    padded.paste(edge,(0,i*44+(38 if y else 0)))
+            pixels=enamel(padded).tobytes()
+            out[begin:end]=b''.join(pixels[i:i+1024] for i in range(192,len(pixels),44*32))
+        else:
+            assert struct.unpack_from('<5I',source,4)==(1,1,1280,480,1)
+            end=67+1280*480
+            p=Image.frombytes('P',(1280,480),bytes(source[67:end]));p.putpalette(PAL)
+            out[67:end]=forum(p).tobytes()
+        blocks=[m.start()+end for m in re.finditer(b'_RLE',source[end:])]
+        assert len(blocks)==struct.unpack_from('<I',source,40)[0]
+        for a,b in zip(blocks,blocks[1:]+[len(source)]):
+            out[a:b]=recolor(source[a:b],building)
+        return out
+    assert struct.unpack_from('<5I',source,4)==(1,1,640,480,1)
     p=Image.frombytes('P',(640,480),bytes(source[67:307267]));p.putpalette(PAL)
     if n=='시작메뉴.map':
-        import re
         # Artwork is stored inside four .map animations. Never move object
         # bounds or the script's action links when replacing their artwork.
         blocks=[m.start() for m in re.finditer(b'_RLE',source)]
         assert len(blocks)==4
         for k,(a,b) in enumerate(zip(blocks,blocks[1:]+[len(source)])):
             out[a:b]=recolor(source[a:b],lambda i,q:menu_object(k,i,q))
+        p=enamel(p,'desk')
+        title_plate(p)
+    elif n=='불타는포룸.map':
+        p=enamel(p,'desk')
         d=ImageDraw.Draw(p)
-        d.line((32,31,291,31),246);d.line((32,103,291,103),246)
-        label(p,162,63,'강 철 제 국',41,208)
-        label(p,162,93,'R  E  W  O  R  K',13,241,True)
-        for x in (32,291):brass(d,x,31)
-        label(p,564,28,'V  0.29.0',14,240,True)
+        for i in range(145):
+            x=(137*i+57)%640; y=(i*i*31+93*i+17)%430
+            if p.getpixel((x,y)) in (95,94,93,92,31,30,29,28,27):
+                d.line((x,y,x+1,y-1-i%3),[213,214,215][i%3])
+                d.point((x,y),210)
     elif n=='주점.map':
         # Keep the patrons' sprite positions, lighting and counter unobscured.
+        p=enamel(p,'desk')
         d=ImageDraw.Draw(p)
         metal(d,(12,10,113,37),94,True)
         label(p,62,23,'주   점',16,209)
@@ -374,6 +618,7 @@ def map_screen(n,source):
         label(p,320,240,'고 대 유 적',28,210)
         rules(d,640,480)
     else:
+        p=enamel(p,'works')
         d=ImageDraw.Draw(p);rules(d,640,480)
         title={'청산.map':'부채 청산','파산.map':'파산 선고','게임오버.map':'작전 종료'}[n]
         metal(d,(225,418,415,452),94,True)

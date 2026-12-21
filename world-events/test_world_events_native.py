@@ -153,7 +153,10 @@ def fixture(origin=2):
      d['grants'].append((kind,args))
      if kind in d['budget']:d['budget'][kind]-=1
    u.reg_write(UC_X86_REG_EAX,result);ret(u,argc*4)
- u.hook_add(UC_HOOK_CODE,boundary)
+ # Keep game instructions in Unicorn. Enter Python only at mocked native calls.
+ panels=[int(manifest['event_journal'][key],16) for key in ('quest_art_load','quest_art_speech','quest_art_select')]
+ for pc in {PRINTF,select_pc,speech_pc,*panels,0x437880,0x4382e0,0x4200a0,*action_pc}:
+  u.hook_add(UC_HOOK_CODE,boundary,begin=pc,end=pc)
  invoke(u,int(STATE['init'],16),100)
  return u
 

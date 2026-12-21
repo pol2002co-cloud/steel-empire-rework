@@ -54,12 +54,23 @@ w(u,s+460,255)
 assert paint()==bg
 print("PASS eight distinct field units, contract removal and exact return date")
 
+w(u,s+340,1);w(u,s+344,25);w(u,s+388,63)
+ordinary=paint()
+assert ordinary!=bg and all(ordinary[y*640:(y+1)*640]==bg[:640] for y in range(116))
+w(u,s+388,0)
+print("PASS experimental raid retains a normal-sized field marker")
+
 for offset,value in [(340,3),(344,25),(348,85),(420,180),(604,4),(608,27),(612,60),(616,171)]:
     w(u,s+offset,value)
 w(u,ap(27)+0x34,12)
 frame=paint()
 assert all(sum(frame[y*640+cx-28:y*640+cx+28].count(196) for y in range(116,156))<1550 for cx in (272,400))
+for cx in (272,400):
+    upper=[(x,y) for y in range(84,116) for x in range(cx-48,cx+48) if frame[y*640+x]!=196]
+    assert len(upper)>400 and min(y for x,y in upper)<90
+    assert not click(cx-48,84)
 assert not click(262,168)  # city remains selectable
+assert click(*upper[0])  # top of the enlarged reserve sprite
 assert click(400,136)
 assert any(t[0]=='붉은 거신' for t in u.data['texts'])
 assert r(u,s+340)==3 and r(u,s+604)==4 and not r(u,G+82*4)&0x80000000
@@ -67,7 +78,7 @@ w(u,camera+8,96)
 assert not click(400,136) and click(304,136)
 w(u,HOURS,171*24)
 frame_after=paint()
-assert all(paint_row.count(196)==56 for paint_row in [frame_after[y*640+276:y*640+332] for y in range(116,156)]) and not click(304,136)
+assert all(frame_after[y*640+256:y*640+352].count(196)==96 for y in range(84,156)) and not click(304,136)
 w(u,0x4880e0,1)
 assert paint()==bg and not click(176,136)
 w(u,0x4880e0,0)

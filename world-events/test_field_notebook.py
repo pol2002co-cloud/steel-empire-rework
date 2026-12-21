@@ -147,24 +147,13 @@ for key,expected in [('1',1000),('5',15000),('9',150000),(chr(8),15000)]:
 assert not invoke(u,'we_repayment_digit',dlg,ord('x'))
 print('PASS: numeric debt input, upper bound, Backspace and native slider/text synchronization')
 
-# Route a real physical trade through the new custom city picker; the quote and payout must agree.
-from test_expedition_native import ready,state,station,CASH
-u=ready();w(u,PARENT+0x50,tp(1));s=state(u);w(u,s+20,r(u,s+20)|16384)
-a=army(1);station(u,a,1);w(u,r(u,a+0x34),14)
-for city in range(2,74):w(u,tp(city)+0x10,0 if city in (4,5,6) else 1)
+# Field picker for direct comparison, no payment and no route issued.
+from test_expedition_native import ready,CASH
+u=ready();w(u,PARENT+0x50,tp(1))
+for city in range(2,74):w(u,tp(city)+0x10,0 if city in (4,5,7) else 1)
 before=r(u,CASH[0])
-def trade(answers):
-    u.data['answers']=answers;u.data['default_answer']=-1
-    assert invoke(u,'we_city_services',PARENT)
-    assert not u.data['answers']
-trade([2,0,0,3,1,1]) # cancel after previewing city 5
-assert r(u,CASH[0])==before and ((r(u,s+16)>>5)&511)==0
-trade([2,0,0,3,1,0,0]);assert ((r(u,s+16)>>5)&127)==5
-distance=sum(abs(r(u,ap(5)+off)-r(u,ap(1)+off)) for off in (0x34,0x38))
-price=30000*(120+min(250,distance)//5)//100
-assert any('판매 %d'%price in text and '차익 %d'%(price-30000) in text for _,text in u.data['texts'])
-assert r(u,CASH[0])==before-30000
-w(u,PARENT+0x50,tp(5));trade([0]);assert r(u,CASH[0])==before-30000
-station(u,a,5);trade([0]);assert r(u,CASH[0])==before-30000+price
-trade([0]);assert r(u,CASH[0])==before-30000+price
-print('PASS: custom trade route, preview/cancel, actual carrier required, exact quote and one-time payment')
+u.data.update(answers=[2,2,0,3,1],default_answer=-1)
+assert invoke(u,'we_city_services',PARENT)
+assert not u.data['answers'] and r(u,CASH[0])==before
+assert any('차익' in text and '도착' in text for _,text in u.data['texts']),u.data['selections']
+print('PASS: custom market comparison through field picker, no prepayment')

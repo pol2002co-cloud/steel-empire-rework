@@ -2,6 +2,35 @@
 import struct
 
 def emit(put, asm, address, patch, exports):
+    # Preserve the stock hit, armor and death paths. The common hook sees
+    # EAX only after defense and posture, before HP is subtracted. Two
+    # handlers branch to the middle of an 8-byte span; consolidate both
+    # incoming branches onto the span start and replay the clamp there.
+    for site, before, resume in ((0x43e78e, "294654eb02", 0x43e795),
+                                 (0x43fc00, "b801000000294654", 0x43fc08),
+                                 (0x4414c5, "b801000000294654", 0x4414cd)):
+        saved = bytes.fromhex(before)
+        target = put(asm(f"""
+            cmp eax,1; jge adjust; mov eax,1;
+          adjust: push ecx; push edx; push eax; push esi;
+            call {exports['we_lg_adjust']};
+            pop edx; pop ecx; sub [esi+0x54],eax; jmp {resume}
+        """, address()))
+        patch(site, saved, asm(f"jmp {target}",site)+b"\x90"*(len(saved)-5))
+    for site, offset in ((0x43fbfe,5),(0x441491,55),(0x4414c3,5)):
+        patch(site, bytes((0x7d,offset)), b"\x90\x90")
+    # Vehicle guns compare their reload counter as unsigned. Use a tagged
+    # countdown for the extra wait before tick zero, leaving normal values
+    # (including the native one- or two-tick random lead) unchanged.
+    site = 0x43efd8
+    delayed = put(asm("""
+        mov edx,[esi+0x154]; cmp edx,0x80000001; jb resume;
+        cmp edx,0x8000ffff; ja resume;
+        dec edx; cmp edx,0x80000000; jne keep; xor edx,edx;
+      keep: mov [esi+0x154],edx; jmp 0x43f035;
+      resume: jmp 0x43efde
+    """,address()))
+    patch(site, bytes.fromhex("8b9654010000"), asm(f"jmp {delayed}",site)+b"\x90")
     # EDI holds the final percentage immediately before the native RNG.
     # The guaranteed-hit marker exists only on the private prestige packet.
     for site, packet in ((0x43e735,"ebx"), (0x43fb99,"ebx"),

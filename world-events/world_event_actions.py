@@ -181,11 +181,18 @@ def emit(put,asm,address,patch,result_address=0x48d398+81*4):
     ''')
     # Marked enemy armies are heap-owned and never inserted in world/town lists.
     # Cancel the stock home-town defeat statistic before stock troop disposal.
+    # 438040 unlinks only slots 1..9. A siege can also use garrisons 10..15.
     dispose=code(f'''
       mov eax,[esp+4]; test eax,eax; jz original;
-      cmp dword ptr [eax+0x55ac],{TEMP_MAGIC}; jne original;
+      cmp dword ptr [eax+0x55ac],{TEMP_MAGIC}; jne resident;
       cmp dword ptr [eax+0x14],0; je original;
-      dec dword ptr [ecx+0x509f8];
+      dec dword ptr [ecx+0x509f8]; jmp original;
+    resident:
+      mov edx,[eax+8]; test edx,edx; jz original;
+      push ecx; mov ecx,[eax+0x14]; sub ecx,10; cmp ecx,5; ja restore;
+      lea edx,[edx+ecx*4+0x50678]; cmp [edx],eax; jne restore;
+      mov dword ptr [edx],0; mov dword ptr [eax+8],0;
+    restore: pop ecx;
     original: jmp 0x437fc0;
     ''')
     patch(0x4398f6,asm('call 0x437fc0',0x4398f6),asm(f'call {dispose}',0x4398f6))

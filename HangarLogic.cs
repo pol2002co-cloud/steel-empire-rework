@@ -61,7 +61,7 @@ internal sealed partial class UpdateLauncher : Form {
  }
  void ResetProfile(){
   try{var p=new PlayProfile();p.Save(ProfilePath);ApplyProfile(p);}
-  catch(Exception e){MessageBox.Show(this,e.Message,"설정 저장");}
+  catch(Exception e){if(offline)throw;MessageBox.Show(this,e.Message,"설정 저장");}
  }
  void ApplyProfile(PlayProfile p){profile=p;SyncProfile();}
 }

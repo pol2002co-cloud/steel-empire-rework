@@ -145,21 +145,32 @@ static u32 acting_regent(EXRuntime *rt,int faction){
     }
     return p;
 }
+static const char *realm_lock(const EXSave *,int);
 static void nation_sync(EXRuntime *rt){
     u32 w=world();if(!w||rt->raid_battle||V(0x4880e0))return;
     EXSave *s=&rt->save;
     u32 monarch[NS_COUNT]={0};
+    if(G(94)==0x43504e31u)
+        for(int k=0;k<6;k++)if(G(96)&(1u<<k))s->siege[k]=3;
     for(int i=0;i<NS_COUNT;i++){
         unsigned char *q=s->guards[0]+i;
-        if(!(*q&NS_RULE)||nation_script(i))continue;
+        if(*q&(NS_PAID|NS_RULE))s->siege[6+i]=3;
+        if(nation_script(i))continue;
+        int automatic=!(*q&NS_RULE);
+        if(automatic&&(s->siege[6+i]!=3||realm_lock(s,i)))continue;
         const Realm *r=realm_at(i);u32 t=town(r->capital);
         if(!t)continue;
         u32 a=national_commander(t);
         if(!s->crown||!a||!realm_clear(s,t,i)){
+            if(automatic)continue;
             *q=(*q&NS_PAID)|NS_LOST;
             continue;
         }
         monarch[i]=appointed_leader(a);
+        if(automatic){
+            if(!monarch[i])continue;
+            *q=(*q&NS_PAID)|NS_RULE|NS_WIN;
+        }
         if(!(*q&NS_SETTLED)&&realm_clear(s,town(r->goal),i)&&s->militia[r->goal]>=r->rank){
             if(!(*q&NS_PAID))bank_reward(s,nation_bonus(i));
             *q=NS_RULE|NS_SETTLED|NS_PAID|NS_NEWS;
@@ -220,60 +231,163 @@ static const char *lord_name(u32 t){
     u32 p=t?V(t+0xa0):0;
     return p&&*(unsigned char*)(p+0x18)?(const char*)(p+0x18):"공석";
 }
-static int realm_victory(EXSave *s,int i){
-    if(i==4)return axeros_stage(s)==3;
-    if(i==6)return G(88)==0x494d5032u&&(G(89)&32)&&town_actor(40)&&!V(town_actor(40)+0x14);
-    return 0;
+/* Native formations fight first. Only the unopposed branch launches these
+   reserve waves. Store won gates only; a retreat cannot cost previous wins. */
+static int siege_index(u32 t){
+    if(!t)return -1;
+    u32 id=V(t+4);
+    if(id>62)return raid_faction(id);
+    int i=realm_index(id);
+    return i>=0&&realms[i].capital==id&&country(t)==i+2?6+i:-1;
 }
+static int siege_id(int k){return k<6?raid_homes[k]:realms[k-6].capital;}
+static int siege_stage(const EXSave *s,int k){
+    if(k<0||k>=16)return 0;
+    if(k<6){
+        if(G(94)==0x43504e31u&&(G(96)&(1u<<k)))return 3;
+    }else{
+        if(s->guards[0][k-6]&(NS_RULE|NS_PAID))return 3;
+        if(k==10&&axeros_stage(s)==3)return 3;
+        if(k==12&&G(88)==0x494d5032u&&(G(89)&32)&&town_actor(40)&&!V(town_actor(40)+0x14))return 3;
+    }
+    return s->siege[k]>3?3:s->siege[k];
+}
+static const char *siege_next(const EXSave *s,int k){
+    static const char *const labels[]={"외곽 방어선","성문 돌파","최종 수비대","입성 가능"};
+    return labels[siege_stage(s,k)];
+}
+static void siege_end(EXRuntime *rt,u32 result){
+    u32 k=rt->siege_front-1;
+    rt->siege_front=0;
+    if(k>=16)return;
+    if(result==3&&rt->save.siege[k]<3)rt->save.siege[k]++;
+    rt->siege_report=k+1;
+}
+static void siege_launch(u32 parent,EXRuntime *rt,int k,u32 a){
+    static const unsigned char forces[16][3]={
+        {25,22,21},{33,25,36},{24,34,37},{34,26,36},{35,28,30},{27,37,38},
+        {32,33,34},{33,34,36},{40,34,37},{34,36,38},{36,38,39},
+        {33,37,38},{36,38,39},{34,36,39},{36,38,39},{34,37,39}};
+    static const unsigned char hq_level[]={95,74,70,82,90,86};
+    EXSave *s=&rt->save;
+    int stage=siege_stage(s,k);
+    if(stage>=3||!combat_ready()||!army_ok(a))return;
+    int level=k<6?hq_level[k]:realms[k-6].level+10;
+    level-=(2-stage)*7;
+    int profile=forces[k][stage];
+    char fight[120],tip[96];
+    FMT(fight,"%s / %d단계 %s Lv%d",town_name(siege_id(k)),stage+1,siege_next(s,k),level);
+    FMT(tip,"제%d군단 / %d단계 돌파 · 후퇴해도 유지",V(a+0x14),stage);
+    const char *choices[]={fight,"정비 후 재도전",tip};
+    int choice=scene_select(parent,ART_GARRISON,choices,3);
+    if(choice==2){
+        message(parent,"세 방어선을 차례로 격파한 뒤 입성하세요. 매번 다른 군단으로 도전할 수 있습니다.");
+        return;
+    }
+    if(choice!=0||!combat_ready()||!army_ok(a)||siege_stage(s,k)!=stage)return;
+    rt->siege_front=k+1;rt->siege_report=0;
+    s->raid_fighting=rt->raid_battle=1;
+    if(!((F2)A_BATTLE)(a,profile*256+level)){
+        rt->siege_front=s->raid_fighting=rt->raid_battle=0;
+        message(parent,"공성 준비에 실패했습니다. 군단장과 부대 편성을 확인하세요.");
+    }
+}
+static int siege_report(u32 parent,EXRuntime *rt){
+    int k=rt->siege_report-1;
+    rt->siege_report=0;
+    if(k<0||k>=16)return 0;
+    int id=siege_id(k),stage=siege_stage(&rt->save,k);
+    if(stage==3&&national_commander(town(id)))return 1;
+    char row[112];
+    FMT(row,"%s %d/3 / %s",town_name(id),stage,stage==3?"입성할 군단 선택":siege_next(&rt->save,k));
+    const char *opts[]={row,"나중에 / 공성 진척 유지"};
+    if(scene_select(parent,ART_GARRISON,opts,2)==0){
+        u32 a=k<6?0:national_commander(town(id));
+        if(a&&stage<3)siege_launch(parent,rt,k,a);
+        else order_city_move(parent,id,1,0,0);
+    }
+    return 1;
+}
+static int guide_blockers(int faction,unsigned char *ids);
+EXPORT u32 SC we_siege_arrive(u32 parent,u32 a,u32 t){
+    if(!a||V(a)!=1||V(a+0x18)>=3)return 0;
+    int k=siege_index(t);
+    /* Caranto and Eposos have dedicated, story-owned garrisons. */
+    if(k<0||k==10||k==12)return 0;
+    if(k>=6&&(nation_script(k-6)||(k==14&&G(10)!=10)))return 0;
+    EXRuntime *rt=exp_get(1);
+    if(!rt)return 1;
+    EXSave *s=&rt->save;
+    if(siege_stage(s,k)==3){s->siege[k]=3;return 0;}
+    if(!combat_ready()||(G(82)&AUTO_BUSY))return 1;
+    G(82)|=AUTO_BUSY;
+    unsigned char ids[62];
+    if(k<6&&guide_blockers(k,ids))
+        message(parent,"이 용병단의 점령 도시부터 해방하세요. F8 > 다음 목표 > 제국 > 본거지에서 찾을 수 있습니다.");
+    else siege_launch(parent,rt,k,a);
+    G(82)&=~AUTO_BUSY;
+    return 1;
+}
+static int realm_victory(EXSave *s,int i){return siege_stage(s,6+i)==3;}
+
 static void national_council(u32 parent,EXRuntime *rt,int i){
     const Realm *r=realm_at(i);EXSave *s=&rt->save;
     u32 t=town(r->capital);if(!t)return;
     unsigned char *q=s->guards[0]+i;
-    char line[340],ask[120];
+    char line[260];
     const char *reason=realm_lock(s,i);
-    FMT(line,"%s / 수도 %s / 영주 %s\n%s 수비대 %d/%d단계 / %s",nation_name(i),town_name(r->capital),lord_name(t),town_name(r->goal),s->militia[r->goal],r->rank,(*q&NS_PAID)?"최초 포상 수령":"안정화 시 최초 포상");
-    scene_say(parent,80,r->title,line);
     if(reason){scene_say(parent,81,nation_name(i),reason);return;}
     if(*q&NS_RULE){
-        if(*q&NS_SETTLED)FMT(line,"%s 전역을 통치합니다. 적이 빼앗은 도시는 탈환하면 복귀합니다. 수도에서 전투군단이 모두 철수하면 원래 영주가 돌아옵니다.",town_name(r->capital));
-        else FMT(line,"수도에 전투군단을 유지하고 %s의 수비대를 %d단계까지 편성하세요. 적에게 넘어간 도시는 먼저 탈환하세요.",town_name(r->goal),r->rank);
-        scene_say(parent,ART_GARRISON,r->title,line);return;
-    }
-    if(!realm_clear(s,t,i)){
-        message(parent,"수도 수비군이나 점령군을 먼저 격퇴하세요.");return;
+        if(*q&NS_SETTLED){
+            FMT(line,"%s의 영주 %s. 수도에 전투군단을 남기세요. 빼앗긴 도시는 탈환하면 복귀합니다.",town_name(r->capital),lord_name(t));
+            scene_say(parent,ART_GARRISON,nation_name(i),line);return;
+        }
+        FMT(line,"%s에 주둔군을 남기고 %s에 다른 군단을 보내세요. 현지 수비대 %d/%d단계. 최초 포상 %d만 겔더.",
+            town_name(r->capital),town_name(r->goal),s->militia[r->goal],r->rank,r->level);
+        scene_say(parent,ART_GARRISON,r->title,line);
+        const char *act[]={"목표 도시로 이동","닫기"};
+        if(scene_select(parent,ART_GARRISON,act,2)==0)order_city_move(parent,r->goal,1,0,0);
+        return;
     }
     u32 a=national_commander(t);
-    if(!a||!appointed_leader(a)){
-        FMT(line,"%s에 전투군단을 주둔시키세요. 민간군단은 통치할 수 없습니다.",town_name(r->capital));message(parent,line);return;
+    if(!realm_clear(s,t,i)||!a||!appointed_leader(a)){
+        FMT(line,"%s에 전투군단을 보내세요. %s. 승리 후 입성해 주둔해야 영주를 임명할 수 있습니다.",
+            town_name(r->capital),!realm_clear(s,t,i)?"주둔 중인 적부터 격파하세요":siege_next(s,i+6));
+        scene_say(parent,ART_GARRISON,r->title,line);
+        const char *act[]={"수도로 출격","닫기"};
+        if(scene_select(parent,ART_GARRISON,act,2)==0)order_city_move(parent,r->capital,1,0,0);
+        return;
     }
     if(!combat_ready()||nation_battle(s))return;
-    int proven=realm_victory(s,i);
-    FMT(line,"%d군단 / 새 영주 %s / 최초 포상 %d만 겔더\n수도에서 전투군단이 모두 철수하면 통치권을 잃습니다.",V(a+0x14),(const char*)(appointed_leader(a)+0x18),r->level);
+    if(!realm_victory(s,i)){siege_launch(parent,rt,6+i,a);return;}
+    FMT(line,"%d군단 / 영주 %s / 최초 포상 %d만 겔더. 수도에 전투군단을 남기세요.",
+        V(a+0x14),(const char*)(appointed_leader(a)+0x18),r->level);
     scene_say(parent,81,nation_name(i),line);
-    if(proven)FMT(ask,"기존 승전 인정 / 영주 임명");
-    else FMT(ask,"수도 점령전 / Lv%d",r->level);
-    const char *opts[]={ask,"보류"};
+    const char *opts[]={"기존 승전 인정 / 영주 임명","보류"};
     if(scene_select(parent,81,opts,2)!=0||!combat_ready()||realm_lock(s,i)||
        !realm_clear(s,t,i)||national_commander(t)!=a||(*q&NS_RULE)||nation_battle(s))return;
     *q=(*q&NS_PAID)|NS_FIGHT;
-    if(proven){
-        nation_end(s,3);nation_sync(rt);nation_news(parent,s);return;
-    }
-    s->raid_fighting=rt->raid_battle=1;
-    if(!((F2)A_BATTLE)(a,r->profile*256+r->level)){
-        *q&=~NS_FIGHT;s->raid_fighting=rt->raid_battle=0;
-        message(parent,"점령전 준비에 실패했습니다. 수도 주둔군 편성을 확인하세요.");
-    }
+    nation_end(s,3);nation_sync(rt);nation_news(parent,s);
 }
+static void imperial_atlas(u32 parent,EXRuntime *rt);
 static void nation_menu(u32 parent,EXSave *s){
     EXRuntime *rt=exp_get(0);if(!rt||s!=&rt->save)return;
     nation_sync(rt);
+    if(parent&&V(parent+0x14)&&V(0x487738)&&V(0x487f3c)){
+        imperial_atlas(parent,rt);
+        return;
+    }
+    /* Text fallback for hosts with no modal surface or input manager. */
     for(int b=0;;b=(b+3)%12){
         const char *opts[5];char labels[4][100];int count=b==9?1:3;
         for(int j=0;j<count;j++){
             int i=b+j;unsigned char q=s->guards[0][i];
-            const char *status=realm_lock(s,i)?"사건 대기":(q&NS_SETTLED)?"통치":(q&NS_RULE)?"안정화 중":"미점령";
-            FMT(labels[j],"%s / %s",town_name(realms[i].capital),status);opts[j]=labels[j];
+            const Realm *r=realm_at(i);
+            if(realm_lock(s,i))FMT(labels[j],"%s / %s",town_name(r->capital),s->crown?"사건 대기":"제국 선포 필요");
+            else if(q&NS_SETTLED)FMT(labels[j],"%s / 통치 완료",town_name(r->capital));
+            else if(q&NS_RULE)FMT(labels[j],"%s / %s 수비 %d/%d",town_name(r->capital),town_name(r->goal),s->militia[r->goal],r->rank);
+            else FMT(labels[j],"%s / %s %d/3",town_name(r->capital),siege_next(s,6+i),siege_stage(s,6+i));
+            opts[j]=labels[j];
         }
         FMT(labels[3],"다음 국가 %d/4",1+b/3);opts[count]=labels[3];opts[count+1]="닫기";
         int k=scene_select(parent,80,opts,count+2);

@@ -21,7 +21,7 @@ BOSSES=(
     (21,'포트레스',1500,600,5000000,'최후의결전: 최종 승리'),
 )
 PATCH_SITES={0x41b2b9:5,0x41ae08:5,0x41b47a:5,0x41b386:5,0x430053:5,
-             0x421800:5,0x43016b:5,0x430305:10,0x43031e:5,0x40a45b:6}
+             0x421800:5,0x43016b:5,0x430197:8,0x430209:6,0x430305:10,0x43031e:5,0x40a45b:6,0x443d26:5}
 
 
 def allow_campaign_edits(pe,allowed):
@@ -100,6 +100,16 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
       mov dword ptr [{MONTH_ADDR}],0; mov dword ptr [{MAGIC_ADDR}],{MAGIC};
     done: ret
     ''')
+    # ExitFrame can resume a queued city without a camera or sprite layer.
+    # Pop it through the usual release path before fade-in draws the map.
+    resume=code('''
+      mov eax,[ecx]; cmp eax,0x462738; jne draw;
+      cmp dword ptr [ecx+0x38],0; je discard;
+      cmp dword ptr [ecx+0x34],0; je discard;
+    draw: call dword ptr [eax+0x18]; jmp 0x443d2b;
+    discard: mov dword ptr [esi+4],5; mov dword ptr [esi+8],8; jmp 0x443d90
+    ''')
+    patch(0x443d26,bytes.fromhex('8b01ff5018'),asm(f'jmp {resume}',0x443d26))
     # EAX=HQ town record -> bit index, -1 for every other town.
     index_code=['mov edx,[eax+4]']
     for i,ident in enumerate(HEADQUARTERS):
@@ -161,27 +171,52 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
     ''')
     patch(0x41b2b9,asm('call 0x448410',0x41b2b9),asm(f'call {ingress}',0x41b2b9))
     # Preserve the stock capacity check; only allow a civilian visit past the Caranto defenders.
-    civilian_visit=code('''
-      cmp ebp,15; jge accept;
+    # Only after the real 15-slot defender scan and capacity check. Retain the
+    # original outcome for all other cities, computer armies and civilians.
+    siege=int(world_events['world_events']['exports'].get('we_siege_arrive','0'),16) if world_events else 0
+    arrivals=f'''
+      mov eax,[ebx+0x7c]; cmp dword ptr [eax+8],2; jb accept;
+      push eax; push dword ptr [edi+0x808]; push esi; call {siege};
+      test eax,eax; jnz 0x41b61f;
+    ''' if siege else ''
+    civilian_visit=code(f'''
+      cmp ebp,15; jl check_civilian;
+      {arrivals}
+    accept: jmp 0x41b475;
+    check_civilian:
       mov eax,[edi+0x808]; cmp dword ptr [eax],1; jne defended;
       cmp dword ptr [eax+0x18],3; jne defended;
-      mov eax,[ebx+0x7c]; cmp dword ptr [eax+4],40; jne defended;
-    accept: jmp 0x41b475;
+      mov eax,[ebx+0x7c]; cmp dword ptr [eax+4],40; je accept;
     defended: jmp 0x41b336;
     ''')
     # The stock search skipped all aircraft, even the sole occupying force.
-    air_defender=code("""
+    # Old builds could leave a disposed defender in the extended town slots.
+    # Clear its reference before either battle creation or native expulsion.
+    air_defender=code(f"""
+      cmp ebp,9; jb active;
+      push eax; mov eax,[ecx];
+      cmp dword ptr [eax+0x14],0; jne keep;
+      cmp dword ptr [eax+0x1c],0; jne keep;
+      mov dword ptr [ecx],0; pop eax; jmp skip;
+    keep: pop eax;
+    active:
       cmp eax,2; jne defend;
       mov eax,[edi+0x808]; cmp dword ptr [eax],1; jne skip;
       cmp dword ptr [eax+0x18],3; je skip;
       mov eax,[ebx+0x7c]; cmp dword ptr [eax+4],1; jb skip;
-      cmp dword ptr [eax+4],62; ja skip;
+      cmp dword ptr [eax+4],62; ja hq_air;
       cmp dword ptr [eax+8],2; jb skip;
       cmp dword ptr [eax+8],11; ja skip;
       mov eax,[ecx]; cmp dword ptr [eax],12; jb skip;
       cmp dword ptr [eax],20; ja skip;
       cmp dword ptr [eax+0x14],0; je skip;
       cmp dword ptr [eax+0x1c],0; jle skip;
+      jmp defend;
+    hq_air:
+      push edx; call {index}; pop edx; cmp eax,6; jae skip;
+      mov eax,[ecx]; cmp dword ptr [eax+0x14],0; je skip;
+      cmp dword ptr [eax+0x1c],0; jle skip;
+      mov eax,[eax]; push edx; mov edx,[ebx+0x7c]; add eax,51; cmp eax,[edx+4]; pop edx; jne skip;
     defend: jmp 0x41b307;
     skip: jmp 0x41b2fe
     """)
@@ -355,6 +390,25 @@ def emit(put,asm,address,patch,journal,convenience=None,imperial=None,black_powe
     ''')
     month_hook=code(f'call {revenue};mov eax,[0x46e5dc];jmp 0x430170')
     patch(0x43016b,asm('mov eax,[0x46e5dc]',0x43016b),asm(f'jmp {month_hook}',0x43016b))
+    # The ending marker is not a balance. Skip the bank before its voice,
+    # greeting and amount dialog, but use the same payroll and research bonus.
+    snapshot='mov [esp+0x28],ecx; mov [esp+0x2c],ebp'
+    visit=code(f'''
+      {snapshot}; test ebp,ebp; jnz outstanding;
+      xor esi,esi; jmp 0x4301fb;
+    outstanding: test eax,eax; jmp 0x43019f
+    ''')
+    patch(0x430197,asm(snapshot,0x430197),asm(f'jmp {visit}',0x430197)+b'\x90'*3)
+    # EBP is now wages, ESI the repayment. The common secretary report also
+    # performs the final cash deduction and checks for bankruptcy.
+    salary=s('이번 달 결산입니다.@n병사들의 급료로 %d겔더를 지급했습니다.@w')
+    prompt='push ebp; push 0x46e504'
+    statement=code(f'''
+      cmp dword ptr [esp+0x2c],0; jne collection;
+      mov eax,{salary}; jmp 0x43036e;
+    collection: {prompt}; jmp 0x43020f
+    ''')
+    patch(0x430209,asm(prompt,0x430209),asm(f'jmp {statement}',0x430209)+b'\x90')
     # Debt-free ending is shown once. Continue ordinary month-end processing
     # thereafter, including wages and insolvency rules; no fabricated new debt.
     debt=code(f'''

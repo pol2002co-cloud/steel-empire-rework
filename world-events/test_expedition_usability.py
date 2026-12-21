@@ -63,87 +63,90 @@ report=dict(status='passed',cases=checks,engine_sha256=hashlib.sha256(binary).he
 (ROOT/'test-expedition-usability-report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
 print('PASS expedition usability:',checks,'compiled UI/passive cases')
 
-u=ready()
+# Research is a separate Forum service. Buying local goods does not require a license.
+def services(u,*answers):
+ u.data['answers']=list(answers)
+ u.data['selections'].clear()
+ assert invoke(u,'we_city_services',PARENT)==1
+ assert not u.data['answers'] and not r(u,G+82*4)&0x80000000
+ return u.data['selections']
+
+u=ready();s=state(u)
 w(u,PARENT+0x50,tp(1))
-before=r(u,CASH[0])
-a=army(1);station(u,a,1);w(u,r(u,a+0x34),14)
-route(u,[3,2,4,0,3])
-assert r(u,CASH[0])==before
-route(u,[3,2,4,2,0,4,1,3])
-assert not (r(u,state(u)+16)>>18)&7
-route(u,[3,2,4,2,0,4,0,0,3])
-advance(u,8)
-assert r(u,state(u)+20)&16384
-before=r(u,CASH[0])
+station(u,army(1),1)
+before=money(u)
+assert route(u,[3,2,4,0,0,0,1,3])==1 and not u.data['answers']
+assert money(u)==before and '18개' in u.data['selections'][-3][2]
+services(u,0,0,4,1)
+assert not (r(u,s+16)>>18)&7 and money(u)==before
+for index,days in enumerate((8,16)):
+ services(u,0,0,4,index,0)
+ assert (r(u,s+16)>>18)&7==6+index
+ advance(u,days)
+ assert r(u,s+20)&(1<<(14+index))
+before=money(u)
+assert route(u,[3,2,4,0,0,0,0,4,3])==1 and not u.data['answers']
+paid=money(u)
+assert '30개' in u.data['selections'][-4][2] and f'{before[0]-paid[0]}겔더' in u.data['selections'][-3][0]
+assert paid[0]<before[0] and paid[1:]==before[1:]
+assert not ((r(u,s+16)>>5)&511)
+w(u,PARENT+0x50,tp(40))
+station(u,army(2),40)
+services(u,0,1)
+assert money(u)==paid
+station(u,army(1),40)
+sale=services(u,0,1,0,0,0)
+after=money(u)
+assert after[0]>before[0] and f'{after[0]-paid[0]}겔더' in sale[-1][0]
+services(u,0,1)
+assert money(u)==after
+print("PASS trade research, F8 regional purchase, wrong carrier, one sale at the local price")
 
-route(u,[3,2,4,0,0,1,0,0,3])
-assert r(u,CASH[0])==before-30000
-target=(r(u,state(u)+16)>>5)&127
-assert target>1
-route(u,[3,2,4,0,3])
-assert r(u,CASH[0])==before-30000
-w(u,PARENT+0x50,tp(target))
-station(u,army(2),target)
-route(u,[3,2,4,0,3])
-assert r(u,CASH[0])==before-30000
-station(u,a,target)
-route(u,[3,2,4,0,3])
-after=r(u,CASH[0])
-assert after>before and r(u,state(u)+16)>>5==0
-route(u,[3,2,4,0,3])
-assert r(u,CASH[0])==after
-print("PASS trade purchase, wrong city, sale and duplicate guard")
-station(u,a,1);w(u,PARENT+0x50,tp(1))
-route(u,[3,2,4,2,0,4,1,0,3])
-advance(u,16)
-assert r(u,state(u)+20)&32768
-before=r(u,CASH[0])
-route(u,[3,2,4,0,1,3,1,0,0,3])
-assert r(u,CASH[0])==before-64000 and r(u,state(u)+20)&8192
-target=(r(u,state(u)+16)>>5)&127
-station(u,a,target);w(u,PARENT+0x50,tp(target))
-route(u,[3,2,4,0,3])
-assert r(u,CASH[0])>before and not r(u,state(u)+20)&8192
-print("PASS trade research gates, advanced cargo and sale")
-
-
-for distance,percent in ((39,115),(40,135),(90,160),(170,185)):
- u=ready()
- u.data["native_export"]=True
- home=tp(1);target=2;station(u,army(1),target)
- w(u,PARENT+0x50,tp(target));w(u,tp(target)+0x10,0)
- origin=r(u,WORLD+0x23c);dst=r(u,WORLD+0x23c+4)
- w(u,dst+0x34,r(u,origin+0x34)+distance);w(u,dst+0x38,r(u,origin+0x38))
- head,node,machine=0x13a2000,0x13a2500,0x13a2a00
- w(u,home+0x50a64,head);w(u,home+0x50a68,1)
- w(u,head,node);w(u,head+4,node);w(u,node,head);w(u,node+4,head);w(u,node+8,machine)
- u.mem_write(machine+12,b"Custom Test"+bytes(1))
- for off,value in ((4,0x10002),(0x4c,1),(0x54,100),(0x58,100),(0xd8,123000),(0xdc,42),(0xe0,19)):
-  w(u,machine+off,value)
- before=r(u,CASH[0])
- route(u,[3,2,4,1,3])
- assert r(u,home+0x50a68)==1 and r(u,CASH[0])==before
- carrier=army(1)
- w(u,carrier+4,home);w(u,carrier+0x20,1);w(u,carrier+0x3c,machine)
- w(u,head,head);w(u,head+4,head);w(u,home+0x50a68,0)
- route(u,[3,2,4,1,1,3])
- assert r(u,carrier+0x3c)==machine and r(u,CASH[0])==before
- route(u,[3,2,4,1,0,3])
- assert r(u,carrier+0x3c)==0 and r(u,carrier+0x20)==0
- assert r(u,CASH[0])==before+131000*percent//100
-print("PASS custom export: four price bands, confirmation and exact stock removal")
-
+# Legacy contracts used bits 5..13 in artifacts, and bit 13 plus the top
+# half of completed. Keep relics, research, and mission progress intact.
+for good,cost in enumerate((30000,45000,25000,20000,48000,55000,32000,64000)):
+ u=ready();s=state(u);a=army(1)
+ station(u,a,40)
+ w(u,PARENT+0x50,tp(1))
+ base=(0x1401f,0xc007)
+ w(u,s+16,base[0]|(40<<5)|((good&3)<<12))
+ w(u,s+20,base[1]|((good>>2)<<13)|(1<<16)|(r(u,r(u,a+0x34))<<20))
+ saved=values(u,s+16,2)
+ before=money(u)
+ refund=services(u,2,3,0,1)
+ assert '원금 환급' in refund[-1][0] and f'{cost}겔더' in refund[-1][0]
+ assert money(u)==before and values(u,s+16,2)==saved
+ deliver=good%2
+ entry=0 if deliver else 2
+ if deliver:
+  w(u,PARENT+0x50,tp(40))
+  # A different commander is only offered a refund.
+  chief=r(u,a+0x34);ident=r(u,chief);w(u,chief,ident+1)
+  assert '원금 환급' in services(u,entry,3,0,1)[-1][0]
+  w(u,chief,ident)
+ w(u,CASH[0],2000000000)
+ services(u,entry,3,0,0)
+ assert r(u,CASH[0])==2000000000 and values(u,s+16,2)==saved
+ w(u,CASH[0],before[0])
+ settled=services(u,entry,3,0,0)
+ # Fixture distance from (2,1) to (80,7) is 84. Settlement pays 136%.
+ credit=cost*136//100 if deliver else cost
+ assert f'{credit}겔더' in settled[-1][0]
+ assert money(u)==(before[0]+credit,*before[1:]) and tuple(values(u,s+16,2))==base
+ assert '이전 계약' not in services(u,entry,3)[1][3]
+ assert money(u)==(before[0]+credit,*before[1:])
+print("PASS all eight old quotes, refund, settlement, wrong captain, cash cap and no duplicate payment")
 u=ready()
 w(u,PARENT+0x50,tp(1))
 s=state(u)
 for index,days in enumerate((10,15,20,15,12)):
  option=0 if index<3 else index-2
- route(u,[3,2,4,2,0,option,0,3])
+ services(u,0,0,option,0)
  assert (r(u,s+16)>>18)&7==index+1
- assert u.data['art_menus'][-3:]==[16,18 if index<3 else index+16,14],(index,u.data['art_menus'])
+ assert u.data['art_menus'][-3:]==[123,16,18 if index<3 else index+16],(index,u.data['art_menus'])
  advance(u,days-1)
  assert (r(u,s+16)>>18)&7==index+1
- assert u.data['art_menus'][-3:]==[16,18 if index<3 else index+16,14],(index,u.data['art_menus'])
+ assert u.data['art_menus'][-3:]==[123,16,18 if index<3 else index+16],(index,u.data['art_menus'])
  advance(u,1)
  assert not (r(u,s+16)>>18)&7
  if index<3:assert invoke(u,'we_research_wages',100000)==95000-index*5000

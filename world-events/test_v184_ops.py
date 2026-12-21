@@ -51,11 +51,11 @@ def main():
 
     game = ready()
     w(game, PARENT + 0x50, tp(1))
-    route(game, 3, 2, 4, 2, 0, 0, 3)
-    route(game, 3, 2, 4, 2, 3)
+    route(game, 3, 2, 4, 2, 0, 0, 0, 3)
+    route(game, 3, 2, 4, 2, 0, 3)
     assert scene_contains(game, "군단 운용 최적화 1단계 / 남은 기간 10일")
     shift(game, 11)
-    route(game, 3, 2, 4, 2, 3)
+    route(game, 3, 2, 4, 2, 0, 3)
     assert scene_contains(game, "군단 운용 최적화 1단계 / 남은 기간 0일")
 
     game = ready()

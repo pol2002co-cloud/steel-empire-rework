@@ -148,7 +148,9 @@ static void hero_board(u32 parent,EXRuntime *rt){
         int count=n-b>3?3:n-b;
         for(int j=0;j<count;j++){
             u32 x=read_cell(s,index[b+j]),p=ruler_model(x&255);
-            FMT(line[j],"%s / Lv%d",p?(const char*)(p+0x18):"기록 없음",(x>>8)&127);options[j]=line[j];
+            u32 lv=(x>>8)&127;
+            u32 budget=V(resource(0)),fee=lv*5000;
+            FMT(line[j],"%s Lv%d / %s %d",p?(const char*)(p+0x18):"기록 없음",lv,budget<fee?"부족":"계약",budget<fee?fee-budget:fee);options[j]=line[j];
         }
         options[count]=n>3?"다음 명단":"닫기";options[count+1]="닫기";
         int j=scene_select(parent,88,options,count+1+(n>3));
@@ -160,8 +162,12 @@ static void hero_board(u32 parent,EXRuntime *rt){
         FMT(title,"%s / %s",(const char*)(p+0x18),legacy_jobs[hero_grade(id,p)]);
         FMT(why,"%s 출신 / Lv%d / 계약금 %d겔더\n영입하면 포룸 대기 명단에 합류합니다. 석방하면 계약 기회를 잃습니다.",group<6?town_name(raid_homes[group]):"적 정규군",level,fee);
         scene_say(parent,88,title,why);
-        const char *ask[]={"영입","석방","보류"};
+        char contract[68];u32 funds=V(resource(0));
+        if(funds<fee)FMT(contract,"계약금 %d겔더 부족",fee-funds);
+        else FMT(contract,"영입 / 잔액 %d겔더",funds-fee);
+        const char *ask[]={contract,"석방","보류"};
         int choice=scene_select(parent,88,ask,3);
+        if(choice==0&&funds<fee){message(parent,"자금을 마련한 뒤 다시 협상하세요. 포로는 유지됩니다.");return;}
         if(choice==1){
             const char *confirm[]={"보류","석방 확정"};
             if(scene_select(parent,88,confirm,2)!=1)return;
@@ -171,7 +177,7 @@ static void hero_board(u32 parent,EXRuntime *rt){
             message(parent,"계약하지 못했습니다. 보유 자금과 영입 여부를 확인하세요. 포로는 유지됩니다.");return;
         }
         write_cell(s,k,0);nation_sync(rt);
-        message(parent,choice?"석방했습니다.":"포룸에 합류했습니다.");return;
+        message(parent,choice?"석방했습니다.":"포룸 대기 명단에 합류했습니다. 군단 편성에서 배치하세요.");return;
     }
 }
 static void prison_menu(u32 parent,EXRuntime *rt){

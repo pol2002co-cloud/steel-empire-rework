@@ -66,16 +66,18 @@ internal static class HangarTests {
    File.Delete(file);
    Check(!UpdateLauncher.Newer(new Version("0.18.17.2")),"reject rollback");
    Check(UpdateLauncher.Newer(new Version(UpdatePackage.CurrentVersion))==UpdateLauncher.VersionLabel.EndsWith("-dev"),"upgrade dev to release only once");
-   Check(UpdateLauncher.Newer(new Version("0.30.1.1")),"hotfix");
+   Check(!UpdateLauncher.Newer(new Version("0.35.0")),"reject previous release");
+   Check(UpdateLauncher.Newer(new Version(UpdatePackage.CurrentVersion+".1")),"hotfix");
    foreach(int w in new[]{800,1024,1280,1920,2560,3840}){
     var r=new Rectangle(0,0,w,w*9/16);float z=UpdateLauncher.Fit(192,r);
     Check(z*968<=w && z*646<=r.Height,"screen fit");
    }
    foreach(float z in new[]{1f,1.25f,1.5f,.8f}){
-    new PlayProfile{Shape=3,Mode=1,Quick=true}.Save(prefs);
+    if(z!=1)new PlayProfile{Shape=3,Mode=1,Quick=true}.Save(prefs);
     using(var f=new UpdateLauncher(tmp,true,z)){
      f.StartPosition=FormStartPosition.Manual;f.Location=new Point(-32000,-32000);f.ShowInTaskbar=false;f.Show();Application.DoEvents();
-     Check(f.profile.Mode==1&&f.profile.Quick,"read profile");
+     if(z==1)Check(f.profile.Shape==PlayProfile.FullHD&&f.profile.Mode==0&&!f.profile.Quick,"recommended profile");
+     else Check(f.profile.Shape==3&&f.profile.Mode==1&&f.profile.Quick,"read legacy QHD profile");
      for(int p=0;p<4;p++){
       Click(f,"page"+p);Check(f.page==p,"navigation");
       foreach(Control c in f.Controls)if(c.Visible)Check(f.ClientRectangle.Contains(c.Bounds),"layout bounds "+c.Name);
@@ -89,14 +91,19 @@ internal static class HangarTests {
 #endif
      Check(f.Controls["project"].Visible,"project link available");
      CyclePages(f);
-     Click(f,"page0");Click(f,"news1");Check(f.page==1&&f.article==1,"news deep link");
+     for(int i=0;i<3;i++){
+      Click(f,"page0");
+      var news=f.Controls["news"+i];
+      Check(news.Text.StartsWith("F"+(8-i)+" ")&&news.Text==f.Controls["article"+i].Text,"game shortcut labels");
+      Click(f,news.Name);Check(f.page==1&&f.article==i,"news deep link");
+     }
      Click(f,"article5");Check(f.article==5,"older article");
      Click(f,"page0");Click(f,"art1");Check(f.picture==1,"banner");
      if(z==1)Snap(f,"preview-night");
      foreach(string key in new[]{"mode","shape"}){
       bool isMode=key=="mode";
       using(var picker=f.MakePicker((Button)f.Controls[key],isMode)){
-       int count=isMode?3:5;
+       int count=isMode?3:6;
        Check(picker.Items.Count==count,"all screen choices");
        for(int i=0;i<count;i++){
         picker.Items[i].PerformClick();
@@ -104,13 +111,14 @@ internal static class HangarTests {
        }
       }
      }
-     Click(f,"quick");Check(!f.profile.Quick&&PlayProfile.Read(prefs).Quick,"quick toggle not yet saved");
-     Click(f,"reset");Check(!f.profile.Quick&&f.profile.Mode==0&&PlayProfile.Read(prefs).Mode==0,"reset saved");
+     Click(f,"quick");Check(f.profile.Quick!=PlayProfile.Read(prefs).Quick,"quick toggle not yet saved");
+     Click(f,"reset");Check(!f.profile.Quick&&f.profile.Mode==0&&PlayProfile.Read(prefs).Shape==PlayProfile.FullHD,"reset saved");
      if(z==1){
       foreach(string fileName in new[]{"SteelRework.exe","ddraw.dll","ddraw.ini"})File.WriteAllText(Path.Combine(tmp,fileName),"[ddraw]\r\nrenderer=auto");
       Click(f,"quick");Click(f,"run");Check(PlayProfile.Read(prefs).Quick,"save profile on launch");
       string cfg=Path.Combine(tmp,"SteelReworkDisplay.ini");
-      Check(File.ReadAllText(cfg).Contains("renderer=auto")&&File.ReadAllText(cfg).Contains("windowed=true"),"create display configuration");
+      Check(File.ReadAllText(cfg).Contains("renderer=opengl")&&File.ReadAllText(cfg).Contains("shader=SteelFullHD.glsl")&&File.ReadAllText(cfg).Contains("windowed=true"),"create display configuration");
+      Check(File.ReadAllText(Path.Combine(tmp,"ddraw.ini"))=="[ddraw]\r\nrenderer=auto","original display settings unchanged");
       foreach(string fileName in new[]{"SteelRework.exe","ddraw.dll","ddraw.ini","SteelReworkDisplay.ini"})File.Delete(Path.Combine(tmp,fileName));
      }
      f.Close();

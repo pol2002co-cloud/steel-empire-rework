@@ -29,7 +29,7 @@ checks=0
 def write(u,address,value):u.mem_write(address,struct.pack('<I',value&0xffffffff))
 def read(u,address):return struct.unpack('<I',u.mem_read(address,4))[0]
 def fixture():
-    u=Uc(UC_ARCH_X86,UC_MODE_32);u.mem_map(0x400000,0x200000);u.mem_write(0x400000,native)
+    u=Uc(UC_ARCH_X86,UC_MODE_32);u.mem_map(0x400000,0x240000);u.mem_write(0x400000,native)
     for address,data in helpers:u.mem_write(address,data)
     u.mem_map(0x1000000,0x400000)
     for address,value in ((ARMY,1),(ARMY+0x18,3),(ARMY+0x1c,1),(ARMY+0x34,CAPTAIN),

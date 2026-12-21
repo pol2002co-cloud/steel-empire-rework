@@ -27,6 +27,7 @@ static int raid_faction(u32 home){
     for(int i=0;i<6;i++)if(raid_homes[i]==home)return i;
     return -1;
 }
+static int siege_index(u32 t);
 static void raid_count_levels(u32 army,u32 *sum,u32 *count){
     for(int k=0;k<81;k++){
         u32 p=V(army+0x60+4*k);
@@ -35,8 +36,14 @@ static void raid_count_levels(u32 army,u32 *sum,u32 *count){
 }
 EXPORT void SC we_raid_contact(u32 player,u32 foe){
     EXRuntime *rt=exp_get(0);
+    if(rt)rt->siege_foe=0;
     if(rt){rt->prison_count=rt->prison_foe=0;rt->candidate=0;rt->order_board=0;rt->order=0;rt->enemy_home=0;rt->enemy_level=0;}
     if(!player||!foe||V(player)!=1||!V(foe+4)||V(foe+0x55ac)==0x57454231)return;
+    /* The native battle detaches a defeated garrison before we_raid_win. */
+    if(rt&&V(foe+8)){
+        int k=siege_index(V(foe+8));
+        if(k>=0){rt->siege_foe=foe;rt->siege_native=k;}
+    }
     u32 home=V(foe+4),id=V(home+4);
     int group=raid_faction(id);
  if(group<0||V(foe)!=id-51){
@@ -70,6 +77,11 @@ EXPORT void SC we_raid_win(u32 foe){
     if(!foe||!V(foe+4))return;
     EXRuntime *rt=exp_get(0);if(!rt)return;
     EXSave *s=&rt->save;
+    if(rt->siege_foe==foe){
+        unsigned char *stage=&s->siege[rt->siege_native];
+        if(*stage<3)(*stage)++;
+        rt->siege_foe=0;
+    }
     u32 id=V(V(foe+4)+4),avg=rt->enemy_level;
     int faction=raid_faction(id);
     if(V(foe+0x55ac)==0x57454231||(rt->prison_foe&&rt->prison_foe!=foe))return;
@@ -201,36 +213,131 @@ EXPORT u32 SC we_legacy_apply(u32 p,u32 job){
     V(p+0x48)=1;V(p+0x4c)=0;V(p+0x50)=V(row+0x50);
     return 1;
 }
-static void legacy_candidate(u32 p,u32 a,u32 start,u32 *count,u32 *list,u32 *groups){
-    if(!legacy_ok(p))return;
+/* +80 stores the eight stock specials and the existing prestige bit.
+   Reserve bits 16..18 and 19..21 in the same per-person save record.
+   Bit 22 marks owned choices. Refuse to overwrite other legacy payloads. */
+#define LG_MARK 0x40000000u
+#define LG_PICK 0x003f0000u
+#define LG_EQUIPPED 0x00400000u
+static const char *const lg_actions[]={"미선택","협공 표식","호위 교대","전파 교란","긴급 장전","재집결","발도 일섬"};
+static const char *const lg_traits[]={"미선택","관측 사격","최후의 보루","증원 감시","예비 장갑","군기 계승","흘려치기"};
+static const char *const lg_action_text[]={"",
+ "협공 표식  /  최대 HP 1위 적에게 아군 3기 직격 시 추가 피해",
+ "호위 교대  /  체력이 높은 아군이 2회 절반씩 분담",
+ "전파 교란  /  적 2기 발사 3초 지연, 보스 1초",
+ "긴급 장전  /  기체 3기 남은 장전 시간 절반",
+ "재집결  /  사기 60% 보장, 이번 라운드 사기 보호",
+ "발도 일섬  /  일본도 첫 직격에 추가 피해와 지연"};
+static const char *const lg_trait_text[]={"",
+ "관측 사격  /  빗나간 적에게 다른 아군 첫 공격 필중",
+ "최후의 보루  /  HP 35% 이하 아군의 전사 1회 방지",
+ "증원 감시  /  첫 적 증원 3기 발사 2초 지연",
+ "예비 장갑  /  기체마다 첫 피해 최대 HP 8% 흡수",
+ "군기 계승  /  첫 아군 전사 시 생존자 사기 20% 회복",
+ "흘려치기  /  일본도 직격 후 다음 피해 40% 감소"};
+static u32 lg_choice(u32 p,int passive){
+ u32 bits=V(p+0x80),a=(bits>>16)&7,t=(bits>>19)&7;
+ if(!(bits&LG_EQUIPPED)||!a||a>6||!t||t>6)return 0;
+ return passive?t:a;
+}
+static int lg_picker(u32 parent,int passive){
+ const char *const *info=passive?lg_trait_text:lg_action_text;
+ int i=1;
+ for(;;){
+    const char *rows[]={info[i],info[i+1],info[i+2],i==1?"다음 3개 / 1페이지":"이전 3개 / 2페이지","돌아가기"};
+    int n=scene_select(parent,passive?ART_GARRISON:91,rows,5);
+    if(n<0||n>=4)return 0;
+    if(n<3)return i+n;
+    i=4-(i-1);
+ }
+}
+static void lg_equip(u32 parent,u32 p){
+ if(!p||!(V(p+0x80)&LG_MARK))return;
+ u32 job=V(p+0x38),a=lg_choice(p,0),t=lg_choice(p,1);
+ if(!a&&(V(p+0x80)&(LG_PICK|LG_EQUIPPED))){
+    message(parent,"기존 능력 기록과 겹쳐 전술을 변경할 수 없습니다. 기존 기록은 유지됩니다.");return;
+ }
+ u32 rec=job==14?6:job==13?5:(job>=9&&job<=11)?4:job==8?3:(job==3||job==6||job==7||job==12)?2:1;
+ for(;;){
+    char first[88],act[96],trait[96];
+    FMT(first,"%s 추천 / %s + %s",(const char *)(p+0x18),lg_actions[rec],lg_traits[rec]);
+    FMT(act,"전술 변경 / %s",a?lg_action_text[a]:lg_actions[0]);
+    FMT(trait,"특성 변경 / %s",t?lg_trait_text[t]:lg_traits[0]);
+    const char *rows[]={first,act,trait,"선택 적용 / 군단장 임명 후 전투 중 T","나중에 선택 / 현재 전술 유지"};
+    int r=scene_select(parent,ART_GARRISON,rows,5);
+    if(r<0||r>=4)return;
+    if(!r){a=t=rec;}
+    else if(r==1||r==2){
+        u32 k=lg_picker(parent,r==2);if(k){if(r==1)a=k;else t=k;}continue;
+    }
+    if(!a||!t){message(parent,"전술과 특성을 하나씩 선택하세요. 첫 줄을 누르면 추천 조합을 적용합니다.");continue;}
+    int blade=a==6||t==6,gun=a==4||t==4;
+    if(blade||gun){
+        const char *confirm[]={blade&&gun?"일본도 사무라이와 기체 필요 / 적용":blade?"일본도 사무라이 필요 / 적용":"차량 또는 항공기 필요 / 적용","다시 선택"};
+        if(scene_select(parent,ART_GARRISON,confirm,2)!=0)continue;
+    }
+    V(p+0x80)=(V(p+0x80)&~LG_PICK)|LG_EQUIPPED|(a<<16)|(t<<19);
+    char result[160];
+    FMT(result,"%s / %s + %s. 군단장일 때 전투 준비 중 T로 확인 후 다시 T로 발동합니다.",(const char *)(p+0x18),lg_actions[a],lg_traits[t]);
+    message(parent,result);return;
+ }
+}
+/* IDs 1..14 and 278 denote shared unit types. Only individual officers
+   (including not-yet-hired interview templates) have a persistent star. */
+enum { ROSTER_SORT=3, ROSTER_HIRE=4, ROSTER_REFRESH=-2 };
+static u32 favorite_id(u32 p,int mode){
+    if(!p||mode==2)return 0;
+    if(mode==1){p=V(p+0x34);if(!p)return 0;}
+    u32 id=V(p);
+    if(mode==ROSTER_HIRE)return id>=256&&id<=268?id:0;
+    return V(p+8)==3&&id>14&&id<=277?id:0;
+}
+static int favorite(EXSave *s,u32 id){
+    return s&&id&&id<=277&&(s->favorites[id/32]&(1u<<(id%32)))!=0;
+}
+static void legacy_candidate(u32 p,u32 a,u32 start,u32 *count,u32 *list,u32 *groups,int equip,EXSave *s,int pinned){
+    if(equip){
+        if(!p||!alive(p)||(V(p+8)!=1&&V(p+8)!=3)||!(V(p+0x80)&LG_MARK)||V(p+0x38)<1||V(p+0x38)>14)return;
+    }else if(!legacy_ok(p))return;
+    if(favorite(s,favorite_id(p,0))!=pinned)return;
     if(*count>=start&&*count<start+3){list[*count-start]=p;groups[*count-start]=a;}
     ++*count;
 }
-static void legacy_menu(u32 parent,u32 t){
+static void legacy_menu(u32 parent,u32 t,int equip){
     u32 start=0,p=0,a=0;
+    EXRuntime *runtime=exp_get(1);EXSave *s=runtime?&runtime->save:0;
     for(;;){
-        u32 list[3],groups[3],count=0;char lines[3][96];const char *choices[5];
+        u32 list[5]={0},groups[3],count=0;char lines[3][96];const char *choices[5];
+        for(int pinned=1;pinned>=0;pinned--){
         for(int i=0;i<15;i++){
             u32 g=V(t+0x50654+4*i);if(!army_ok(g)||V(g+8)!=t)continue;
-            for(int k=0;k<81;k++)legacy_candidate(V(g+0x60+4*k),g,start,&count,list,groups);
+            for(int k=0;k<81;k++)legacy_candidate(V(g+0x60+4*k),g,start,&count,list,groups,equip,s,pinned);
             u32 chief=V(g+0x34);int found=0;
             for(int k=0;k<81;k++)if(V(g+0x60+k*4)==chief)found=1;
-            if(!found)legacy_candidate(chief,g,start,&count,list,groups);
+            if(!found)legacy_candidate(chief,g,start,&count,list,groups,equip,s,pinned);
         }
         for(int j=0;j<2;j++){u32 h=V(t+(j?0x50a58:0x50a4c)),node=h?V(h):0;
             for(int k=0;node&&node!=h&&k<10000;k++,node=V(node)){
-                u32 q=V(node+8);if(q&&!V(q+0x10)&&!V(q+0x14))legacy_candidate(q,0,start,&count,list,groups);
+                u32 q=V(node+8);if(q&&!V(q+0x10)&&!V(q+0x14))legacy_candidate(q,0,start,&count,list,groups,equip,s,pinned);
             }
         }
-        if(!count){message(parent,"포룸에 생존한 99레벨 대원이나 군단장이 필요합니다.");return;}
+        }
+        if(!count){message(parent,equip?"포룸에 전승한 대원이나 군단장을 데려오세요.":"포룸에 생존한 99레벨 대원이나 군단장이 필요합니다.");return;}
         int n=count-start<3?count-start:3;
-        for(int i=0;i<n;i++){FMT(lines[i],"%s / %s", (const char *)(list[i]+0x18),legacy_jobs[V(list[i]+0x38)]);choices[i]=lines[i];}
+        for(int i=0;i<n;i++){
+            u32 q=list[i];
+            if(equip)FMT(lines[i],"%s / %s + %s",(const char *)(q+0x18),lg_actions[lg_choice(q,0)],lg_traits[lg_choice(q,1)]);
+            else FMT(lines[i],"%s / %s",(const char *)(q+0x18),legacy_jobs[V(q+0x38)]);
+            choices[i]=lines[i];
+        }
         int options=n;if(count>3)choices[options++]="다음 명단";choices[options++]="닫기";
-        int pick=scene_select(parent,ART_GARRISON,choices,options);
+        int pick=roster_pick(parent,ART_GARRISON,choices,options,list,ROSTER_SORT,equip?"전승 전술 / 군단장 효과":"전승 훈련 / 레벨 99");
+        if(pick==ROSTER_REFRESH){start=0;continue;}
         if(pick<0||pick==options-1)return;
         if(pick==n){start=start+3<count?start+3:0;continue;}
         p=list[pick];a=groups[pick];break;
     }
+    if(equip){lg_equip(parent,p);return;}
     for(int i=0;i<4;i++)if(V(p+0xb4+i*0x10c)){message(parent,"전승할 인물의 무기와 보조 장비를 먼저 해제하세요.");return;}
     if(a)for(int i=0;i<9;i++){u32 vehicle=V(a+0x3c+i*4);if(vehicle&&(V(vehicle+0x8c)==p||V(vehicle+0x90)==p)){message(parent,"탑승 장비에서 내린 뒤 전승하세요.");return;}}
     EXRuntime *rt=exp_get(0);int eastern=rt&&rt->save.east_stage==5;
@@ -239,25 +346,29 @@ static void legacy_menu(u32 parent,u32 t){
     if(route==3&&eastern){
         const char *confirm[]={"사무라이 전승","취소"};
         scene_say(parent,91,"동방 전승","레벨 1로 전승합니다. 해병의 기본치에 전승 보정과 회피 20이 더해집니다. 일본도만 사용할 수 있습니다.");
-        if(scene_select(parent,91,confirm,2)==0)
-            message(parent,we_legacy_apply(p,14)?"전승을 마쳤습니다.":"전승 조건을 확인하세요.");
+        if(scene_select(parent,91,confirm,2)==0){
+            if(we_legacy_apply(p,14))lg_equip(parent,p);
+            else message(parent,"전승 조건을 확인하세요.");
+        }
         return;
     }
     if(route<0||route>1)return;
     int first=route?8:1,last=route?13:7;
     for(int base=first;;){
-        const char *rows[5];int n=last-base+1;if(n>3)n=3;
+        const char *rows[5];int jobs[3]={base,base+1,base+2};int n=last-base+1;if(n>3)n=3;
         for(int j=0;j<n;j++)rows[j]=legacy_jobs[base+j];
         rows[n]="다음 병과";rows[n+1]="돌아가기";
-        int role=scene_select(parent,ART_GARRISON,rows,n+2);
+        int role=roster_jobs(parent,ART_GARRISON,rows,n+2,jobs,n,"전승할 병과 / 기본 능력 비교");
         if(role<0||role==n+1)return;
         if(role==n){base=base+n<=last?base+n:first;continue;}
         u32 job=base+role;char line[190];
         FMT(line,"%s / %s Lv1로 전승. 새 병과 기본치에 HP +20~40, 방어 +4~10, 명중·회피 +2~4, 사기 +5~15, 기량 +4~12. 경험치는 초기화됩니다.",(const char *)(p+0x18),legacy_jobs[job]);
         scene_say(parent,ART_GARRISON,"전승 확인",line);
         const char *ok[]={"전승 확정","취소"};
-        if(scene_select(parent,ART_GARRISON,ok,2)==0)
-            message(parent,we_legacy_apply(p,job)?"전승을 마쳤습니다. 새 병과로 다시 성장합니다.":"전승 조건을 확인하세요.");
+        if(scene_select(parent,ART_GARRISON,ok,2)==0){
+            if(we_legacy_apply(p,job))lg_equip(parent,p);
+            else message(parent,"전승 조건을 확인하세요.");
+        }
         return;
     }
 }
@@ -265,10 +376,10 @@ static void legacy_menu(u32 parent,u32 t){
 /* Old builds recorded the stat inheritance but no individual prestige flag.
    Let the owner identify an already-transferred commander in an old save. */
 static void legacy_office(u32 parent,u32 t,EXRuntime *rt){
- if(!(rt->save.officer_letters&0x80000000u)){legacy_menu(parent,t);return;}
- const char *routes[]={"99레벨 전승","구버전 전승 기록 복구","닫기"};
- int opt=scene_select(parent,ART_GARRISON,routes,3);
- if(opt==0){legacy_menu(parent,t);return;}if(opt!=1)return;
+ int old=(rt->save.officer_letters&0x80000000u)!=0;
+ const char *routes[]={"99레벨 전승 / 기존 기술 강화","전승 전술 / 액티브와 패시브 선택",old?"구버전 전승 기록 복구":"닫기","닫기"};
+ int opt=scene_select(parent,ART_GARRISON,routes,3+old);
+ if(opt==0||opt==1){legacy_menu(parent,t,opt);return;}if(!old||opt!=2)return;
  u32 army=choose_army(parent,t,-1);
  if(!army_ok(army)||V(army+8)!=t)return;
  u32 p=V(army+0x34),m=V(0x4880e8);

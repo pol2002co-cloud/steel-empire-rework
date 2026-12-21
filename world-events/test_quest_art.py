@@ -67,7 +67,7 @@ def run_all(integrated, preview=None, preview_scenes=(0,)):
     assert hashlib.sha256(ASSET[16:16+35*RAW]).hexdigest()=="a370fbb1239b678df4d11a7b4732de602cadbf434e757042551962e2bdbe95a8"
     assert len({hashlib.sha256(ASSET[16+s*RAW:16+(s+1)*RAW]).digest() for s in range(SCENES)}) == SCENES
     def run(scene, mode="", clip=False, selection=False, file_scenes=SCENES):
-        # Old packs have the same geometry and byte-identical initial frames.
+        # Legacy packs retain geometry and scene numbering across palette revisions.
         asset=(ASSET[:12]+struct.pack('<I',file_scenes)+ASSET[16:16+file_scenes*RAW]) if file_scenes!=SCENES else ASSET
         u=Uc(UC_ARCH_X86,UC_MODE_32)
         u.mem_map(0x400000,0x210000);u.mem_write(0x400000,image)
@@ -234,7 +234,7 @@ def run_all(integrated, preview=None, preview_scenes=(0,)):
         assert events.index("speech")<events.index("text")<events.index("speech_close")
         if "open" in events and mode!="absent":assert events.count("close")==1
         if "preflight" in events and mode!="no_frame":assert events.count("archive_close")==1
-        success=(not mode or mode=="unavailable_surface") and file_scenes in (10,23,34,35,48,64,80,92,SCENES) and 0<=scene<file_scenes
+        success=(not mode or mode=="unavailable_surface") and file_scenes in (10,23,34,35,48,64,80,92,120,SCENES) and 0<=scene<file_scenes
         if success:
             assert events.index("picture_open")<events.index("speech")<events.index("speech_close")<events.index("picture_close")
         elif mode in ("bad_row","bad_sprite"):
@@ -264,13 +264,13 @@ def run_all(integrated, preview=None, preview_scenes=(0,)):
                  "read_error","unavailable_surface","no_frame","bad_size","bad_sprite","bad_row"):
         run(2,mode);cases+=1
     for invalid in (SCENES,0xffffffff):run(invalid);cases+=1
-    for version in (10,23,34,35,48,64,80,92):
+    for version in (10,23,34,35,48,64,80,92,120):
         for scene in (0,version-1,version,SCENES-1):
             run(scene,file_scenes=version);cases+=1
     for version in (0,11,24,49):
         run(0,file_scenes=version);cases+=1
     if integrated:
-        for scene in (23,24,25,26,27,28,29,30,31,32,33,92,99,100,107,108,115,116,119):
+        for scene in (23,24,25,26,27,28,29,30,31,32,33,92,99,100,107,108,115,116,119,*range(120,129)):
             run(scene,selection=True);cases+=1
         for mode in ("","absent"):
             run(16,mode,selection=True);cases+=1
@@ -292,6 +292,9 @@ def render_preview(u,write,surface,sf,pitch,resource,output,scene=0):
         lines=[["전투군단으로 두 칸 이내 접근하세요.","승리하면 지휘관을 포룸 감옥에 수감합니다."],
                ["지휘관을 포룸 감옥에 수감했습니다.","석방 후 포룸 주점에서 90일간 영입할 수 있습니다."],
                ["석방한 지휘관이 주점에서 기다립니다.","계약 후 포룸 막사에 합류합니다."]][(scene-92)//8]
+    elif 120<=scene<129:
+        title=("포룸","지휘 본부","작전 수첩","연구소","무역 센터","공항","막사","정비와 생산","관청")[scene-120]
+        lines=["업무를 선택하세요."]
     elif 116<=scene<120:
         title=["독립 상단","독립 수송대","순회 공연단","순회 공연"][scene-116]
         lines=["포룸에 도착했습니다." if scene==119 else "다음 목적지를 선택하세요."]
