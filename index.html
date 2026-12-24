@@ -36,7 +36,7 @@
   <div class="title">
     <h1>강철제국 <span>리워크</span></h1>
     <p>1999년 전략 게임 강철제국을 고쳐 그리고 넓힌 무료 팬 패치입니다. 원본 게임 위에 설치합니다.</p>
-    <a class="seal" data-zip href="https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest">패치 내려받기</a>
+    <a class="seal" href="#get">내려받기</a>
   </div>
 </header>
 
@@ -48,6 +48,17 @@
       <img src="img/film.jpg" width="1280" height="720" loading="lazy" alt="">
       <i aria-hidden="true"></i>
     </button>
+  </div>
+</section>
+
+<section class="board">
+  <div class="wrap">
+    <div>
+      <h2>할 일은 F8 한 장에</h2>
+      <p>자금과 자원, 지금 할 일 세 줄, 네 가지 업무를 한 화면에서 봅니다. 기한이 있는 도시 방어가 먼저 올라옵니다.</p>
+      <p>버튼에 마우스를 올리면 설명이 나오고, 확인 창과 전체 화면은 <kbd>Esc</kbd>로 닫습니다.</p>
+    </div>
+    <img class="shot" src="img/board.webp" width="640" height="480" loading="lazy" alt="교역, 제국, 군단, 의뢰 버튼이 모인 F8 지휘 상황판">
   </div>
 </section>
 
@@ -119,6 +130,7 @@
   <div class="wrap">
     <h2>변경 기록</h2>
     <ul>
+      <li><time datetime="2026-12-25">12월 25일</time><b>0.43.0</b><p>F8 지휘 상황판을 새로 만들고 아이콘과 보급품 그림 120장을 다시 그렸습니다. 설치 파일을 HD 버전과 일반 버전으로 나눴습니다.</p></li>
       <li><time datetime="2026-12-22">12월 22일</time><b>0.41.1</b><p>선박을 HD로 새로 그리고, 배가 월드맵을 항해합니다. 제국 선포 전에도 수도를 방문할 수 있습니다.</p></li>
       <li><time datetime="2026-12-21">12월 21일</time><b>0.40.0</b><p>항만과 조선소, 해상 교역을 추가했습니다.</p></li>
       <li><time datetime="2026-12-19">12월 19일</time><b>0.32.1</b><p>레이드 보스 네 종의 모습을 키우고, 4:3 비율을 지키는 풀HD 출력을 넣었습니다.</p></li>
@@ -131,23 +143,35 @@
 
 <section class="get" id="get">
   <div class="wrap">
-    <div class="box">
-      <h2>내려받기</h2>
-      <p>무료입니다. 원본 게임 파일은 들어 있지 않으니, 가지고 계신 강철제국이 필요합니다.</p>
-      <a class="seal" data-zip href="https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest">패치 내려받기</a>
-      <small data-ver>최신 버전은 GitHub에서 확인할 수 있습니다</small>
-    </div>
+    <h2>내려받기</h2>
+    <p class="note">무료입니다. 두 버전의 게임 내용은 같고, 가지고 계신 강철제국 위에 설치합니다. <span data-ver></span></p>
+    <article class="ed">
+      <h3>HD 버전</h3>
+      <p>풀HD로 다시 그린 원화까지 한 번에 설치합니다. 내려받은 뒤에는 인터넷이 필요 없습니다.</p>
+      <dl><dt>내려받는 크기</dt><dd data-size="HD.zip">약 260MB</dd><dt>빈 공간</dt><dd>2GB 이상</dd><dt>실행할 파일</dt><dd><code>Install-HD.cmd</code></dd></dl>
+      <a class="seal" data-zip="HD.zip" href="https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest">HD 버전 받기</a>
+    </article>
+    <article class="ed">
+      <h3>일반 버전</h3>
+      <p>원래 해상도 그림 그대로 가볍게 설치합니다. HD 원화는 나중에 런처에서 더할 수 있습니다.</p>
+      <dl><dt>내려받는 크기</dt><dd data-size="PatchOnly.zip">약 36MB</dd><dt>빈 공간</dt><dd>500MB 이상</dd><dt>실행할 파일</dt><dd><code>Install-Patch.cmd</code></dd></dl>
+      <a class="seal plain" data-zip="PatchOnly.zip" href="https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest">일반 버전 받기</a>
+    </article>
     <div class="how">
-      <h3>처음 설치할 때</h3>
-      <ol>
-        <li>이름이 <code>PatchOnly.zip</code>으로 끝나는 파일을 받아 압축을 모두 풉니다.</li>
-        <li>게임과 런처를 끄고 <code>Install-Patch.cmd</code>를 실행합니다.</li>
-        <li><code>SteelEmpire.exe</code>가 있는 게임 폴더를 고릅니다.</li>
-        <li>설치된 런처로 게임을 켭니다. HD 원화는 런처의 HD 원화 버튼으로 더합니다.</li>
-      </ol>
-      <h3>이미 하고 있다면</h3>
-      <p>런처에서 <b>업데이트 확인</b>을 누르세요. 새 버전에서 저장한 기록은 옛 버전에서 열지 마세요. 되돌아갈 생각이 있다면 업데이트하기 전에 저장 파일을 따로 복사해 두세요.</p>
-      <a class="line" href="https://github.com/pol2002co-cloud/steel-empire-rework/issues">문제 알리기</a>
+      <div>
+        <h3>처음 설치할 때</h3>
+        <ol>
+          <li>받은 파일의 압축을 모두 풉니다.</li>
+          <li>게임과 런처를 끄고, 위에 적힌 파일을 실행합니다.</li>
+          <li><code>SteelEmpire.exe</code>가 있는 게임 폴더를 고릅니다.</li>
+          <li>설치된 <code>SteelReworkLauncher.exe</code>로 게임을 켭니다.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>이미 하고 있다면</h3>
+        <p>런처에서 <b>업데이트 확인</b>을 누르세요. 새 버전에서 저장한 기록은 옛 버전에서 열지 마세요. 되돌아갈 생각이 있다면 업데이트하기 전에 저장 파일을 따로 복사해 두세요.</p>
+        <a class="line" href="https://github.com/pol2002co-cloud/steel-empire-rework/issues">문제 알리기</a>
+      </div>
     </div>
   </div>
 </section>

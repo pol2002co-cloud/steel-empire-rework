@@ -22,10 +22,13 @@ document.querySelector('[data-yt]').addEventListener('click', e => {
 fetch('https://api.github.com/repos/pol2002co-cloud/steel-empire-rework/releases/latest')
   .then(r => r.ok ? r.json() : Promise.reject())
   .then(r => {
-    const z = r.assets.find(a => a.name.endsWith('PatchOnly.zip'));
-    if (!z) return;
-    document.querySelectorAll('[data-zip]').forEach(a => a.href = z.browser_download_url);
+    document.querySelectorAll('[data-zip]').forEach(a => {
+      const z = r.assets.find(x => x.name.endsWith(a.dataset.zip));
+      if (!z) return;
+      a.href = z.browser_download_url;
+      document.querySelector(`[data-size="${a.dataset.zip}"]`).textContent = `${Math.round(z.size / 1048576)}MB`;
+    });
     const d = new Date(r.published_at);
     document.querySelector('[data-ver]').textContent =
-      `${r.tag_name.replace(/^v/, '')} 버전, ${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일, ${Math.round(z.size / 1048576)}MB`;
+      `지금 버전은 ${r.tag_name.replace(/^v/, '')}, ${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일에 올렸습니다.`;
   }).catch(() => {});
