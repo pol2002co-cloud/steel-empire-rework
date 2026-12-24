@@ -96,8 +96,7 @@ kbd{font:400 16px/1 var(--px);color:#ffe0a0;background:var(--teal);border:1px so
 .get .wrap{display:grid;grid-template-columns:1fr 1fr;gap:28px}.get h2,.note,.how{grid-column:1/-1}.note{margin-bottom:12px}
 .ed{background:#0c1c20f2;border:1px solid var(--line);padding:34px 40px 40px;display:flex;flex-direction:column;align-items:flex-start}
 .ed h3{font:700 32px/1.3 var(--head)}.ed p{margin:10px 0 22px}
-.ed dl{display:grid;grid-template-columns:auto 1fr;gap:8px 24px;margin:0 0 28px}.ed dt{color:var(--dim)}.ed dd{margin:0}
-.ed .seal{margin-top:auto}.seal.plain{background:#1d4d50;box-shadow:inset 0 0 0 1px var(--line)}.seal.plain:hover{background:#286468}
+.ed .seal{margin-top:auto}.seal small{font-weight:400;font-size:15px;margin-left:8px;opacity:.85}.ed .own{margin:18px 0 0;font-size:16px;color:var(--dim)}.own a{color:var(--cream);display:inline-block;padding:8px 0}.how ol+h3{margin-top:8px}.seal.plain{background:#1d4d50;box-shadow:inset 0 0 0 1px var(--line)}.seal.plain:hover{background:#286468}
 .board .wrap{display:grid;grid-template-columns:5fr 7fr;gap:72px;align-items:center}.board p{margin-top:18px}
 .how{background:#0c1c20f2;border:1px solid var(--line);padding:36px 40px;display:grid;grid-template-columns:1fr 1fr;gap:28px 56px}
 .how ol{padding-left:1.3em;margin:12px 0 30px}.how li{padding:5px 0}.how p{margin:10px 0}

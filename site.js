@@ -23,7 +23,7 @@ fetch('https://api.github.com/repos/pol2002co-cloud/steel-empire-rework/releases
   .then(r => r.ok ? r.json() : Promise.reject())
   .then(r => {
     document.querySelectorAll('[data-zip]').forEach(a => {
-      const z = r.assets.find(x => x.name.endsWith(a.dataset.zip));
+      const z = r.assets.find(x => x.name === `SteelEmpire-Rework-${r.tag_name}-${a.dataset.zip}`);
       if (!z) return;
       a.href = z.browser_download_url;
       document.querySelector(`[data-size="${a.dataset.zip}"]`).textContent = `${Math.round(z.size / 1048576)}MB`;
