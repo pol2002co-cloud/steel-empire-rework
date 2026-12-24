@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>강철제국 리워크 | 1999년 전략 게임 무료 팬 패치</title>
+<meta name="description" content="1999년 전략 게임 강철제국에 HD 그림, 해상 교역, 제국 통치를 더한 무료 팬 패치입니다. 원본 게임이 필요합니다.">
+<meta name="theme-color" content="#0c181b">
+<meta property="og:type" content="website">
+<meta property="og:title" content="강철제국 리워크">
+<meta property="og:description" content="책상 위 지도를 다시 펼칩니다. HD 그림, 해상 교역, 제국 통치를 더한 무료 팬 패치.">
+<meta property="og:url" content="https://pol2002co-cloud.github.io/steel-empire-rework/">
+<meta property="og:image" content="https://pol2002co-cloud.github.io/steel-empire-rework/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@600;800&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#film">본문으로 건너뛰기</a>
+
+<header class="desk" id="top">
+  <div class="stage">
+    <picture><source media="(max-width:760px)" srcset="img/desk-s.webp"><img src="img/desk.webp" width="2880" height="2160" alt="지도와 나침반, 모래시계, 수첩, 권총이 놓인 지휘관의 책상" fetchpriority="high"></picture>
+    <nav class="things" aria-label="책상 위 물건으로 이동">
+      <a href="#empire" style="--x:68%;--y:46%"><b>제국 지도</b></a>
+      <a href="#sea" style="--x:49%;--y:70%"><b>항해</b></a>
+      <a href="#tales" style="--x:19%;--y:56%"><b>작전 수첩</b></a>
+      <a href="#log" style="--x:42%;--y:42%"><b>변경 기록</b></a>
+      <a href="#arms" style="--x:86%;--y:65%"><b>군단</b></a>
+      <a href="#get" style="--x:87%;--y:33%"><b>내려받기</b></a>
+    </nav>
+  </div>
+  <div class="title">
+    <h1>강철제국 <span>리워크</span></h1>
+    <p>1999년 전략 게임 강철제국을 고쳐 그리고 넓힌 무료 팬 패치입니다. 원본 게임 위에 설치합니다.</p>
+    <a class="seal" data-zip href="https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest">패치 내려받기</a>
+  </div>
+</header>
+
+<main>
+<section class="film" id="film">
+  <div class="wrap">
+    <h2>27년 만에 다시 펼친 지도</h2>
+    <button class="screen" type="button" data-yt="aJtxDSXBR6w" aria-label="강철제국 리워크 소개 영상 재생">
+      <img src="img/film.jpg" width="1280" height="720" loading="lazy" alt="">
+      <i aria-hidden="true"></i>
+    </button>
+  </div>
+</section>
+
+<section class="sea" id="sea">
+  <div class="wrap">
+    <div class="lead">
+      <h2>배를 지어 바다로 나갑니다</h2>
+      <p>항만에서 배를 최대 세 척 짓고, 열다섯 항구 사이로 특산품을 실어 나릅니다. 출항한 배는 월드맵 위를 실제로 움직입니다.</p>
+    </div>
+  </div>
+  <div class="fleet">
+    <article><img src="img/swift.webp" width="965" height="336" loading="lazy" alt="흰 돛을 단 제비급 쾌속선"><div><h3>제비급 쾌속선</h3><p>빠른 왕복과 도주에 유리합니다.</p><dl><dt>적재</dt><dd>60</dd><dt>속도</dt><dd>96</dd><dt>함포</dt><dd>22</dd></dl></div></article>
+    <article><img src="img/bison.webp" width="975" height="328" loading="lazy" alt="기중기와 화물을 실은 들소급 화물선"><div><h3>들소급 화물선</h3><p>가장 많이 싣고 가장 느립니다.</p><dl><dt>적재</dt><dd>108</dd><dt>속도</dt><dd>60</dd><dt>함포</dt><dd>28</dd></dl></div></article>
+    <article><img src="img/heron.webp" width="985" height="315" loading="lazy" alt="포탑 두 개를 얹은 해오라기급 무장선"><div><h3>해오라기급 무장선</h3><p>해적을 만나도 물러서지 않습니다.</p><dl><dt>적재</dt><dd>72</dd><dt>속도</dt><dd>76</dd><dt>함포</dt><dd>42</dd></dl></div></article>
+  </div>
+  <div class="wrap pirate">
+    <img class="shot" src="img/harbor-map.webp" width="640" height="480" loading="lazy" alt="포룸에서 벨케레까지 이어진 항로와 예상 순익이 표시된 게임 화면">
+    <div>
+      <img class="raider" src="img/pirate.webp" width="971" height="394" loading="lazy" alt="검은 돛을 단 해적선">
+      <h3>바다에는 해적과 폭풍이 있습니다</h3>
+      <p>함포를 쏘거나, 피하며 쏘거나, 값을 치르고 협상하거나, 달아납니다. 폭풍 앞에서는 피항할지 강행할지 정합니다. 떠나기 전에 항로와 예상 순익을 먼저 볼 수 있습니다.</p>
+    </div>
+  </div>
+</section>
+
+<section class="empire" id="empire">
+  <div class="wrap">
+    <div class="orders">
+      <h2>용병단에서 제국으로</h2>
+      <p>본거지 세 곳과 정부청사, 500만 겔더를 갖추면 제국을 선포할 수 있습니다. 그다음은 열 곳의 수도입니다.</p>
+      <h3>수도 한 곳을 얻기까지</h3>
+      <ol>
+        <li><b>외곽 방어선</b>전투군단을 수도에 주둔시키고 공성을 시작합니다.</li>
+        <li><b>성문</b>군단을 정비하거나 바꿔도 돌파한 단계는 남습니다.</li>
+        <li><b>최종 수비대</b>이기면 우리 사람을 영주로 앉힙니다.</li>
+      </ol>
+    </div>
+    <img class="shot" src="img/capital.webp" width="640" height="480" loading="lazy" alt="대륙의 수도와 공성 단계를 보여 주는 제국 작전 지도 화면">
+  </div>
+</section>
+
+<section class="arms" id="arms">
+  <div class="wrap lead"><h2>설계도로만 만드는 기체 네 대</h2><p>유적을 뒤지고 파견대를 돌려보내야 설계도가 열립니다. 만든 기체는 군단에 넣어 전투에 내보냅니다.</p></div>
+  <div class="hangar">
+    <article><img src="img/iron.webp" width="700" height="558" loading="lazy" alt="왕관 문장을 새긴 거대한 공성 전차"><div><h3>철왕</h3><p>방어와 내구가 가장 높은 공성 전차</p></div></article>
+    <article><img src="img/thunder.webp" width="700" height="558" loading="lazy" alt="푸른 전류가 흐르는 초록색 전차"><div><h3>뇌격전차</h3><p>유적의 연간 혜택을 받으면 열립니다</p></div></article>
+    <article><img src="img/hawk.webp" width="700" height="561" loading="lazy" alt="구름 위를 나는 금빛 쌍발기"><div><h3>천둥매</h3><p>대공전에 강한 항공기</p></div></article>
+    <article><img src="img/raven.webp" width="700" height="561" loading="lazy" alt="달밤을 나는 보랏빛 쌍동기"><div><h3>밤까마귀</h3><p>기갑과 시설을 노리는 항공기</p></div></article>
+  </div>
+  <div class="faces" aria-hidden="true"><img src="img/c0.webp" loading="lazy" alt=""><img src="img/c1.webp" loading="lazy" alt=""><img src="img/c2.webp" loading="lazy" alt=""><img src="img/c3.webp" loading="lazy" alt=""><img src="img/c4.webp" loading="lazy" alt=""><img src="img/c5.webp" loading="lazy" alt=""><img src="img/c6.webp" loading="lazy" alt=""><img src="img/c7.webp" loading="lazy" alt=""></div>
+  <div class="wrap trio">
+    <div><h3>적장을 내 편으로</h3><p>격파한 적 부대에서 영웅을 사로잡고, 포룸 감옥에서 계약해 데려옵니다.</p></div>
+    <div><h3>99레벨 다음의 길</h3><p>레벨 99가 된 용병은 능력 일부를 안고 다른 병과로 다시 시작합니다.</p></div>
+    <div><h3>기다림은 짧게</h3><p>전투 중 <kbd>F3</kbd>은 6배속, <kbd>F4</kbd>는 10배속, <kbd>F2</kbd>는 원래 속도입니다.</p></div>
+  </div>
+</section>
+
+<section class="tales" id="tales">
+  <div class="wrap">
+    <h2>전쟁 사이에도 일은 생깁니다</h2>
+    <article class="big"><img src="img/ruin.webp" width="764" height="338" loading="lazy" alt="등불을 들고 지하 유적의 거대한 기계 앞에 선 탐험가"><div><h3>유적 네 곳</h3><p>보병, 항공, 기갑 수호대를 차례로 이기면 그해의 보물을 얻습니다. 해가 바뀌면 다시 도전합니다.</p></div></article>
+    <article><img src="img/radio.webp" width="764" height="338" loading="lazy" alt="비 오는 밤 무전을 받아 적는 통신병"><h3>전역 의뢰</h3><p>도시마다 다른 소식이 오고, 고른 대답에 따라 일이 이어집니다.</p></article>
+    <article><img src="img/festival.webp" width="764" height="338" loading="lazy" alt="광장에서 연주하는 순회 악단과 구경꾼들"><h3>달마다 다른 대륙</h3>
+      <ul class="year"><li><b>1월 7월</b>탈환과 점령 의뢰 보수 두 배</li><li><b>3월 9월</b>전투 경험치 두 배</li><li><b>5월 11월</b>배송과 납품 의뢰 보수 두 배</li></ul></article>
+  </div>
+</section>
+
+<section class="log" id="log">
+  <div class="wrap">
+    <h2>변경 기록</h2>
+    <ul>
+      <li><time datetime="2026-12-22">12월 22일</time><b>0.41.1</b><p>선박을 HD로 새로 그리고, 배가 월드맵을 항해합니다. 제국 선포 전에도 수도를 방문할 수 있습니다.</p></li>
+      <li><time datetime="2026-12-21">12월 21일</time><b>0.40.0</b><p>항만과 조선소, 해상 교역을 추가했습니다.</p></li>
+      <li><time datetime="2026-12-19">12월 19일</time><b>0.32.1</b><p>레이드 보스 네 종의 모습을 키우고, 4:3 비율을 지키는 풀HD 출력을 넣었습니다.</p></li>
+      <li><time datetime="2026-12-18">12월 18일</time><b>0.30.1</b><p>떠돌이 용병단 여덟 종과 포룸 감옥이 생겼습니다.</p></li>
+      <li><time datetime="2026-12-13">12월 13일</time><b>0.29.0</b><p>새 런처, 영웅 포획, 국가 점령을 더했습니다.</p></li>
+    </ul>
+    <a class="line" href="https://github.com/pol2002co-cloud/steel-empire-rework/releases">지난 버전 모두 보기</a>
+  </div>
+</section>
+
+<section class="get" id="get">
+  <div class="wrap">
+    <div class="box">
+      <h2>내려받기</h2>
+      <p>무료입니다. 원본 게임 파일은 들어 있지 않으니, 가지고 계신 강철제국이 필요합니다.</p>
+      <a class="seal" data-zip href="https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest">패치 내려받기</a>
+      <small data-ver>최신 버전은 GitHub에서 확인할 수 있습니다</small>
+    </div>
+    <div class="how">
+      <h3>처음 설치할 때</h3>
+      <ol>
+        <li>이름이 <code>PatchOnly.zip</code>으로 끝나는 파일을 받아 압축을 모두 풉니다.</li>
+        <li>게임과 런처를 끄고 <code>Install-Patch.cmd</code>를 실행합니다.</li>
+        <li><code>SteelEmpire.exe</code>가 있는 게임 폴더를 고릅니다.</li>
+        <li>설치된 런처로 게임을 켭니다. HD 원화는 런처의 HD 원화 버튼으로 더합니다.</li>
+      </ol>
+      <h3>이미 하고 있다면</h3>
+      <p>런처에서 <b>업데이트 확인</b>을 누르세요. 새 버전에서 저장한 기록은 옛 버전에서 열지 마세요. 되돌아갈 생각이 있다면 업데이트하기 전에 저장 파일을 따로 복사해 두세요.</p>
+      <a class="line" href="https://github.com/pol2002co-cloud/steel-empire-rework/issues">문제 알리기</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>강철제국 리워크는 비공식 팬 패치입니다. 원작 게임의 권리는 원저작권자에게 있습니다.</p>
+    <p><a href="https://github.com/pol2002co-cloud/steel-empire-rework">GitHub</a><a href="https://www.youtube.com/@고전게임복원소">유튜브 고전게임 복원소</a></p>
+  </div>
+</footer>
+
+<nav class="hud" aria-label="페이지 이동">
+  <a class="date" href="#top">신성력 1907년</a>
+  <a href="#film"><kbd>1</kbd>영상</a><a href="#sea"><kbd>2</kbd>항해</a><a href="#empire"><kbd>3</kbd>제국</a><a href="#arms"><kbd>4</kbd>군단</a><a href="#tales"><kbd>5</kbd>수첩</a><a href="#log"><kbd>6</kbd>기록</a><a class="go" href="#get"><kbd>7</kbd>받기</a>
+</nav>
+<script src="site.js"></script>
+</body>
+</html>
