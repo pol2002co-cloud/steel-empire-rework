@@ -322,7 +322,7 @@ EXPORT u32 SC we_siege_arrive(u32 parent,u32 a,u32 t){
     G(82)|=AUTO_BUSY;
     unsigned char ids[62];
     if(guide_blockers(k,ids))
-        message(parent,"이 용병단의 점령 도시부터 해방하세요. F8 > 다음 목표 > 제국 > 본거지에서 찾을 수 있습니다.");
+        message(parent,"이 용병단의 점령 도시부터 해방하세요. F8 > 제국 목표(6) > 본거지에서 찾을 수 있습니다.");
     else siege_launch(parent,rt,k,a);
     G(82)&=~AUTO_BUSY;
     return 1;

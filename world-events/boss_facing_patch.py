@@ -44,8 +44,8 @@ def allow_facing_edits(pe,allowed):
  table_sites={0x436db0:6,0x435e92:6,0x44b10f:6,0x438624:9,**march_sites,**samurai_sites,**edition_sites,**priority_sites,**dialog_sites,0x43e3c5:9,0x43e3dd:6,0x4151fa:5,0x41bdd0:7,0x40b4fa:7,0x40bade:7,0x40be55:7,0x43a6e7:5,0x43a874:5,0x43da90:5,0x43deec:5,0x415211:7,0x415218:7,0x4152dc:7,0x4152e3:7,0x4152ed:5,0x42ef09:5,0x41bdb7:5,0x42db56:5,0x41c2c9:5}
  for va,n in {**tavern_sites,**civic_sites,**feedback_sites,**exeros_sites,**world_event_sites,**dispatch_sites,**table_sites}.items():
   off=pe.get_offset_from_rva(va-0x400000);allowed.update(range(off,off+n))
- assert pe.sections[-1].SizeOfRawData==0x105000
- assert pe.OPTIONAL_HEADER.SizeOfImage==pe.sections[-1].VirtualAddress+0x105000
+ assert pe.sections[-1].SizeOfRawData==0x11d000
+ assert pe.OPTIONAL_HEADER.SizeOfImage==pe.sections[-1].VirtualAddress+0x11d000
  for field in ['SizeOfCode','SizeOfImage']:
   off=pe.OPTIONAL_HEADER.get_field_absolute_offset(field);allowed.update(range(off,off+4))
  for va,n in SITES.items():

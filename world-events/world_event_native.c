@@ -55,7 +55,23 @@ static void expedition_close(u32);
 #define STAGE(c) (((c)[0]>>8)&255)
 #define STATUS(c) (((c)[0]>>16)&255)
 #define FLAGS(c) ((c)[0]>>24)
-#define FMT ((Format)V(0x46019c))
+/* Every amount before the currency name gets thousands separators. */
+static int won_commas(char *out,int len){
+    for(int i=0,run=0;out[i];){
+        unsigned char c=out[i];
+        if(c>='0'&&c<='9'){run++;i++;continue;}
+        const unsigned char *u=(const unsigned char *)out+i+(c==' ');
+        if(run>3&&u[0]==0xb0&&u[1]==0xd6&&u[2]==0xb4&&u[3]==0xf5)
+            for(int at=i-3;at>i-run;at-=3){
+                for(int k=len;k>=at;k--)out[k+1]=out[k];
+                out[at]=',';len++;
+            }
+        run=0;
+        i+=c>=128&&out[i+1]?2:1;
+    }
+    return len;
+}
+#define FMT(out,...) won_commas(out,((Format)V(0x46019c))(out,__VA_ARGS__))
 void *memcpy(void *dst,const void *src,u32 n){volatile unsigned char *d=dst;const volatile unsigned char *s=src;while(n--)*d++=*s++;return dst;}
 void *memset(void *dst,int v,u32 n){volatile unsigned char *d=dst;while(n--)*d++=(unsigned char)v;return dst;}
 static int pop(u32 x){int n=0;while(x){n++;x&=x-1;}return n;}
@@ -88,11 +104,9 @@ static int facility(u32 t,int id){
 }
 static int alive(u32 p){return p&&V(p+4)==0&&(int)V(p+0x54)>0;}
 static int army_ok(u32 a){return a&&V(a)==1&&V(a+0x14)>=1&&V(a+0x14)<=9&&V(a+0x1c)&&alive(V(a+0x34));}
-static int has_job(u32 t,int job){int i,j;u32 h,p;int guard;if(!job)return 1;if(!t)return 0;h=V(t+0x50a58);p=h?V(h):0;guard=0;while(p&&p!=h&&guard++<10000){u32 c=V(p+8);if(c&&V(c+8)==1&&!V(c+0x10)&&alive(c)&&V(c+0x38)==(u32)job)return 1;p=V(p);}for(i=0;i<15;i++){u32 a=V(t+0x50654+i*4);if(!a||V(a)!=1||V(a+8)!=t)continue;for(j=0;j<81;j++){u32 c=V(a+0x60+j*4);if(c&&V(c+8)==1&&alive(c)&&V(c+0x38)==(u32)job)return 1;}}return 0;}
 static u32 resolve_army(u32 *c){u32 w=world();int i,j;if(!w)return 0;for(i=0;i<100;i++){u32 a=V(w+0xac+i*4),t;if(a){a=V(a+0x808);if(a&&V(a)==1&&V(a+0x14)==c[4]&&V(a+4)&&V(V(a+4)+4)==c[3])return a;}a=V(w+0x23c+i*4);t=a?V(a+0x7c):0;if(!t)continue;for(j=0;j<15;j++){a=V(t+0x50654+j*4);if(a&&V(a)==1&&V(a+0x14)==c[4]&&V(a+4)&&V(V(a+4)+4)==c[3])return a;}}return 0;}
 static u32 companion(int *group){u32 t=town(1),h,p;int guard=0;if(!t)return 0;h=V(t+0x50a4c);p=h?V(h):0;while(p&&p!=h&&guard++<255){u32 v=V(p+8);if(v&&alive(v)&&V(v+8)==3){int id=V(v),g=id<55?0:id<95?1:2;if(id>=14&&id<=137&&!(G(84)&(1u<<g))){*group=g;return v;}}p=V(p);}return 0;}
 static int occupied(u32 t){int i;for(i=0;t&&i<15;i++){u32 a=V(t+0x50654+i*4);if(army_ok(a))return 1;}return 0;}
-static int prerequisites(const Event *e,u32 t){(void)e;return t!=0;}
 static int is_combat(const Event *e){int i,j;for(i=0;i<e->count;i++)for(j=0;j<e->stages[i].count;j++)if(e->stages[i].choices[j].profile)return 1;return 0;}
 static int duplicate(int id){int i;for(i=0;i<3;i++)if(STATUS(card(i))&&ID(card(i))==(u32)id)return 1;return 0;}
 static int acceptable_town(const Event *e,u32 t){(void)e;return t&&V(t+4)>=1&&V(t+4)<=62&&!(V(t+0x10)&1)&&(country(t)!=6||G(11)==10);}
@@ -110,7 +124,21 @@ enum { ART_CONVOY=10, ART_HANDOVER, ART_REWARD, ART_RESEARCH, ART_DEPARTURE, ART
        ART_GARRISON=23, ART_TANK_DEALER=24, ART_AIR_DEALER=25, ART_ROUTE=26, ART_STAGE=27, ART_RUIN_GATE=28,
        ART_FORUM=120, ART_COMMAND, ART_LOGBOOK, ART_LAB, ART_COMMERCE,
        ART_AIRPORT, ART_SCHOOL, ART_FACTORY, ART_OFFICE };
-static void scene_say(u32 parent,int scene,const char *title,const char *text){char b[152];int at=0,n,last;if(!text)return;while(text[at]){n=0;last=0;while(text[at+n]&&n<138){unsigned char ch=text[at+n];if(ch>=128){if(n>136)break;n+=2;}else{if(ch==' ')last=n;n++;}}if(text[at+n]&&last>35)n=last;memcpy(b,text+at,n);b[n++]='@';b[n++]='w';b[n]=0;if(scene>=0&&UI_ART_SPEECH)((F4)UI_ART_SPEECH)(parent,PTR(title),PTR(b),scene);else ((F3)UI_SPEECH)(parent,PTR(title),PTR(b));at+=n-2;while(text[at]==' ')at++;}}
+/* The stock speech font draws KS X 1001 symbols as a wrong glyph. */
+static int say_plain(char *b,const char *s,int n){
+    int out=0;
+    for(int i=0;i<n;i++){
+        unsigned char a=s[i],c=i+1<n?s[i+1]:0;
+        if(a<128){b[out++]=a;continue;}
+        i++;
+        if(a==0xa1&&c==0xa4)b[out++]='/';
+        else if(a==0xa1&&c==0xe6)b[out++]='>';
+        else if(a==0xa1&&c==0xbf)b[out++]='x';
+        else {b[out++]=a;b[out++]=c;}
+    }
+    return out;
+}
+static void scene_say(u32 parent,int scene,const char *title,const char *text){char b[152];int at=0,n,last;if(!text)return;while(text[at]){n=0;last=0;while(text[at+n]&&n<138){unsigned char ch=text[at+n];if(ch>=128){if(n>136)break;n+=2;}else{if(ch==' ')last=n;n++;}}if(text[at+n]&&last>35)n=last;last=say_plain(b,text+at,n);b[last++]='@';b[last++]='w';b[last]=0;if(scene>=0&&UI_ART_SPEECH)((F4)UI_ART_SPEECH)(parent,PTR(title),PTR(b),scene);else ((F3)UI_SPEECH)(parent,PTR(title),PTR(b));at+=n;while(text[at]==' ')at++;}}
 static void say(u32 parent,const char *title,const char *text){scene_say(parent,-1,title,text);}
 static int quest_scene(int id){
     /* Atlas order: city, hangar, front, ruins, radio, festival. */
@@ -349,9 +377,6 @@ static int hand_over_machine(u32 army,int seat,u32 machine) {
     return 1;
 }
 
-static u32 transported_machine(u32 t,int model,u32 *owner,int *seat) {
-    return trip_machine(t,model,owner,seat,0);
-}
 static u32 contract_machine(u32 *c,int model,u32 *owner,int *seat){
     return trip_machine(town(c[2]),model,owner,seat,TRAVELLING(c)?c[3]:0);
 }
@@ -452,20 +477,31 @@ static void tour_menu(u32 parent){
         V(a+0x14),town_name(V(t+4)),dancers(a));
     scene_say(parent,ART_STAGE,"순회 편성 확인",text);
     if(scene_select(parent,ART_STAGE,confirm,2)!=0)return;
-    G(82)=(G(82)&(TOUR_REST_MASK|TOUR_PERFORMED|AUTO_BUSY|3))|TOUR_ENABLED|((V(V(a+4)+4)&127)<<2)|((V(a+0x14)&15)<<9);
+    u32 unit=((V(V(a+4)+4)&127)<<2)|((V(a+0x14)&15)<<9);
+    /* The rest is shared, so swapping legions cannot repeat a paid show. */
+    u32 keep=TOUR_REST_MASK|((G(82)&((127u<<2)|(15u<<9)))==unit?TOUR_PERFORMED:0);
+    G(82)=(G(82)&(keep|AUTO_BUSY|3))|TOUR_ENABLED|unit;
     tour_tick(parent);
-    scene_say(parent,ART_STAGE,"순회 시작","F8 작전 수첩의 민간군단 자동 공연에서 위치와 남은 휴식 일수를 확인할 수 있습니다.");
+    scene_say(parent,ART_STAGE,"순회 시작","F8 상황판의 자동 공연(D)에서 위치와 남은 휴식 일수를 확인할 수 있습니다.");
 }
 static int claim(u32 parent,int slot){
  u32 *c=card(slot),home=town(1),a;const Event *e;const Choice *ch;int i,n,level,next,r,returned_air=0;
  if(!c||STATUS(c)!=3||ID(c)>=WORLD_EVENT_COUNT)return 0;e=&EVENTS[ID(c)];ch=chosen(c);if(!ch)return 0;
- if(!(FLAGS(c)&1)){if(!goal_ready(c))return 0;if(ch->cost_item){u32 donor=supply_army(c,ch->cost_item);if(!donor||!((F2)A_TAKE_ITEM)(donor,ch->cost_item))return 0;}for(i=0;i<3;i++)V(resource(i))-=(u32)ch->cost[i];c[0]|=1u<<24;}
+ if(!(FLAGS(c)&1)){if(!goal_ready(c)){
+  /* Nothing was paid yet, so the goal simply reopens. */
+  c[0]=(c[0]&~(255u<<16))|(2u<<16);c[5]&=~READY_SHOWN;c[6]=0;
+  message(parent,"납품할 자원·물품이나 군단이 목표 도시를 떠나 정산하지 못했습니다. 의뢰는 진행 중으로 돌아가며, 다시 갖추면 정산합니다.");return 0;
+ }if(ch->cost_item){u32 donor=supply_army(c,ch->cost_item);if(!donor||!((F2)A_TAKE_ITEM)(donor,ch->cost_item))return 0;}for(i=0;i<3;i++)V(resource(i))-=(u32)ch->cost[i];c[0]|=1u<<24;}
 
  if(ch->cost_machine&&!(c[7]&DELIVERY_MACHINE_TAKEN)){
   if(e->goal==4){
    u32 carrier=0,m;int seat=-1;
    m=contract_machine(c,ch->cost_machine,&carrier,&seat);
-   if(!m||!hand_over_machine(carrier,seat,m))return 0;
+   if(!m||!hand_over_machine(carrier,seat,m)){
+    /* Only the machine is owed: let the quest reopen if the carrier leaves. */
+    if(!ch->cost_item&&!ch->cost[0]&&!ch->cost[1]&&!ch->cost[2])c[0]&=~(1u<<24);
+    return 0;
+   }
    returned_air=V(carrier+8)==home;
   }else if(!home||!((F2)A_TAKE_MACHINE)(home,ch->cost_machine)){message(parent,"포룸 정비창에 납품 가능한 정상 미배치 장비가 없습니다. 준비한 뒤 정산하세요. 탑승/수리 중인 장비는 납품하지 않습니다.");return 0;}
   c[7]|=DELIVERY_MACHINE_TAKEN|STAGE_REWARDED;
@@ -503,7 +539,6 @@ static int settle(u32 parent,int slot){
     return paid;
 }
 /* QUEST_ENCOUNTERS */
-static int fight(u32 parent,int slot){u32 *c=card(slot),a;const Choice *ch;if(!c||STATUS(c)!=2||(G(82)&3)||expedition_battle_active())return 0;ch=chosen(c);if(!ch||!ch->profile||(FLAGS(c)&2)||(ch->legs&&!(FLAGS(c)&4)))return 0;a=resolve_army(c);if(!healthy_for(a,ch)||!V(a+8)){message(parent,"건강한 전투군단이 도시에 주둔해야 전투를 시작할 수 있습니다.");return 0;}if(!(c[7]&BATTLE_RESERVED)){if(!((F1)S_RESERVE_BATTLE)(slot)){message(parent,"이번 달의 신규 전투 계약은 이미 진행했습니다. 다음 달에 다시 시도하세요.");return 0;}c[7]|=BATTLE_RESERVED;}G(81)=0;G(82)=(G(82)&~3u)|(slot+1);if(!((F2)A_BATTLE)(a,ch->profile)){G(82)&=~3u;message(parent,"전투를 준비하지 못했습니다. 군단 상태를 확인한 뒤 재시도하세요. 이미 낸 비용은 다시 차감하지 않습니다.");return 0;}return 2;}
 static int accept(u32 parent,int slot,int idx){u32 *c=card(slot);const Event *e;(void)idx;if(!c||STATUS(c)!=1||ID(c)>=WORLD_EVENT_COUNT)return 0;e=&EVENTS[ID(c)];
     if(e->goal==7&&(c[7]&ON_SITE)){
         int outcome=encounter_choose(parent,c);
@@ -569,7 +604,6 @@ static void catalog(u32 parent){
         scene_say(parent,scene,e->title,buf);
     }
 }
-static int rebind(u32 parent,u32 *c){u32 t=ui_town(parent),a;const Choice *ch=chosen(c);if(!ch)return 0;if(!t)t=town(c[1]);a=choose_army(parent,t,ch->army_type);if(!healthy_for(a,ch)||!army_job(a,ch->job)||!army_job(a,EVENTS[ID(c)].job))return 0;c[3]=V(V(a+4)+4);c[4]=V(a+0x14);return 1;}
 static const char *quest_building(int id){return id==6?"창고":id==17?"연구소":id==7?"차량공장":id==19?"정비창":"시설";}
 static const char *quest_item(int id){return id==1?"5mm 권총":id==53?"구급상자":"예비 물품";}
 static const char *quest_machine(int id){return id==6?"고블린MK2":id==1?"드래곤MK2":"일반 장비";}
@@ -612,9 +646,9 @@ static void quest_progress(u32 parent,u32 *c){
             scene_say(parent,ART_HANDOVER,"납품 준비",text);
         }
         if(ch->cost_item){
-            int prepared=item_army(ch->cost_item)!=0;
+            int prepared=supply_army(c,ch->cost_item)!=0;
             FMT(text,"예비 %s %d/%d. %s",quest_item(ch->cost_item),prepared?ch->cost_count:0,ch->cost_count,
-                travel?"도착한 군단의 가방에서만 인계합니다. 장착품은 제외합니다.":"아군 어느 군단의 가방이든 인정합니다. 장착품은 제외합니다.");
+                offer&&travel?"아군 전체 보유 기준입니다. 도착할 군단의 가방에 넣어 오세요.":travel?"도착한 군단의 가방에서만 인계합니다. 장착품은 제외합니다.":"아군 어느 군단의 가방이든 인정합니다. 장착품은 제외합니다.");
             scene_say(parent,ART_HANDOVER,"납품 준비",text);
         }
     }else message(parent,"이 의뢰의 비용은 이미 처리했습니다. 다시 차감하지 않습니다.");
@@ -627,7 +661,7 @@ static int quest_movable(u32 a,int military){return army_ok(a)&&V(a+4)&&(!milita
 static int quest_add_army(u32 *list,int count,u32 a,int military){int i;if(!quest_movable(a,military)||count>=9)return count;for(i=0;i<count;i++)if(list[i]==a)return count;list[count]=a;return count+1;}
 static int order_city_move(u32 parent,int target,int military,int contract,u32 selected){
     u32 list[9],w=world(),order[8]={0},a=0;int n=0;
-    const char *labels[5],*confirm[]={"이 군단을 이동","취소"};char rows[4][92],text[180];
+    const char *labels[5],*confirm[]={"이 군단을 이동","취소"};int per=4;char rows[4][92],text[180];
     if(!w||!town_actor(target))return 0;
     if(selected)n=quest_add_army(list,n,selected,military);
     for(int i=0;!selected&&i<100&&n<9;i++){
@@ -638,14 +672,15 @@ static int order_city_move(u32 parent,int target,int military,int contract,u32 s
     }
     if(!n){message(parent,military?"이동 가능한 아군 전투 군단이 없습니다.":"이동 가능한 아군 군단이 없습니다.");return 0;}
     if(n==1)a=list[0];
+    if(n>4)per=3;
     for(int base=0;!a;){
-        int count=n-base>4?4:n-base;
+        int count=n-base>per?per:n-base;
         for(int i=0;i<count;i++){u32 unit=list[base+i];FMT(rows[i],"제%d군단 / %s",V(unit+0x14),V(unit+8)?town_name(V(V(unit+8)+4)):"이동 중");labels[i]=rows[i];}
-        labels[count]=n>4?"다른 군단":"취소";
-        int choice=scene_select(parent,ART_ROUTE,labels,count+1);
-        if(choice<0||choice>count)return 0;
+        int rowsn=count;if(n>4)labels[rowsn++]="다른 군단";labels[rowsn++]="취소";
+        int choice=scene_select(parent,ART_ROUTE,labels,rowsn);
+        if(choice<0||choice>=rowsn-1)return 0;
         if(choice<count)a=list[base+choice];
-        else if(n>4)base=base+count<n?base+count:0;else return 0;
+        else base=base+count<n?base+count:0;
     }
     if(V(a+8)==town(target)){message(parent,"이 군단은 이미 목표 도시에 주둔하고 있습니다.");return 1;}
     FMT(text,"제%d군단 -> %s. %s",V(a+0x14),town_name(target),contract?"의뢰는 이 군단에 묶이지 않습니다.":"이동 중인 군단은 목적지를 변경합니다.");
@@ -734,8 +769,8 @@ static u32 router(u32 parent){
  for(int i=0;i<3;i++){
         u32 *c=card(i);
         if(!c||ID(c)>=WORLD_EVENT_COUNT)continue;
-        if(STATUS(c)==1)pending++;
-        if(STATUS(c)==2)active++;
+        if(STATUS(c)==2||(STATUS(c)==1&&(c[7]&ON_SITE)))active++;
+        else if(STATUS(c)==1)pending++;
         if(STATUS(c)==3)ready++;
     }
     FMT(board,"전역 의뢰 / 소식 %d · 진행 %d · 정산 %d",pending,active,ready);
@@ -857,6 +892,8 @@ EXPORT u32 SC we_message(u32 hwnd,u32 message,u32 generation,u32 parent){
  s=notice_state(&api,hwnd,0);if(!s||!s->queued||s->generation!=generation||s->parent!=parent)return 0;
  s->queued=0;
  if(s->handling||api.get(hwnd,PTR(LOADING_KEY))||!notice_parent(parent))return 0;
+ /* An open command screen owns the flag. Idle posts the notice again later. */
+ if(V(S_BASE)==S_MAGIC&&(G(82)&AUTO_BUSY))return 0;
  if((u32)(api.ticks()-s->armed_at)<1000)return 0;
  s->handling=1;
  {u32 count=ui_town(parent)==town(1)?api.remove(hwnd,PTR(TRAINING_KEY)):0;if(count){char text[180];G(82)|=AUTO_BUSY;FMT(text,"재훈련이 완료되었습니다. 총 %d명이 재훈련을 마쳤습니다. 해당 도시의 대기 명단에서 확인할 수 있습니다.",count);scene_say(parent,ART_RESEARCH,"재훈련 완료",text);G(82)&=~AUTO_BUSY;}else{int shown;G(82)|=AUTO_BUSY;shown=expedition_present(parent);G(82)&=~AUTO_BUSY;if(!shown)shown=we_present(parent);

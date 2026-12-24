@@ -2,7 +2,7 @@
 from test_patch import *
 
 J=manifest['event_journal'];W=manifest['world_events'];C=manifest['campaign']
-extension=int(J['extension_pointer'],16);router=int(W['router'],16);tick=int(W.get('idle',W['tick']),16)
+extension=int(J['extension_pointer'],16);router=int(W['exports']['we_war_room'],16);tick=int(W.get('idle',W['tick']),16)
 assert r(setup(),extension)==router
 PARENT,TOOLBAR,KEYBOARD,STUB=0x1000000,0x1001000,0x1002000,0x1201000
 checks=0

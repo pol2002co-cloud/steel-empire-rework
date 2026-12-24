@@ -164,7 +164,7 @@ static void port_chart(Harbor *h,CmdPanel *p,Vessel *v){
     for(int i=0;i<SEA_PORTS;i++){
         int x=12+sea_xy[i][0]*3/2,y=94+sea_xy[i][1]*10/9,open=port_open(ports[i]);
         int color=i==from?32:i==to?209:open?208:145;
-        if(v->state==SL_DOCK&&i!=from&&open){
+        if(v->state==SL_DOCK&&i!=from&&open&&!b->ticket){
             if(b->count<40)b->box[b->count++]=(ExchangeBox){P_PORT+i,x-8,y-8,17,17};
             if(b->hover==P_PORT+i)color=245;
         }
@@ -225,6 +225,7 @@ static void port_map(Harbor *h,CmdPanel *p,Vessel *v){
     xb_button(b,p,P_BEST,386,314,218,26,"추천 항로 찾기",0);
     xb_button(b,p,P_SAIL,386,345,218,39,preview?"추천 상품 5개 보기":v->hp<25?"출항 전 수리 필요":"출항 준비",1);
 }
+static int harbor_limit(Harbor *,Vessel *);
 static void harbor_goods(Harbor *h,int selling){
     Vessel *v=h->ui.s->fleet+h->slot;
     h->tab=PAGE_GOODS;h->selling=selling;h->qty=1;h->page=0;h->n=0;
@@ -240,7 +241,8 @@ static void harbor_goods(Harbor *h,int selling){
     h->selected=h->n?h->goods[0]:0;
     if(selling&&h->n)h->qty=v->lot[h->selected].units;
     if(!selling&&h->suggest>=0)for(int k=0;k<h->n;k++)if(h->goods[k]==h->suggest){
-        h->page=k/7;h->selected=h->suggest;h->qty=5;break;
+        int max;
+        h->page=k/7;h->selected=h->suggest;max=harbor_limit(h,v);h->qty=max<1?1:max<5?max:5;break;
     }
 }
 static int harbor_limit(Harbor *h,Vessel *v){
@@ -356,7 +358,7 @@ static void port_paint(Exchange *b,CmdPanel *p){
     cmd_box(p,4,16,616,22,91);
     cmd_text(p,13,21,"항만 · 조선소",17,209);
     cmd_number(p,414,21,V(resource(0)),209);cmd_text(p,420,21,"겔더",4,208);
-    xb_button(b,p,XB_CLOSE,493,16,120,22,"교역소로 · Esc",0);
+    xb_button(b,p,XB_CLOSE,493,16,120,22,"돌아가기 · Esc",0);
     for(int k=0;k<3;k++){
         Vessel *ship=b->s->fleet+k;
         int x=10+k*202;
@@ -479,7 +481,7 @@ static void port_board(u32 parent,EXSave *s,u32 t,int selected){
     int first=selected>=0?selected:0;
     if(selected<0)for(int i=0;i<3;i++)if(s->fleet[i].state>=SL_PIRATE){first=i;break;}
     harbor_pick(&h,first);
-    if(selected>=0)harbor_goods(&h,1);
+    if(selected>=0&&s->fleet[first].state==SL_DOCK)harbor_goods(&h,1);
     for(;;){
         int id=xb_open(b,parent);
         if(id<=XB_CLOSE)return;
@@ -538,7 +540,7 @@ static void port_board(u32 parent,EXSave *s,u32 t,int selected){
             }
         }
         if(id==P_ONE)h.qty=1;
-        if(id==P_FIVE)h.qty=5;
+        if(id==P_FIVE){int max=harbor_limit(&h,v);h.qty=max<1?1:max<5?max:5;}
         if(id==P_MINUS&&h.qty>1)h.qty--;
         if(id==P_DOWN_TEN)h.qty=h.qty>10?h.qty-10:1;
         if(id==P_PLUS||id==P_UP_TEN){

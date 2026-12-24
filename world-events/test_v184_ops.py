@@ -66,7 +66,7 @@ def main():
     cash = r(game, CASH[0])
     route(game, 3, 2, 4, 0, 0, 1, 0, 0, 3)
     assert r(game, CASH[0]) == cash - 30000
-    assert menu_contains(game, "정제 연료 / 30000겔더")
+    assert menu_contains(game, "정제 연료 / 30,000겔더")
     assert {10, 15, 26}.issubset(game.data["art_menus"])
     route(game, 3, 2, 4, 0, 1, 3)
     assert menu_contains(game, "정제 연료 ->") and menu_contains(game, "운송 군단 선택")

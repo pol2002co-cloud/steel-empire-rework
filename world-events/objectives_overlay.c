@@ -123,6 +123,14 @@ static void hud_queues(ObjectiveLines *lines,const EXSave *s) {
         FMT(text,"연구 %d일 %s",days<1024?days:0,projects[research]);
         hud_add(lines,HUD_WORK,text);
     }
+    if(s->subject) {
+        int cut=0;
+        hud_copy(name,subjects[s->subject-1],28);
+        for(int i=0;name[i];i++)if(name[i]==' ')cut=i; /* the bonus does not fit the row */
+        name[cut]=0;
+        FMT(text,"연구 %d일 %s",s->finish>now()?s->finish-now():0,name);
+        hud_add(lines,HUD_WORK,text);
+    }
     if(s->recipe && s->recipe<=EX_RECIPE_COUNT) {
         u32 days=s->due>now()?s->due-now():0;
         hud_copy(name,EX_RECIPES[s->recipe-1].name,28);
@@ -258,7 +266,7 @@ EXPORT void SC we_objectives_draw(u32 parent) {
             if(y>=2&&y<=17)memset(p+3,0x5e,19);
         }
         hud_line(surface,left+6,top+4,"F8",0xd2);
-        hud_line(surface,left+27,top+4,"작전 수첩",0xd0);
+        hud_line(surface,left+27,top+4,"진행 상황",0xd0);
         if(extra)hud_line(surface,left+85,top+4,more,0xd2);
         for(int i=0;i<visible;i++){
             int y=20+i*HUD_LINE_STEP;

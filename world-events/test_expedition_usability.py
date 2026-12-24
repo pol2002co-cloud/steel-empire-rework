@@ -87,7 +87,7 @@ for index,days in enumerate((8,16)):
 before=money(u)
 assert route(u,[3,2,4,0,0,0,0,4,3])==1 and not u.data['answers']
 paid=money(u)
-assert '30개' in u.data['selections'][-4][2] and f'{before[0]-paid[0]}겔더' in u.data['selections'][-3][0]
+assert '30개' in u.data['selections'][-4][2] and f'{before[0]-paid[0]:,}겔더' in u.data['selections'][-3][0]
 assert paid[0]<before[0] and paid[1:]==before[1:]
 assert not ((r(u,s+16)>>5)&511)
 w(u,PARENT+0x50,tp(40))
@@ -97,7 +97,7 @@ assert money(u)==paid
 station(u,army(1),40)
 sale=services(u,0,1,0,0,0)
 after=money(u)
-assert after[0]>before[0] and f'{after[0]-paid[0]}겔더' in sale[-1][0]
+assert after[0]>before[0] and f'{after[0]-paid[0]:,}겔더' in sale[-1][0]
 services(u,0,1)
 assert money(u)==after
 print("PASS trade research, F8 regional purchase, wrong carrier, one sale at the local price")
@@ -114,7 +114,7 @@ for good,cost in enumerate((30000,45000,25000,20000,48000,55000,32000,64000)):
  saved=values(u,s+16,2)
  before=money(u)
  refund=services(u,2,3,0,1)
- assert '원금 환급' in refund[-1][0] and f'{cost}겔더' in refund[-1][0]
+ assert '원금 환급' in refund[-1][0] and f'{cost:,}겔더' in refund[-1][0]
  assert money(u)==before and values(u,s+16,2)==saved
  deliver=good%2
  entry=0 if deliver else 2
@@ -131,7 +131,7 @@ for good,cost in enumerate((30000,45000,25000,20000,48000,55000,32000,64000)):
  settled=services(u,entry,3,0,0)
  # Fixture distance from (2,1) to (80,7) is 84. Settlement pays 136%.
  credit=cost*136//100 if deliver else cost
- assert f'{credit}겔더' in settled[-1][0]
+ assert f'{credit:,}겔더' in settled[-1][0]
  assert money(u)==(before[0]+credit,*before[1:]) and tuple(values(u,s+16,2))==base
  assert '이전 계약' not in services(u,entry,3)[1][3]
  assert money(u)==(before[0]+credit,*before[1:])

@@ -3,9 +3,11 @@
    the game's drawing commands, palette, input, timing, or save data. */
 #include <stdint.h>
 #include "ship_hd.h"
+#include "ui_hd.h"
+#define SH_BUILTIN (SH_HULL_COUNT+SH_UI_COUNT)
 #define SH_W 640
 #define SH_H 480
-#define SH_N (1024+SH_HULL_COUNT)
+#define SH_N (1024+SH_BUILTIN)
 #define SH_HITS 96
 typedef struct {
     int w,h,kind;
@@ -91,7 +93,7 @@ static int sh_read(void){
     if(!p)return 0;
     sh.file=p;
     const BYTE *limit=p+(size_t)len.QuadPart;
-    if(memcmp(p,"STEELHD3",8)||sh32(p+12)!=len.QuadPart||sh32(p+8)>SH_N-SH_HULL_COUNT)return 0;
+    if(memcmp(p,"STEELHD3",8)||sh32(p+12)!=len.QuadPart||sh32(p+8)>SH_N-SH_BUILTIN)return 0;
     memcpy(sh.palette,p+16,768);
     p=sh_entries(p+784,limit,sh32(p+8));
     if(!p||limit-p!=SH_W*SH_H*32)return 0;
@@ -118,6 +120,8 @@ static int sh_init(GLuint prog){
     if(sh.enabled<0||sh.art<0||sh.mask<0||sh.gainLoc<0||!sh_read())return 0;
     const BYTE *end=sh_hulls+sizeof(sh_hulls);
     if(sh_entries(sh_hulls,end,SH_HULL_COUNT)!=end)return 0;
+    end=sh_ui+sizeof(sh_ui);
+    if(sh_entries(sh_ui,end,SH_UI_COUNT)!=end)return 0;
     glGenTextures(2,sh.tex);
     glActiveTexture(GL_TEXTURE0+2);
     sh_texture(sh.tex[0],SH_W*3,SH_H*3,1);
@@ -143,6 +147,9 @@ static void sh_match(int id,int x,int y,const BYTE *src,int pitch){
     if((l||t0||r<w||b<h) && (im->kind!=3 || r-l<16 || b-t0<16))return;
     for(int t=0;t<sh.nhits;t++)
         if(sh.hits[t].x==x&&sh.hits[t].y==y)return;
+    /* The pointer hides a large share of a 20 pixel glyph. Its two runs are
+       distinctive, so ask less of what remains and keep it from blinking. */
+    int tiny=im->kind==4&&w<=20;
     int ok=0,total=0,transparent=im->kind>=2;
     for(int j=1;j<=6;j++)for(int i=1;i<=7;i++){
         int u=i*w/8,v=j*h/7;
@@ -153,7 +160,7 @@ static void sh_match(int id,int x,int y,const BYTE *src,int pitch){
     }
     // Thin swords and fallen combatants can intersect only three sample
     // points. Their unique 8-byte run still needs a dense silhouette match.
-    if((total<4||ok*4<total*3) && !(im->kind==3 && w==72 && h==60))return;
+    if((total<4||ok*4<total*(tiny?2:3)) && !(im->kind==3 && w==72 && h==60))return;
     ok=total=0;
     for(int v=t0;v<b;v+=2)for(int u=l;u<r;u+=2){
         BYTE a=im->ref[v*w+u];if(!a&&transparent)continue;
@@ -161,6 +168,7 @@ static void sh_match(int id,int x,int y,const BYTE *src,int pitch){
     }
     int required=84;
     if(im->kind==3)required=68;
+    if(tiny)required=60;
     if(im->kind==2&&w>48)required=94;
     if(im->kind==0&&!im->rgba)required=97;
     if(!total||ok*100<total*required)return;
@@ -177,7 +185,7 @@ static void sh_match(int id,int x,int y,const BYTE *src,int pitch){
             if(++hist[c]>hist[mode])mode=c;
         }
         if(n && candidate && matched*100>=n*90)sh.hits[index].training=1;
-        else if(n && hist[mode]*100>=n*95)paper=mode;
+        else if(n && hist[mode]*100>=n*(tiny?75:95))paper=mode;
     }
     for(int j=t0;j<b;j++){
         int row=(y+j)*SH_W+x;
@@ -195,7 +203,7 @@ static void sh_match(int id,int x,int y,const BYTE *src,int pitch){
             }else if(!sh_same(im->kind,row+i,ref[i],shown))continue;
             /* Keep the native titleplate, version string, labels and hover pixels. */
             if(im->kind==1 && j<104 && i<318 && ref[i]!=63)continue;
-            sh.coverage[row+i]=paper>=0?index+1:im->rgba&&(im->kind!=4||sh.hits[index].training||id>=sh.count-SH_HULL_COUNT)?255:128;
+            sh.coverage[row+i]=paper>=0?index+1:im->rgba&&(im->kind!=4||sh.hits[index].training||id>=sh.count-SH_BUILTIN)?255:128;
             sh.owner[row+i]=index;
         }
     }

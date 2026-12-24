@@ -81,10 +81,10 @@ u.mem_write(s+3460+23*4, struct.pack('<HBB', 300, 1, 27))
 for level, bid in ((2, 73700), (3<<14, 73700), (3, 81800)):
     w(u, guild, level)
     trade(1, -1)
-    assert f'매각 {bid}' in u.data['selections'][2][0]
+    assert f'매각 {bid:,}겔더' in u.data['selections'][2][0]
 w(u, HOURS, 70*24)
 trade(1, -1)
-assert '매각 65600' in u.data['selections'][2][0]
+assert '매각 65,600겔더' in u.data['selections'][2][0]
 w(u, HOURS, 60*24)
 assert trade(1, 0, 0, 0) == 81800 and r(u, guild) == (1<<22)|3
 print('PASS regional tier, festival expiration and settlement at the advertised premium')

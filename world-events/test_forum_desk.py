@@ -9,6 +9,9 @@ w(u,PARENT+0x50,home)
 w(u,b+4,home)
 w(u,b+8,1)
 u.data['default_answer']=-1
+# No window surface here, so F8 falls back from the command board to its notebook.
+for pc,n in ((0x412f40,0),(0x413080,12),(0x412fe0,0)):
+    u.hook_add(UC_HOOK_CODE,lambda u,a,s,n:ret(u,n),n,begin=pc,end=pc)
 
 def menus(kind,*answers):
     w(u,b+12,kind)

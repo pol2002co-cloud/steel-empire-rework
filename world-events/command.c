@@ -78,7 +78,7 @@ static int edit_guard(u32 parent,unsigned char *plan){
    if(pick==count){base=base+count>=31?0:base+count;continue;}
    int all=0;
    if(pick==count+1){
-     const char *a[]={"저장 / 10만 엘더","전원 일괄 변경","처음으로","편집 취소"};
+     const char *a[]={"저장 / 10만 겔더","전원 일괄 변경","처음으로","편집 취소"};
      int k=scene_select(parent,82,a,4);
      if(k==0)return 1;
      if(k==2){base=0;continue;}
@@ -102,7 +102,7 @@ static int edit_guard(u32 parent,unsigned char *plan){
 }
 static void guard_plan(u32 parent,EXSave *s,u32 c){
  const char *names[]={"지역 보병 31명","보병 80명","항공 9기","기갑 7대 / 보병 18명","31명 직접 편성"};
- char text[150];FMT(text,"현재 %s / 편성 변경 10만 엘더 / 긴급 방어전에서 직접 지휘할 때 적용됩니다.",names[s->tactics[c]]);
+ char text[150];FMT(text,"현재 %s / 편성 변경 10만 겔더 / 긴급 방어전에서 직접 지휘할 때 적용됩니다.",names[s->tactics[c]]);
  scene_say(parent,82,town_name(c),text);
  int mode=scene_select(parent,82,names,5);
  if(mode<0||mode>4||(mode==s->tactics[c]&&mode!=4))return;
@@ -272,7 +272,7 @@ static int command_news(u32 parent,EXSave *s){
     s->alerts&=~(1u<<(16+k));
     if((s->prefs&PREF_NO_ROAM)||(s->contracts&(1u<<k))||s->recruit_until[k]>now())continue;
     u32 a=patrol_contact(k);if(!a||caravan_loaded(s,a))continue;
-    char line[128];FMT(line,"제%d군단이 이동 중 적과 조우했습니다. 예상 보상 %d 엘더",V(a+0x14),companies[k].reward/((s->defeated>>k&1)?2:1));
+    char line[128];FMT(line,"제%d군단이 이동 중 적과 조우했습니다. 예상 보상 %d 겔더",V(a+0x14),companies[k].reward/((s->defeated>>k&1)?2:1));
     scene_say(parent,48+k,EX_RAIDS[11+k].name,line);
     const char *opts[]={"교전","지나가기"};
     if(scene_select(parent,ART_GARRISON,opts,2)==0&&patrol_contact(k)==a)patrol_start(parent,exp_get(0),k,a);
@@ -289,15 +289,15 @@ static int command_news(u32 parent,EXSave *s){
     for(int k=0;k<6;k++)if(s->captive[k][0]){scene_say(parent,88,"포로 협상","포룸 지휘 본부 / 인사 / 포로에서 영입하거나 석방하세요.");return 1;}
  }
  if(s->alerts&1){s->alerts&=~1;message(parent,"자동 저장 실패 / 수동 저장을 확인하세요.");return 1;}
- if(s->alerts&2){s->alerts&=~2;scene_say(parent,82,"거점 확보","수비대의 지배권을 확보했습니다. 전선 보상 25만 엘더.");return 1;}
+ if(s->alerts&2){s->alerts&=~2;scene_say(parent,82,"거점 확보","수비대의 지배권을 확보했습니다. 전선 보상 25만 겔더.");return 1;}
  if(s->alerts&(1u<<24)){s->alerts&=~(1u<<24);message(parent,"포로 수용 한도는 세력별 81명입니다. 초과 인원은 석방했습니다.");return 1;}
  if(s->alerts&4){s->alerts&=~4;if(s->fallen){scene_say(parent,81,town_name(s->fallen),"거점 함락 / 현지 수입 중지. 포룸 지휘 본부에서 탈환하세요.");return 1;}}
  if(s->alerts&16){s->alerts&=~16;scene_say(parent,64,"훈련 완료","예약한 병력이 포룸 대기 명단에 합류했습니다.");return 1;}
- if(s->alerts&64){s->alerts&=~64;if(s->alert_city){scene_say(parent,82,town_name(s->alert_city),"연합군 침공 / 긴급 방어 요청");return 1;}}
+ if(s->alerts&64){s->alerts&=~64;if(s->alert_city){char line[200];siege_warning(s,line);scene_say(parent,82,town_name(s->alert_city),line);return 1;}}
  for(int i=0;i<8;i++)if(s->alerts&(256u<<i)){
     s->alerts&=~(256u<<i);
     if((s->prefs&PREF_NO_ROAM)||(s->contracts&(1u<<i))||s->recruit_until[i]>now())continue;
-    char line[130];FMT(line,"%s 부근에서 조우 / 지도에서 적 부대 클릭 / 보상 %d 엘더",town_name(company_site(i)),companies[i].reward/((s->defeated&(1u<<i))?2:1));
+    char line[130];FMT(line,"%s 부근에서 조우 / 지도에서 적 부대 클릭 / 보상 %d 겔더",town_name(company_site(i)),companies[i].reward/((s->defeated&(1u<<i))?2:1));
     scene_say(parent,48+i,EX_RAIDS[11+i].name,line);return 1;
  }
  return 0;
@@ -424,7 +424,7 @@ static void part_menu(u32 parent,EXSave *s,u32 t,int type){
    int cnt=n-b>3?3:n-b;
    for(int j=0;j<cnt;j++){
      u32 row=part_row(type,ids[b+j]);
-     FMT(line[j],"%s / %d 엘더",(const char *)(row+4),V(row+(type<3?0x40:type==3?0x60:0x7c)));opts[j]=line[j];
+     FMT(line[j],"%s / %d 겔더",(const char *)(row+4),V(row+(type<3?0x40:type==3?0x60:0x7c)));opts[j]=line[j];
    }
    opts[cnt]="다음 품목";opts[cnt+1]="닫기";
    int k=scene_select(parent,87,opts,cnt+2);
@@ -494,7 +494,7 @@ static void school_menu(u32 parent,EXSave *s){
    int sel=roster_jobs(parent,64,opts,cnt+2,jobs+base,cnt,"훈련소 / 모집 병과와 수료 레벨");
    if(sel==cnt){base=base+cnt>=n?0:base+cnt;continue;}
    if(sel<0||sel>=cnt)return;
-   scene_say(parent,64,lines[sel],"7일마다 1명 / 수료 시 2만 엘더 / 수료 당시 훈련대장과 시설 기준 / 부족 시 대기");
+   scene_say(parent,64,lines[sel],"7일마다 1명 / 수료 시 2만 겔더 / 수료 당시 훈련대장과 시설 기준 / 부족 시 대기");
    int num=count_order(parent,64);if(num)add_order(s,0,jobs[base+sel],num);return;
  }
 }
@@ -503,7 +503,7 @@ static void repeat_menu(u32 parent,EXSave *s){
  int id=-1;
  if(!s->factory&&s->recipe&&(s->recipe<=EX_STANDARD_RECIPES||s->recipe>EX_RECIPE_LEGEND_END)){
    const EXRecipe *r=&EX_RECIPES[s->recipe-1];char text[180];
-   FMT(text,"추가 1회당 %d 엘더 / 철 %d / 석유 %d / %d일",r->gold,r->iron,r->oil,r->days);
+   FMT(text,"추가 1회당 %d 겔더 / 철 %d / 석유 %d / %d일",r->gold,r->iron,r->oil,r->days);
    scene_say(parent,87,r->name,text);
    const char *opt[]={"1회","5회","10회","다른 설계도","취소"};
    int pick=scene_select(parent,87,opt,5);
@@ -547,7 +547,7 @@ static void negotiate(u32 parent,EXSave *s,int prisoners_only){
    int i=ids[b+sel];u32 fee=companies[i].fee/2;char text[148];
   if(s->recruit_until[i]==ROAM_PRISON){release_captain(parent,s,i);return;}
   /* Saves from before captivity retain their remaining half-price offer. */
-  FMT(text,"계약금 %d 엘더 / %d일 남음 / 석방하면 포룸 주점에서 90일간 정상가로 영입합니다.",fee,s->recruit_until[i]-now());
+  FMT(text,"계약금 %d 겔더 / %d일 남음 / 석방하면 포룸 주점에서 90일간 정상가로 영입합니다.",fee,s->recruit_until[i]-now());
   scene_say(parent,48+i,opts[sel],text);
    const char *a[]={"포룸에 영입","석방","보류"};int action=scene_select(parent,88,a,3);
    if(action==0){
@@ -559,7 +559,7 @@ static void negotiate(u32 parent,EXSave *s,int prisoners_only){
  }
 }
 static void settings_menu(u32 parent,EXSave *s){
- const char *name[]={"주간 자동 저장","제국 침공","일반·영웅 포획","전직 성장 보정","자동 장착","조우 안내"};
+ const char *name[]={"주간 자동 저장","제국 침공","일반·영웅 포획","전직 성장 보정","자동 장착","습격·조우 발생"};
  for(int page=0;;){
    const char *opt[5];char line[3][64];
    for(int j=0;j<3;j++){int i=page*3+j;FMT(line[j],"%s / %s",name[i],((s->prefs>>i)&1)==(i==0)?"켬":"끔");opt[j]=line[j];}
@@ -752,8 +752,8 @@ EXPORT void SC we_compare(u32 parent,u32 rec,u32 kind){
  char name[33],desc[120],text[300];memset(desc,0,sizeof(desc));
  u32 price=V(rec+(kind==1?0x84:0xe4));
  memcpy(name,(const void *)(rec+(kind==1?4:12)),32);name[32]=0;
- if(kind==2)FMT(desc,"%s / %d 엘더 / HP %d 방어 %d 속도 %d",name,price,V(rec+0x58),V(rec+0x6c),V(rec+0x88));
- else FMT(desc,"%s / %d 엘더 / 대인 %d 대공 %d 대갑 %d",name,price,V(rec+0x58),V(rec+0x5c),V(rec+0x60));
+ if(kind==2)FMT(desc,"%s / %d 겔더 / HP %d 방어 %d 속도 %d",name,price,V(rec+0x58),V(rec+0x6c),V(rec+0x88));
+ else FMT(desc,"%s / %d 겔더 / 대인 %d 대공 %d 대갑 %d",name,price,V(rec+0x58),V(rec+0x5c),V(rec+0x60));
  if(rt->compare_kind!=kind||rt->compare_shop!=parent){
    rt->compare_kind=kind;rt->compare_shop=parent;rt->compare_price=price;
    memcpy(rt->compare_row,desc,120);
@@ -761,7 +761,7 @@ EXPORT void SC we_compare(u32 parent,u32 rec,u32 kind){
    scene_say(parent,87,"비교 기준 선택",text);
  }else{
    rt->compare_kind=0;
-   FMT(text,"기준  %s / 선택  %s / 가격 차이 %d 엘더",rt->compare_row,desc,(int)price-(int)rt->compare_price);
+   FMT(text,"기준  %s / 선택  %s / 가격 차이 %d 겔더",rt->compare_row,desc,(int)price-(int)rt->compare_price);
    scene_say(parent,87,"상품 비교",text);
  }
 }

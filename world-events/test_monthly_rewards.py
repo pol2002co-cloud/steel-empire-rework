@@ -62,7 +62,7 @@ def build_fixture(integrated):
 
     def fixture():
         u = Uc(UC_ARCH_X86, UC_MODE_32)
-        u.mem_map(0x400000,0x240000)
+        u.mem_map(0x400000,0x260000)
         u.mem_write(0x400000, IMAGE)
         u.mem_map(ARENA, 0x20000)
         u.mem_map(0x1000000, 0x400000)

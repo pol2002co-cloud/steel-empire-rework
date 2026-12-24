@@ -15,8 +15,10 @@ static u32 guest_row(int i){
  u32 row=V(db+4)+(id-1)*0x4e4;
  return V(row)==id?row:0;
 }
-static void bank_reward(EXSave *s,u32 amount){
- if(!exp_credit(amount,0,0)&&s->credit<=0xffffffffu-amount)s->credit+=amount;
+static int bank_reward(EXSave *s,u32 amount){
+ if(exp_credit(amount,0,0))return 1;
+ if(s->credit<=0xffffffffu-amount)s->credit+=amount;
+ return 0;
 }
 static void campaign_victory(EXSave *s){
  if(s->roaming_battle){
@@ -78,18 +80,24 @@ static void campaign_tick(EXSave *s){
        s->subject=s->finish=0;
     }
  }
- if(s->credit&&exp_credit(s->credit,0,0))s->credit=0;
+ if(s->credit&&V(resource(0))<2000000000u){
+    u32 part=2000000000u-V(resource(0));if(part>s->credit)part=s->credit;
+    if(exp_credit(part,0,0))s->credit-=part;
+ }
 }
 static const char *subjects[]={
  "보병 화력 +3%","보병 피해 -2%","기갑 화력 +4%","기갑 피해 -3%",
  "항공 화력 +4%","항공 피해 -3%","전군 화력 +1%","치명타 +1%p",
  "야전 치료 확률 +2%p","기계 수리 확률 +2%p","파견 경험치 +5%","전군 피해 -1%"
 };
+static void siege_warning(EXSave *s,char *line){
+ FMT(line,s->invader?"%s 제국 침공 / %d일 안에 막지 못하면 도시를 빼앗깁니다. F8 상황판의 방어·탈환(5)에서 출격하세요.":"%s 수비 요청 / %d일 이내 지원군 출격 가능. 기한이 지나면 현지 수비대가 자동 방어합니다.",town_name(s->alert_city),s->alert_end>now()?s->alert_end-now():0);
+}
 static void campaign_news(u32 parent,EXSave *s){
  char line[200];u32 n=s->notice;s->notice=0;
  if(!n||n>25)return;
  if(n==25){
-    if(s->alert_city)FMT(line,"%s 수비 요청 / 7일 이내 지원군 출격 가능. 기한 경과 시 자동 방어합니다.",town_name(s->alert_city));
+    if(s->alert_city)siege_warning(s,line);
     else return;
  }else if(n<=8){
     int i=n-1;
@@ -298,7 +306,7 @@ static void company_meet(u32 parent,EXRuntime *rt,int i){
  if(!row||(s->contracts&(1u<<i))||s->recruit_until[i]>now())return;
  u32 site=company_site(i),level=20+i*10;
  int x,y;if(!patrol_xy(i,&x,&y))return;
- FMT(line,"%s Lv%d / %s 부근 (%d, %d) / %d 엘더\n전투군단으로 두 칸 이내 접근. 승리하면 지휘관을 포룸 감옥에 수감합니다.",
+ FMT(line,"%s Lv%d / %s 부근 (%d, %d) / %d 겔더\n전투군단으로 두 칸 이내 접근. 승리하면 지휘관을 포룸 감옥에 수감합니다.",
     (const char *)(row+0x18),level,town_name(site),x/32,y/32,companies[i].reward/((s->defeated>>i&1)?2:1));
  scene_say(parent,92+i,EX_RAIDS[11+i].name,line);
  u32 contact=patrol_contact(i),base=patrol_garrison(i);
@@ -330,7 +338,7 @@ static void release_company(EXSave *s,int i){
 }
 static void release_captain(u32 parent,EXSave *s,int i){
  u32 row=guest_row(i);char text[192];
- FMT(text,"%s / Lv%d / 계약금 %d 엘더\n석방하면 포룸 주점에서 90일간 기다립니다. 기한이 지나면 다시 출전합니다.",
+ FMT(text,"%s / Lv%d / 계약금 %d 겔더\n석방하면 포룸 주점에서 90일간 기다립니다. 기한이 지나면 다시 출전합니다.",
      row?(const char *)(row+0x18):"떠돌이 지휘관",20+i*10,companies[i].fee);
  scene_say(parent,100+i,EX_RAIDS[11+i].name,text);
  const char *confirm[]={"보류","석방 확정"};
@@ -365,7 +373,7 @@ static void company_menu(u32 parent,EXRuntime *rt){
     if((s->contracts>>i)&1)return;
     if(s->recruit_until[i]==ROAM_PRISON){release_captain(parent,s,i);return;}
     if(s->recruit_until[i]>now()){
-        FMT(line,"%s / 포룸·%s 주점 / %d일 남음 / 계약금 %d 엘더",(const char *)(row+0x18),town_name(c->inn),s->recruit_until[i]-now(),c->fee);
+        FMT(line,"%s / 포룸·%s 주점 / %d일 남음 / 계약금 %d 겔더",(const char *)(row+0x18),town_name(c->inn),s->recruit_until[i]-now(),c->fee);
         scene_say(parent,108+i,"영입 제안",line);
         u32 t=ui_town(parent);
         if(!t||!company_hireable(s,i,V(t+4)))return;
@@ -544,7 +552,7 @@ static void workshop(u32 parent,EXSave *s){
     u32 limit=id>=17&&id<=21?5:legendary_name(m)?10:(s->ancient&1)?15:10;
     if(grade>=limit){message(parent,"현재 강화 한도입니다.");return;}
     u32 cost=50000*(grade+1)*(grade+1),need=grade/3;
-    FMT(line,"%s / %d 엘더 / 합금 %d / HP +5%%, 화력과 방어 +3%%",labels[choice],cost,need);
+    FMT(line,"%s / %d 겔더 / 합금 %d / HP +5%%, 화력과 방어 +3%%",labels[choice],cost,need);
     scene_say(parent,87,"기체 강화",line);
     const char *confirm[]={"한 단계 강화","취소","가능한 만큼 강화"};
     int mode=scene_select(parent,ART_GARRISON,confirm,3);
@@ -601,7 +609,7 @@ static void frontier_office(u32 parent,EXSave *s){
         int k=base+choice;
         if(s->ancient&(1u<<k)){message(parent,"이미 연구했습니다.");return;}
         char line[160];
-        FMT(line,"%s / %d 엘더 / 황제의 핵 %d개 필요 (보유 %d)",tech[k],costs[k],k==0,s->core);
+        FMT(line,"%s / %d 겔더 / 황제의 핵 %d개 필요 (보유 %d)",tech[k],costs[k],k==0,s->core);
         scene_say(parent,89,"고대 제국 연구",line);
         const char *confirm[]={"즉시 연구","취소"};
         if(scene_select(parent,89,confirm,2)!=0)return;
@@ -678,8 +686,8 @@ static int next_stop(u32 parent,int i,u32 current){
 }
 static void manage_party(u32 parent,EXSave *s,int i){
  char line[220];u32 goal=s->route[i],next=s->origin[i]>>8;
- if(goal)FMT(line,"%s 도착까지 %d일 / 다음 %s / 미정산 %d 엘더",town_name(goal),s->arrival[i]>now()?s->arrival[i]-now():0,next?town_name(next):"자동 순회",s->income[i]);
- else FMT(line,"창설 20만 / %d일마다 %d 엘더 / 미정산 %d 엘더",i<3?12:i<6?9:10,i<3?26000:i<6?18000:22000,s->income[i]);
+ if(goal)FMT(line,"%s 도착까지 %d일 / 다음 %s / 미정산 %d 겔더",town_name(goal),s->arrival[i]>now()?s->arrival[i]-now():0,next?town_name(next):"자동 순회",s->income[i]);
+ else FMT(line,"창설 20만 / %d일마다 %d 겔더 / 미정산 %d 겔더",i<3?12:i<6?9:10,i<3?26000:i<6?18000:22000,s->income[i]);
  scene_say(parent,116+i/3,route_names[i],line);
  const char *actions[]={goal?"계약 종료":"20만 지불 / 창설","수익 정산","닫기","다음 목적지 예약","예약 / 반복 노선"};
  int action=scene_select(parent,116+i/3,actions,goal?5:3);
@@ -687,7 +695,7 @@ static void manage_party(u32 parent,EXSave *s,int i){
     if(!s->income[i]){message(parent,"정산할 수익이 없습니다.");return;}
     u32 money=s->income[i];
     if(exp_credit(money,0,0)){
-        s->income[i]=0;FMT(line,"%d 엘더를 정산했습니다.",money);scene_say(parent,116+i/3,route_names[i],line);
+        s->income[i]=0;FMT(line,"%d 겔더를 정산했습니다.",money);scene_say(parent,116+i/3,route_names[i],line);
     }else message(parent,"보유 자금 한도를 확인하세요.");
  }else if(action==3&&goal){
     int city=next_stop(parent,i,goal);if(!city)return;
@@ -724,15 +732,11 @@ static void routes_menu(u32 parent,EXSave *s){
     manage_party(parent,s,base+pick);return;
  }
 }
+static u32 national_commander(u32);
 static void district_guard(u32 parent,EXSave *s,u32 city,int act){
     u32 t=town(city);
     if(!open_district(city)){message(parent,"안전한 일반 도시에서 이용하세요.");return;}
-    int present=0;
-    for(int j=0;j<15;j++){
-        u32 a=V(t+0x50654+4*j);
-        if(army_ok(a)&&V(a+8)==t&&V(a+0x18)<3)present=1;
-    }
-    if(!present){message(parent,"창설과 증원에는 전투군단이 필요합니다.");return;}
+    if(!national_commander(t)){message(parent,"창설과 증원에는 전투군단이 필요합니다.");return;}
     if(act<0){
     char line[160];
     FMT(line,"수비 %d/3 / 단계당 월 순수익 15000 / 위기 시 7일간 지원 가능",s->militia[city]);
@@ -756,7 +760,7 @@ static void district_defend(u32 parent,EXSave *s){
     int mode=scene_select(parent,82,def,3);
     if(!mode){field_guard(parent,rt,t);return;}
     if(mode!=1)return;
-    u32 a=choose_army(parent,t,-1);
+    u32 a=choose_army(parent,t,-2);
     if(!army_ok(a)||V(a+8)!=t||V(a+0x18)>=3||G(81)||(G(82)&3)||G(19)||V(0x4880e0)||expedition_battle_active())return;
     u32 rank=s->militia[city];
     rt->raid_battle=s->raid_fighting=s->defense_battle=1;
@@ -805,7 +809,7 @@ static void dojo(u32 parent,u32 home){
     if(pick<0||pick>=end)return;
     if(pick==n){start=start+n<count?start+n:0;continue;}
     u32 p=people[pick];char detail[160];
-    FMT(detail,"%s / 20만 엘더. 현재 레벨과 능력치를 유지합니다. 일본도는 도시 상점에서 구매하세요. 전승 전까지 전직을 되돌릴 수 없습니다.",(const char *)(p+0x18));
+    FMT(detail,"%s / 20만 겔더. 현재 레벨과 능력치를 유지합니다. 일본도는 도시 상점에서 구매하세요. 전승 전까지 전직을 되돌릴 수 없습니다.",(const char *)(p+0x18));
     scene_say(parent,91,"사무라이 전직",detail);
     const char *yes[]={"20만 / 전직","취소"};
     if(scene_select(parent,91,yes,2)!=0)return;
@@ -843,7 +847,7 @@ static void east_menu(u32 parent,EXRuntime *rt){
     scene_say(parent,66,"무사의 시험","포룸의 전투군단으로 동방 정예대 31명과 겨루세요. 패배하면 15일 뒤 재도전합니다.");
     const char *opts[]={"시험 참가","나중에"};
     if(scene_select(parent,91,opts,2)!=0)return;
-    u32 a=choose_army(parent,home,-1);
+    u32 a=choose_army(parent,home,-2);
     if(!army_ok(a)||V(a+8)!=home||V(a+0x18)>=3){message(parent,"포룸에 전투군단이 필요합니다.");return;}
     if(G(81)||(G(82)&3)||G(19)||V(0x4880e0)||expedition_battle_active())return;
     s->east_stage=3;rt->raid_battle=s->raid_fighting=1;
@@ -855,7 +859,7 @@ static void east_menu(u32 parent,EXRuntime *rt){
  if(s->east_stage==4){
     if(!sign_contract(home,guest_row(8),0)){message(parent,"포룸 영입 명단과 자료를 확인하세요.");return;}
     s->east_stage=5;bank_reward(s,300000);
-    scene_say(parent,67,"마지막 무사의 맹세","카게마루가 일본도를 들고 포룸에 합류했습니다. 포상금 30만 엘더.");
+    scene_say(parent,67,"마지막 무사의 맹세","카게마루가 일본도를 들고 포룸에 합류했습니다. 포상금 30만 겔더.");
     return;
  }
  if(s->east_stage!=5)return;
@@ -876,7 +880,7 @@ static void east_menu(u32 parent,EXRuntime *rt){
     int i=choice+page;
     if(s->east_tech&(1u<<i)){message(parent,"습득한 기술입니다.");return;}
     if(i==5&&(s->east_tech&31)!=31){message(parent,"앞선 기술 다섯 가지를 완성하세요.");return;}
-    FMT(text,"%s / 비용 %d 엘더",names[i],costs[i]);
+    FMT(text,"%s / 비용 %d 겔더",names[i],costs[i]);
     scene_say(parent,68+i*2,"동방 검술",text);
     const char *confirm[]={"습득","취소"};
     if(scene_select(parent,91,confirm,2)!=0)return;

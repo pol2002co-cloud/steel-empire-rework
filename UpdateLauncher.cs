@@ -19,7 +19,7 @@ internal sealed class ReleaseInfo {
 
 internal static class UpdatePackage {
  public const string Repository="pol2002co-cloud/steel-empire-rework";
- public const string CurrentVersion="0.41.1";
+ public const string CurrentVersion="0.43.0";
  public const int MaxZipBytes=64*1024*1024;
  public static ReleaseInfo ParseRelease(string json) {
   var root=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json);
@@ -204,8 +204,8 @@ internal sealed partial class UpdateLauncher : Form {
  }
  internal static void EnsureHd(string folder,string temp,Action<int> progress){
   string target=Path.Combine(folder,"SteelArt.hdp");
-  if(UpdatePackage.Hash(Path.Combine(folder,"SteelEmpire.exe"))!="a0c566a2a1840dd819ab5810b715424fc06cb5388c9463d49a7ccc9f89b1eca8" ||
-     UpdatePackage.Hash(Path.Combine(folder,"ddraw.dll"))!="37ea00f7b40c200d99dd2d4beff63b7222c27c0950b5fa75339aecd50713093e" ||
+  if(UpdatePackage.Hash(Path.Combine(folder,"SteelEmpire.exe"))!="7c99e7413f4c7e29879e67f637ec0a088d1d719c0aa2a7a7b04bf51f9907f379" ||
+     UpdatePackage.Hash(Path.Combine(folder,"ddraw.dll"))!="dcdc2ac8634b6992b39cbb43fb977bc16eb527bbb2560c67faeac598c9321170" ||
      UpdatePackage.Hash(Path.Combine(folder,"SteelFullHD.glsl"))!="4056def12730207a36f111c30d6d1c7c0dcba9f1320e5dc011e647b96be6dff6" ||
      UpdatePackage.Hash(Path.Combine(folder,"QuestScenes.sqa"))!="0f182b9b975877a2b632992461ab432ac130955709eef54515dfdbe6ee48fabf" ||
      UpdatePackage.Hash(Path.Combine(folder,"patch104.pak"))!="f5847fb67371c799637cf9dc07039b8884c8aae9e0ffcfb50969d8a66f8846cb")

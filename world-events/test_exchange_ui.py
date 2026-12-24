@@ -130,7 +130,7 @@ def main(preview=None, extra=None):
     if extra:
         return extra(u,s,a,trade)
     cash=r(u,CASH[0])
-    trade((63,180,22,"prices"),(563,327,8,None),(451,82,44,"compare"),(583,386,47,"sources"),
+    trade((63,180,22,"prices"),(217,52,8,None),(451,82,44,"compare"),(583,386,47,"sources"),
           (432,384,46,None),(555,82,45,None),(73,50,2,"near"),(195,362,12,None),(448,360,9,None),(-1,0,18,"ticket"),
           (432,365,9,None),(170,270,17,None),(136,51,3,"loaded"),(113,109,30,"ledger"),(-1,0,1,None))
     cost,qty,src=struct.unpack('<HBB',u.mem_read(s+3460,4))

@@ -53,7 +53,7 @@ def person(u,p,kind=3,ident=30,job=2,level=20,xp=0):
   w(u,p+offset,value)
  u.mem_write(p+0x18,('Hero%d'%ident if kind==3 else 'Soldier%d'%ident).encode()+b'\0')
 def fixture(heroes=3,generics=20):
- u=Uc(UC_ARCH_X86,UC_MODE_32);u.mem_map(0,4096);u.mem_map(0x400000,0x240000);u.mem_write(0x400000,pe.get_memory_mapped_image());u.mem_write(0x590000,image)
+ u=Uc(UC_ARCH_X86,UC_MODE_32);u.mem_map(0,4096);u.mem_map(0x400000,0x260000);u.mem_write(0x400000,pe.get_memory_mapped_image());u.mem_write(0x590000,image)
  u.mem_map(0x1000000,0x400000);u.alloc=[];u.freed=[];u.fail_at=0;u.heap=0x1210000;u.tls=True;u.calls=[]
  for a,v in ((TOWN+4,1),(TOWN+8,1),(TOWN+0x50a4c,MASTER),(TOWN+0x50a50,heroes),(TOWN+0x50a58,WAIT),(TOWN+0x50a5c,generics),
   (0x4880e8,CM),(CM,13),(CM+4,CRECS),(0x4880ec,IM),(IM,1),(IM+4,IRECS),(THREAD+0x14,0xabcdef01)):

@@ -1,7 +1,7 @@
 """Field interface, verified title options and professional facility directors."""
 import struct
 
-VERSION="0.41.1"
+VERSION="0.43.0"
 
 def emit(put,asm,address,patch,exports):
     # The stock specialist formulas compare a scalar class ID to 0x800.
@@ -45,4 +45,22 @@ def emit(put,asm,address,patch,exports):
         handled: jmp 0x4110cd
     """,address()))
     patch(0x41103c,bytes.fromhex('837c242812'),asm(f'jmp {key}',0x41103c))
+    # Screens that share 0x4267d0 close only by clicking the EXIT border.
+    # Esc now does the same; reading it as an edge keeps one press to one screen.
+    leave=put(asm("""
+        cmp esi,1; pop esi; je key; test byte ptr [esp+0x28],2; jne close;
+        key: mov ecx,[0x487f3c]; push 1; push 0x1b; call 0x406390; test eax,eax; je 0x426860;
+        close: jmp 0x426855
+    """,address()))
+    patch(0x426848,asm('cmp esi,1;pop esi;je 0x426860',0x426848),asm(f'jmp {leave}',0x426848)+bytes([0x90]))
+    # A finished speech page accepted click, Enter and Space only.
+    page=put(asm("""
+        push 0x20; call 0x406370; test eax,eax; jne 0x412c96;
+        mov ecx,[0x487f3c]; push 1; push 0x1b; call 0x406390; test eax,eax; jne 0x412c96;
+        jmp 0x412dfd
+    """,address()))
+    patch(0x412c87,asm('push 0x20;call 0x406370;test eax,eax;je 0x412dfd',0x412c87),asm(f'jmp {page}',0x412c87)+bytes([0x90])*10)
+    # FONTS/127 (6x12) stored the comma as an exact period: 90,000 read as 90.
+    comma=0x48f7c0+8+12*ord(',')
+    patch(comma,bytes(8)+bytes([0x10,0x10,0,0]),bytes(8)+bytes([0x10,0x10,0x20,0]))
     return quick

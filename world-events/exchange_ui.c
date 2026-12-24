@@ -250,8 +250,7 @@ static void xb_prices(Exchange *b,CmdPanel *p){
     else if(b->source[0])FMT(line,"%s / %s 매입 기준 · %d겔더",wares[g].name,town_name(b->source[0]),b->ask[0]*100);
     else FMT(line,"%s / 이 지역에서 매입할 수 없습니다.",wares[g].name);
     cmd_text(p,16,331,line,61,208);
-    xb_button(b,p,XB_PATH,401,316,104,28,"왕복 교역로",1);
-    xb_button(b,p,XB_CITY,507,316,106,28,"도시 비교",0);
+    xb_button(b,p,XB_PATH,401,316,212,28,"왕복 교역로",1);
     cmd_text(p,14,360,"수량",4,208);
     xb_button(b,p,XB_LESS,45,351,28,29,"-",0);
     cmd_number(p,101,360,b->q,209);
@@ -268,7 +267,7 @@ static void xb_prices(Exchange *b,CmdPanel *p){
     cmd_text(p,14,390,line,46,stock?208:80);
     if(b->q<=cansell){
         int sell=quotation(s,t,g,0),profit=b->q*sell-lot->cost*b->q/units;
-        FMT(line,"매각 대금 %d · 손익 %d겔더",sell*b->q*100,profit*100);
+        FMT(line,"대금 %d겔더 · 손익 %d겔더",sell*b->q*100,profit*100);
         cmd_text(p,308,390,line,48,profit<0?68:32);
     }else cmd_text(p,308,390,"화물 보유 시 매각 손익을 표시합니다.",48,80);
 }
@@ -334,7 +333,8 @@ static void xb_monthly(Exchange *b,CmdPanel *p){
     cmd_text(p,231,110,"매출",4,80);cmd_text(p,311,110,"매각 원가",10,80);
     cmd_text(p,427,110,"실현 손익",10,209);cmd_text(p,525,110,"현재 보유 원가",14,80);
     u32 held=0;
-    for(int j=0;j<9;j++)for(int g=0;g<GOODS;g++)held+=b->s->holds[j].lot[g].cost;
+    for(int j=0;j<9;j++)for(int g=0;g<GOODS;g++)held+=lot_cost(b->s->holds[j].lot+g);
+    for(int j=0;j<3;j++)for(int g=0;g<GOODS;g++)held+=lot_cost(b->s->fleet[j].lot+g);
     for(int k=0;k<=8;k++){
         int total=k==8,i=b->statement*8+k,y=129+k*27;
         u32 units=0,income=0,basis=0,stock=0;
@@ -345,7 +345,8 @@ static void xb_monthly(Exchange *b,CmdPanel *p){
         }
         if(total)stock=held;
         else{
-            for(int j=0;j<9;j++)stock+=b->s->holds[j].lot[i].cost;
+            for(int j=0;j<9;j++)stock+=lot_cost(b->s->holds[j].lot+i);
+            for(int j=0;j<3;j++)stock+=lot_cost(b->s->fleet[j].lot+i);
         }
         cmd_box(p,10,y,603,total?31:26,total?91:i%2?94:92);
         if(total)cmd_box(p,10,y,603,1,245);
@@ -362,7 +363,7 @@ static void xb_monthly(Exchange *b,CmdPanel *p){
         xb_money(p,603,y,stock,0,stock?208:145);
     }
     cmd_text(p,16,388,!month?"이전 달이 없습니다.":!recorded?"이 달에 기록된 매각이 없습니다.":
-        "모든 군단 · 24종 전체 합계 / 겔더",42,208);
+        "모든 군단·선박 · 24종 합계 / 겔더",42,208);
     xb_page_buttons(b,p,286,380,b->statement,GOODS);
     xb_button(b,p,XB_LOG,446,380,167,26,"화물 장부로 돌아가기",0);
 }
@@ -592,6 +593,7 @@ static int exchange_board(u32 parent,EXSave *s,u32 t,int ledger){
         if(!b.no||load_count(&s->holds[no-1]))xb_set(&b,no);
         if(xb_live(&b)&&load_count(&s->holds[no-1]))break;
     }
+    if(ledger<0){xb_set(&b,-ledger);xb_unload(&b);ledger=0;} /* A chosen arrival. */
     xb_goods(&b,0);b.ledger=ledger;
     for(;;){
         if(ui_town(parent)!=b.origin||!trade_destination(b.origin)||!trade_destination(t))return 1;

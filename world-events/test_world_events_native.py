@@ -117,6 +117,7 @@ def fixture(origin=2):
    return
   elif pc==speech_pc or pc==int(manifest['event_journal'].get('quest_art_speech','0'),16):
    if pc!=speech_pc:d.setdefault('art_scenes',[]).append(r(u,sp+16))
+   assert not set('·→×')&set(name(u,r(u,sp+8))+name(u,r(u,sp+12))),'speech font lacks this symbol: '+name(u,r(u,sp+12))
    d['texts'].append((name(u,r(u,sp+8)),name(u,r(u,sp+12))))
    u.reg_write(UC_X86_REG_EAX,1);ret(u,12 if pc==speech_pc else 16)
   elif pc==select_pc or pc==int(manifest['event_journal'].get('quest_art_select','0'),16):

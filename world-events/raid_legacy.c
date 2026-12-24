@@ -40,9 +40,10 @@ EXPORT void SC we_raid_contact(u32 player,u32 foe){
     if(rt){rt->prison_count=rt->prison_foe=0;rt->candidate=0;rt->order_board=0;rt->order=0;rt->enemy_home=0;rt->enemy_level=0;}
     if(!player||!foe||V(player)!=1||!V(foe+4)||V(foe+0x55ac)==0x57454231)return;
     /* The native battle detaches a defeated garrison before we_raid_win. */
-    if(rt&&V(foe+8)){
-        int k=siege_index(V(foe+8));
-        if(k>=0&&(k<6||rt->save.crown)){rt->siege_foe=foe;rt->siege_native=k;}
+    int k=V(foe+8)?siege_index(V(foe+8)):-1;
+    if(k>=0){
+        if(!rt)rt=exp_get(1);
+        if(rt&&(k<6||rt->save.crown)){rt->siege_foe=foe;rt->siege_native=k;}
     }
     u32 home=V(foe+4),id=V(home+4);
     int group=raid_faction(id);
@@ -158,7 +159,7 @@ static void raid_sortie_at(u32 parent,EXRuntime *rt,int slot){
     }
     raid_report(parent,s);
     u32 t=town(s->raid_town);if(!t)return;
-    u32 a=choose_army(parent,t,-1);
+    u32 a=choose_army(parent,t,-2);
     if(!army_ok(a)||V(a+8)!=t||V(a+0x18)>=3){message(parent,"목표 도시에 아군 전투군단이 필요합니다.");return;}
     if(G(81)||(G(82)&3)||G(19)||V(0x4880e0)||expedition_battle_active())return;
     const char *rows[]={s->raid_kind>=3?"보스전 / 2턴 증원":"레이드 출격","돌아가기"};

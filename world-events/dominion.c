@@ -2,7 +2,7 @@
 static const char *relics[]={"일식의 인장","거신의 철장","창공의 날개","황제의 휘장"};
 static int dominion_news(u32 parent,EXSave *s){
  if(s->bulletin){
-    const char *notes[]={"","포상금 50만 엘더. 해당 세력의 추가 보복 출격이 중단되며 점령한 본거지는 협약 수비로 전환됩니다.","여섯 전선이 잠잠해졌습니다. 종전 포상 500만 / 매월 국고 수입 50만.","연합군이 진지를 지켰습니다. 다시 출격할 수 있습니다.","전리품을 회수했습니다.","수비대가 패퇴해 주둔 단계가 하나 낮아졌습니다."};
+    const char *notes[]={"","포상금 50만 겔더. 해당 세력의 추가 보복 출격이 중단되며 점령한 본거지는 협약 수비로 전환됩니다.","여섯 전선이 잠잠해졌습니다. 종전 포상 500만 / 매월 국고 수입 50만.","연합군이 진지를 지켰습니다. 다시 출격할 수 있습니다.","전리품을 회수했습니다.","수비대가 패퇴해 주둔 단계가 하나 낮아졌습니다."};
     u32 event=s->bulletin;s->bulletin=0;
     if(event<=5)scene_say(parent,event==4?83:event==5?82:81,"전선 속보",notes[event]);return 1;
  }
@@ -10,7 +10,7 @@ static int dominion_news(u32 parent,EXSave *s){
     char line[170];u32 city=s->show[k];s->show[k]=0;
     FMT(line,"%s에 %s이 도착했습니다. 광장에 불이 켜집니다.",town_name(city),route_names[6+k]);
     scene_say(parent,119,"순회 공연",line);
-    scene_say(parent,47,"커튼콜","마지막 곡을 마치자 관객들이 일제히 박수를 보냅니다. 공연 수익 22,000 엘더가 정산 장부에 올랐습니다.");
+    scene_say(parent,47,"커튼콜","마지막 곡을 마치자 관객들이 일제히 박수를 보냅니다. 공연 수익 22,000 겔더가 정산 장부에 올랐습니다.");
     return 1;
  }
  return 0;
@@ -69,7 +69,7 @@ static void war_front_at(u32 parent,EXSave *s,int selected){
     if(s->peace&(1u<<k)){
         scene_say(parent,81,town_name(raid_homes[k]),G(96)&(1u<<k)?"종전 / 협약 수비 중. 주력 군단을 철수할 수 있습니다.":"종전 / 보복 출격 중단. 본거지를 점령하면 협약 수비가 시작됩니다.");return;
     }
-    u32 t=town(1),a=t?choose_army(parent,t,-1):0;
+    u32 t=town(1),a=t?choose_army(parent,t,-2):0;
     if(!army_ok(a)||V(a+8)!=t||V(a+0x18)>=3||!combat_ready()){message(parent,"포룸의 전투군단으로 출격하세요.");return;}
     s->war=k+1;s->raid_fighting=rt->raid_battle=1;
     if(!((F2)A_BATTLE)(a,profiles[k]*256+levels[k])){
@@ -162,7 +162,7 @@ EXPORT u32 SC we_inn_sign(u32 ui,u32 p){
  u32 fee=id<269?20000+i*5000:companies[i].fee;
  if(id<269?(city!=1||now()<i*5):!company_hireable(&rt->save,i,city))return 1;
  if(officer_owned(town(1),id)){message(ui,"이미 계약했습니다.");return 1;}
- char line[120];FMT(line,"%s Lv%d / 계약금 %d 엘더 / 포룸 합류",(const char *)(p+0x18),V(p+0x48),fee);
+ char line[120];FMT(line,"%s Lv%d / 계약금 %d 겔더 / 포룸 합류",(const char *)(p+0x18),V(p+0x48),fee);
  scene_say(ui,id>=269?108+i:35+i,"영입 계약",line);
  const char *opts[]={"계약","취소"};if(scene_select(ui,id>=269?108+i:35+i,opts,2)!=0)return 1;
  /* Tavern holds the player's cash until exit. Charge that wallet only on success. */
@@ -237,11 +237,14 @@ static int party_point(EXSave *s,int i,int *x,int *y,int *left,int *duration){
 typedef void (TC *RouteBox)(u32,int,int,int,int,int,int);
 static int ship_mini(const EXSave *s,int slot,int *x,int *y);
 static int ship_field(const EXSave *s,u32 parent,u32 surface);
+static void war_brief(u32 panel,EXSave *s);
 EXPORT void SC we_route_map(u32 panel){
  if(!panel||!world()||!MAIN_HWND||V(0x4880e0))return;
  u32 mini=V(panel+0x38),surface=V(panel+0x14);
  if(!surface||!mini||V(mini)!=0x460a6c||V(mini+0x28)!=world())return;
- EXRuntime *rt=exp_get(0);if(!rt)return;
+ EXRuntime *rt=exp_get(0);
+ war_brief(panel,rt?&rt->save:0);
+ if(!rt)return;
  EXSave *s=&rt->save;int locked=0;
  for(int i=-16;i<11;i++){
     int x,y,ink=0;
@@ -385,12 +388,19 @@ static unsigned char field_ink(int model,int y,int x){
 static int field_opaque(unsigned char ink){
  return ink&&(ink<FIELD_GLOW_BASE||ink>FIELD_GLOW_BASE+2);
 }
+/* The performers and the envoys walk through four frames; any of them is clickable. */
+static int field_solid(const FieldUnit *f,int y,int x){
+ int first=f->model==9&&f->moving?114:f->model==10?118:0;
+ if(!first)return field_opaque(field_ink(f->model,y,x));
+ for(int i=0;i<4;i++)if(field_opaque(field_ink(first+i,y,x)))return 1;
+ return 0;
+}
 static int field_hit(const FieldUnit *f,int x,int y){
  x-=f->x;y-=f->y;
  if(x<0||x>=f->w||y<0||y>=f->h)return 0;
  if(f->flip)x=f->w-1-x;
  if(f->w==RAID_W)return raid_ink(f->model-3,y,x)||(x>=34&&x<62&&y>=24&&y<54);
- return ((f->index<8||f->index>=18)&&x>=7&&x<15&&y<9)||field_opaque(field_ink(f->model,y,x))||(x>=14&&x<42&&y>=16&&y<32);
+ return ((f->index<8||f->index>=18)&&x>=7&&x<15&&y<9)||field_solid(f,y,x)||(x>=14&&x<42&&y>=16&&y<32);
 }
 static void march_order(u32 parent,EXRuntime *rt){
  EXSave *s=&rt->save;int x,y;

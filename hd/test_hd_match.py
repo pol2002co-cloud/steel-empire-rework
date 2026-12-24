@@ -42,6 +42,11 @@ static BYTE frame[SH_H][PITCH];
 static void check(int id, int cursor){
     SHImage *im=&sh.images[id];
     if(im->kind==5)return;  // compositor reference, never an independent hit
+    // Art linked into the renderer deliberately covers older art of the same sprite.
+    for(int i=sh.count-SH_BUILTIN;id<sh.count-SH_BUILTIN && i<sh.count;i++){
+        SHImage *new=&sh.images[i];
+        if(new->w==im->w && new->h==im->h && !memcmp(new->ref,im->ref,im->w*im->h))return;
+    }
     int w=im->w, h=im->h, x=(SH_W-w)/2, y=(SH_H-h)/2;
     int transparent=im->kind>=2;
     memset(frame,94,sizeof(frame));
@@ -93,7 +98,7 @@ static void place(SHImage *im,int x,int y){
     }
 }
 static void raids(void){
-    int count=sh.count-SH_HULL_COUNT;
+    int count=sh.count-SH_BUILTIN;
     SHImage *a=&sh.images[count-8],*b=&sh.images[count-4];
     for(int mode=0;mode<5;mode++){
         int x=mode==1?-3:mode==2?SH_W-a->w+3:100;
@@ -112,7 +117,7 @@ static void raids(void){
 }
 static void ships(void){
     int ui=0,field=0;
-    for(int i=sh.count-SH_HULL_COUNT;i<sh.count;i++){
+    for(int i=sh.count-SH_BUILTIN;i<sh.count-SH_UI_COUNT;i++){
         SHImage *im=sh.images+i;
         if(!im->rgba || (im->kind!=3 && im->kind!=4))exit(40);
         if(im->kind==3)field++;else ui++;
@@ -206,7 +211,7 @@ static void training(void){
 }
 int main(void){
     if(!sh_init(1) || !sh.count)return 1;
-    printf("%d %d\n",sh.count,SH_HULL_COUNT);
+    printf("%d %d %d\n",sh.count,SH_HULL_COUNT,SH_UI_COUNT);
     for(int i=0;i<sh.count;i++)for(int c=0;c<=2;c++)check(i,c);
     ships();
     raids();
@@ -242,7 +247,7 @@ int main(void){
     if(sh.active || sh.nhits || sh.nlast)return 6;
     sh_remove();
     hulls_only=1;
-    if(!sh_init(1) || sh.file || sh.count!=SH_HULL_COUNT)return 46;
+    if(!sh_init(1) || sh.file || sh.count!=SH_BUILTIN)return 46;
     int pal[256]={0};
     sh_palette(pal);
     if(sh.gain!=0.f)return 47;
@@ -268,8 +273,9 @@ def main():
         raise AssertionError(f'Matcher error {run.returncode}\n{run.stdout}{run.stderr}')
     result = run.stdout
     count, *errors, demo = result.splitlines()
-    total, hulls=map(int,count.split())
+    total, hulls, ui=map(int,count.split())
     labels.extend(('ship',i) for i in range(hulls))
+    labels.extend(('ui',i) for i in range(ui))
     assert total == len(labels)
     for line in errors:
         ident, cursor, problem, a, b = line.split()
@@ -278,7 +284,7 @@ def main():
     assert demo == 'demo 18', demo
     assert not errors, f'{len(errors)} of {len(labels)*3} frames failed'
     print(f'PASS {len(labels)-1} clean frames, {2*(len(labels)-1)} cursor positions, textured retraining panels, '
-          f'{hulls} ship views with and without HD pack, fades, water and clipping, '
+          f'{hulls} ship and {ui} interface views with and without HD pack, fades, water and clipping, '
           '85 inventory cells, patterned background fallback, overlapping and clipped raids, popup mask and clearing')
 
 

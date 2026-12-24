@@ -342,14 +342,14 @@ static void exp_design_news(u32 parent,EXSave *s){
         s->blueprints|=1u<<id;
         used+=FMT(names+used,"%s%s",used?", ":"",EX_RECIPES[id].name);
     }
-    if(used){FMT(line,"%s 설계도를 얻었습니다. F8 해외 파견/유적의 장부에서 설계도 제작을 열어 확인하세요.",names);scene_say(parent,ART_RESEARCH,"전설 설계도 해금",line);}
+    if(used){FMT(line,"%s 설계도를 얻었습니다. F8 상황판의 해외 파견(W) 장부에서 설계도 제작을 열어 확인하세요.",names);scene_say(parent,ART_RESEARCH,"전설 설계도 해금",line);}
 }
 static u32 exp_gold(const EXRun *r){const EXMission *m=&EX_MISSIONS[r->mission];return r->outcome==3?m->gold/2:m->gold*(100+r->bonus+(r->outcome==2?25:0))/100;}
 static u32 exp_xp(const EXRun *r,u32 artifacts){u32 x=EX_MISSIONS[r->mission].xp;x=r->outcome==3?x/4:r->outcome==2?x*3/2:x;return (artifacts&16)?x*5/4:x;}
-static int exp_claim(u32 parent,int slot){EXRuntime *rt=exp_get(0);EXSave *s;EXRun *r;u32 a,gold,xp;char text[240];if(!rt||slot<0||slot>=4)return 0;s=&rt->save;r=&s->runs[slot];if(r->status!=3)return 0;ex_reconcile(town(1));a=ex_resolve(town(1),slot);if(!a){rt->warning=1;return 0;}if(!(r->paid&4)){if(r->mission>=4&&r->outcome!=3){EXVisit *v=&s->ruins[r->ruin];if(!v->story&&r->mission==6){const char *choices[]={"보존 / 연간 혜택 +50%","회수 / 설계도 1종"};scene_say(parent,3,EX_RUINS[r->ruin].name,"탐험대가 봉인된 보관실을 발견했습니다. 유물을 보존하면 매년 혜택이 강화되고, 회수하면 설계도를 받습니다.");{int choice=scene_select(parent,ART_RUIN_GATE,choices,2);if(choice<0)return 0;v->story=choice==0?1:2;if(choice==1&&!exp_blueprint(s))r->extra_gold+=30000;}}if(r->mission==5)s->artifacts|=1;if(v->successes<3)v->successes++;if(v->successes>=3||(r->mission==6&&((r->seed>>8)%100)<30)){if(!exp_blueprint(s))r->extra_gold+=20000;v->successes=0;}}if(r->mission==2&&r->outcome==2)s->artifacts|=2;r->paid|=4;}gold=exp_gold(r)+r->extra_gold;xp=exp_xp(r,s->artifacts)*(100+s->study[10]*5+((s->ancient&16)?50:0))/100;if(!(r->paid&1)){if(!exp_credit(gold,0,0)){message(parent,"자금 보관 상한으로 정산을 기다립니다. 인원과 미지급 보상은 유지하며 다음 날 다시 시도합니다.");return 0;}r->paid|=1;}if(!(r->paid&2)){if(V(a+0x1c)&&!ex_award(a,xp,r->seed))return 0;r->paid|=2;}if(!ex_return(a)){message(parent,"포룸 대기 명단의 공간/메모리 상태로 복귀를 기다립니다. 지급한 보상은 중복 지급하지 않습니다.");return 0;}FMT(text,"%s. 지급금 %d / 기본 개인 경험치 %d. 인원은 포룸 대기 명단에 복귀했습니다. 99레벨 인원의 경험치는 성장 가능한 대원에게 균등 분배했습니다.",r->outcome==2?"대성공":r->outcome==3?"차질 후 귀환":"임무 성공",gold,xp);scene_say(parent,r->mission>=4?3:ART_REWARD,EX_MISSIONS[r->mission].name,text);if(r->mission>=4)message(parent,"발견한 유물/설계도와 보존 효과는 F8의 해외 파견/유적 장부에서 확인할 수 있습니다.");if((r->mission==2||r->mission==3)&&r->outcome!=3&&s->east_wins<3)s->east_wins++;if((s->completed&8191u)<8191u)s->completed++;memset(r,0,sizeof(*r));exp_design_news(parent,s);return 1;}
+static int exp_claim(u32 parent,int slot){EXRuntime *rt=exp_get(0);EXSave *s;EXRun *r;u32 a,gold,xp;char text[240];if(!rt||slot<0||slot>=4)return 0;s=&rt->save;r=&s->runs[slot];if(r->status!=3)return 0;ex_reconcile(town(1));a=ex_resolve(town(1),slot);if(!a){rt->warning=1;return 0;}if(!(r->paid&4)){if(r->mission>=4&&r->outcome!=3){EXVisit *v=&s->ruins[r->ruin];if(!v->story&&r->mission==6){const char *choices[]={"보존 / 연간 혜택 +50%","회수 / 설계도 1종"};scene_say(parent,3,EX_RUINS[r->ruin].name,"탐험대가 봉인된 보관실을 발견했습니다. 유물을 보존하면 매년 혜택이 강화되고, 회수하면 설계도를 받습니다.");{int choice=scene_select(parent,ART_RUIN_GATE,choices,2);if(choice<0)return 0;v->story=choice==0?1:2;if(choice==1&&!exp_blueprint(s))r->extra_gold+=30000;}}if(r->mission==5)s->artifacts|=1;if(v->successes<3)v->successes++;if(v->successes>=3||(r->mission==6&&((r->seed>>8)%100)<30)){if(!exp_blueprint(s))r->extra_gold+=20000;v->successes=0;}}if(r->mission==2&&r->outcome==2)s->artifacts|=2;r->paid|=4;}gold=exp_gold(r)+r->extra_gold;xp=exp_xp(r,s->artifacts)*(100+s->study[10]*5+((s->ancient&16)?50:0))/100;if(!(r->paid&1)){if(!exp_credit(gold,0,0)){message(parent,"자금 보관 상한으로 정산을 기다립니다. 인원과 미지급 보상은 유지하며 다음 날 다시 시도합니다.");return 0;}r->paid|=1;}if(!(r->paid&2)){if(V(a+0x1c)&&!ex_award(a,xp,r->seed))return 0;r->paid|=2;}if(!ex_return(a)){message(parent,"포룸 대기 명단의 공간/메모리 상태로 복귀를 기다립니다. 지급한 보상은 중복 지급하지 않습니다.");return 0;}FMT(text,"%s. 지급금 %d / 기본 개인 경험치 %d. 인원은 포룸 대기 명단에 복귀했습니다. 99레벨 인원의 경험치는 성장 가능한 대원에게 균등 분배했습니다.",r->outcome==2?"대성공":r->outcome==3?"차질 후 귀환":"임무 성공",gold,xp);scene_say(parent,r->mission>=4?3:ART_REWARD,EX_MISSIONS[r->mission].name,text);if(r->mission>=4)message(parent,"발견한 유물/설계도와 보존 효과는 F8 해외 파견(W) 장부에서 확인할 수 있습니다.");if((r->mission==2||r->mission==3)&&r->outcome!=3&&s->east_wins<3)s->east_wins++;if((s->completed&8191u)<8191u)s->completed++;memset(r,0,sizeof(*r));exp_design_news(parent,s);return 1;}
 static u32 exp_visit_army(EXVisit *v){u32 c[8];memset(c,0,sizeof(c));c[3]=v->home&65535u;c[4]=v->legion;return resolve_army(c);}
 static int expedition_battle_active(void){EXRuntime *rt=exp_get(0);int i;if(!rt)return 0;if(rt->raid_battle||rt->axeros_battle)return 1;for(i=0;i<4;i++)if(exp_guard_state(&rt->save.ruins[i])>=5)return 1;return 0;}
-static void bank_reward(EXSave *,u32);
+static int bank_reward(EXSave *,u32);
 static void campaign_victory(EXSave *s);
 static void expedition_battle_result(void){EXRuntime *rt=exp_get(0);u32 result=G(81);int i;if(!rt||!result||(G(82)&3))return;
  if(rt->raid_battle){
@@ -766,7 +766,7 @@ static int exp_axeros_news(const EXSave *s){
 static int expedition_pending(void){EXRuntime *rt=exp_get(0);int i;if(!rt)return 0;if(caravan_pending(&rt->save)||fleet_notice(&rt->save,0)||rt->save.band_news||rt->siege_report||nation_pending(&rt->save)||(rt->save.alerts&0x1ffffd7u)||rt->save.bulletin||rt->save.show[0]||rt->save.show[1]||rt->save.notice||rt->warning||rt->save.raid_news||officer_due(rt)||exp_axeros_news(&rt->save))return 1;for(i=0;i<4;i++){EXRun *r=&rt->save.runs[i];EXVisit *v=&rt->save.ruins[i];if(((r->status==2&&!(r->paid&4))||r->status==3||r->status==4)&&now()>=r->retry)return 1;if(v->visited==exp_year()&&(v->seen&EX_SEEN_YEAR)<exp_year()&&v->used<exp_year())return 1;}return rt->save.recipe&&now()>=rt->save.due&&now()>=rt->save.order_retry;}
 static int expedition_present(u32 parent){EXRuntime *rt=exp_get(0);int i;if(!rt)return 0;if(rt->warning){u32 warning=rt->warning;rt->warning=0;message(parent,warning==2?"저장하지 못했습니다. 기존 저장 파일은 유지되었습니다. 다시 저장해 주세요.":"파견 기록을 확인하는 과정에서 복원 문제가 발견되었습니다. 인원은 보호 복귀를 시도하며 기존 세이브 백업과 파견 장부를 확인하세요.");return 1;}if(rt->siege_report)return siege_report(parent,rt);if(caravan_present(parent,rt)||fleet_notice(&rt->save,parent))return 1;if(rt->save.band_news&&remnant_present(parent,rt))return 1;if(dominion_news(parent,&rt->save))return 1;if(rt->save.notice){campaign_news(parent,&rt->save);return 1;}if(rt->save.raid_news){rt->save.raid_news=0;raid_report(parent,&rt->save);return 1;}if(command_news(parent,&rt->save))return 1;if(nation_news(parent,&rt->save))return 1;if(town(1)&&officer_arrivals(parent,rt))return 1;if(exp_axeros_news(&rt->save)){
     rt->save.blueprints|=EX_AXEROS_NOTICED;
-    scene_say(parent,2,"엑제로스 정찰 속보","흑철 용병단이 엑제로스로 진입했습니다. F8 해외 파견/유적에서 벨키카/베른/에포소스 탈환전에 참가하세요.");
+    scene_say(parent,2,"엑제로스 정찰 속보","흑철 용병단이 엑제로스로 진입했습니다. F8 해외 파견(W)에서 벨키카/베른/에포소스 탈환전에 참가하세요.");
     return 1;
 }for(i=0;i<4;i++){EXRun *r=&rt->save.runs[i];if(now()<r->retry)continue;if(r->status==4){u32 a;ex_reconcile(town(1));a=ex_resolve(town(1),i);if(a&&ex_return(a)){memset(r,0,sizeof(*r));message(parent,"편성 중단 또는 복구 대상 파견대가 포룸 대기 명단으로 돌아왔습니다.");}else r->retry=now()+1;return 1;}if(r->status==2&&!(r->paid&4)){r->paid|=4;scene_say(parent,expedition_scene(r->mission),EX_MISSIONS[r->mission].name,"현지 사정으로 귀환이 7일 늦어집니다. 인원은 영구 사망하지 않으며, 귀환 시 일부 지급금과 경험치를 받습니다.");return 1;}if(r->status==3){if(!exp_claim(parent,i))r->retry=now()+1;return 1;}}if(rt->save.recipe&&now()>=rt->save.due&&now()>=rt->save.order_retry){int id=rt->save.recipe-1;
     int model=id<EX_RECIPE_LEGEND_END?id-(int)EX_STANDARD_RECIPES:-1;
@@ -1030,8 +1030,9 @@ EXPORT u32 SC we_forum_command(u32 parent){
     G(82)&=~AUTO_BUSY;
     return 1;
 }
+static u32 war_room(u32 parent);
 static void forum_journal(u32 parent){
-    if(!router(parent)&&UI_JOURNAL)((F1)UI_JOURNAL)(parent);
+    if(!war_room(parent)&&UI_JOURNAL)((F1)UI_JOURNAL)(parent);
 }
 EXPORT u32 SC we_building_services(u32 parent,u32 building){
     u32 t=ui_town(parent),kind;
@@ -1041,7 +1042,7 @@ EXPORT u32 SC we_building_services(u32 parent,u32 building){
     const char *trade[]={"창고 관리","교역소 / 시세·화물·납품","닫기"};
     const char *expedition[]={"공항 관리",dispatch,"닫기"};
     char command[60];
-    const char *office[]={"관청 업무","도시 업무 / F7","닫기",command,"의뢰와 작전 수첩 / F8"};
+    const char *office[]={"관청 업무","도시 업무 / F7","닫기",command,"지휘 상황판 / F8"};
     if(!building||!city_ready(t))return 0;
     if(V(building+4)!=t||(*(u16 *)(building+8)!=1&&*(u16 *)(building+8)!=3))return 0;
     kind=V(building+0xc);
@@ -1125,7 +1126,7 @@ static void forum_services(u32 parent,EXRuntime *rt){
     if(option==1)expedition_menu(parent);
     if(option==2)commerce_menu(parent,s);
     if(option==3){
-        const char *choices[]={"전승 훈련",hires?"레이드 / 영지 / 주점 영입 가능":"레이드 / 영지 / 주점","지휘관 영입","닫기","F8 의뢰 / 공연 / 수첩"};
+        const char *choices[]={"전승 훈련",hires?"레이드 / 영지 / 주점 영입 가능":"레이드 / 영지 / 주점","지휘관 영입","닫기","F8 지휘 상황판"};
         int service=scene_select(parent,80,choices,5);
         if(service==0)legacy_office(parent,town(1),rt);
         if(service==1)raid_menu(parent,rt);

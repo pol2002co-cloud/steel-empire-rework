@@ -200,7 +200,7 @@ static int market_goods(u32 parent,const EXSave *s,u32 t,const CargoHold *h){
         int n=count-base<3?count-base:3;
         for(int j=0;j<n;j++){
             int g=index[base+j],sell=quotation(s,t,g,0)*100;
-            if(h)FMT(names[j],"%s %d개 / 매각 %d · 손익 %d",wares[g].name,h->lot[g].units,sell,sell-lot_average(h->lot+g)*100);
+            if(h)FMT(names[j],"%s %d개 / 매각 %d겔더 · 손익 %d겔더",wares[g].name,h->lot[g].units,sell,sell-lot_average(h->lot+g)*100);
             else FMT(names[j],"%s%s / 매입 %d · 매각 %d",wares[g].name,
                 market_producer(t,g)?" [산지]":market_buyer(t,g)?" [수요]":"",
                 quotation(s,t,g,1)*100,sell);
@@ -272,7 +272,7 @@ static int market_quantity(u32 parent,int max,int price,const CargoLot *lot){
         int q=!i?1:i==1?5:max;
         if(q>max||(n&&q<=amounts[n-1]))continue;
         amounts[n]=q;
-        if(lot)FMT(names[n],"%d개 / 대금 %d · 손익 %d",q,price*100*q,(price*q-lot->cost*q/lot->units)*100);
+        if(lot)FMT(names[n],"%d개 / 대금 %d겔더 · 손익 %d겔더",q,price*100*q,(price*q-lot->cost*q/lot->units)*100);
         else FMT(names[n],"%d개 / 매입액 %d겔더",q,price*100*q);
         rows[n]=names[n];n++;
     }

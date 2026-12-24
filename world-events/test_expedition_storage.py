@@ -60,7 +60,7 @@ __declspec(dllexport) u32 SC crc(u32 p,u32 n){return es_crc((void *)p,n);}
 mapped,exports,clone,meta=build()
 
 def fixture():
- u=Uc(UC_ARCH_X86,UC_MODE_32);u.mem_map(0x400000,0x240000);u.mem_write(0x400000,pe.get_memory_mapped_image());u.mem_write(0x550000,mapped);u.mem_write(0x5e0000,clone);u.mem_map(0x1000000,0x400000)
+ u=Uc(UC_ARCH_X86,UC_MODE_32);u.mem_map(0x400000,0x260000);u.mem_write(0x400000,pe.get_memory_mapped_image());u.mem_write(0x550000,mapped);u.mem_write(0x5e0000,clone);u.mem_map(0x1000000,0x400000)
  w(u,0x460060,GETMODULE);w(u,0x460100,GETPROC);w(u,0x476fd8,0x10a1000);w(u,0x10a1000,0x10a1100);w(u,0x10a1100+0x14,APPFUNC)
  u.q=dict(files={'Steel0.Sav':bytearray(b'original-slot'), 'Steel1.Sav':bytearray(b'other-slot')},handles={},next_handle=100,missing=set(),next_heap=0x10c0000,allocations={},temps=0,writer=None,events=[],fail=set(),short_reads=False,short_writes=False)
  def boundary(u,pc,size,data):

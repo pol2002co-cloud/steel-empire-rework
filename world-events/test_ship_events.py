@@ -6,7 +6,7 @@ from test_exchange_ui import main
 from test_expedition_native import CASH, HOURS, PARENT, invoke, r, state, tp, w, xorshift
 from test_expedition_save import load, ready_save, save, setup_io
 
-FLEET, VESSEL = 7256, 136
+FLEET, VESSEL, CREDIT = 7256, 136, 484
 BUILD, DOCK, SAIL, PIRATE, STORM = range(1, 6)
 WINE = 40 + 8*4
 START = 2400
@@ -136,6 +136,19 @@ def responses(u,s,a,trade):
         tick(u,r(u,p+16))
         assert r(u,p+20)==DOCK and r(u,CASH[0])==cash-4500+7500
     assert not any(u.mem_read(s+4720,584))
+
+    # A full treasury keeps the bounty owed, then pays what fits.
+    owed=s+CREDIT
+    assert r(u,owed)==0
+    place(u,p,PIRATE,1)
+    w(u,HOURS,START+12);w(u,CASH[0],1999999000)
+    choose(0)
+    assert r(u,p+20)==SAIL and r(u,CASH[0])==1999999000 and r(u,owed)==7500
+    tick(u,START+13)
+    assert r(u,CASH[0])==2000000000 and r(u,owed)==6500
+    w(u,CASH[0],cash);tick(u,START+14)
+    assert r(u,CASH[0])==cash+6500 and r(u,owed)==0
+    w(u,CASH[0],cash)
 
     for lose in (False,True):
         place(u,p,PIRATE,80)

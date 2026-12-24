@@ -87,7 +87,7 @@ for city in (25, 26, 27):
     costs.append(paid)
 assert '도시1 /' in offers[0] and '73700' in offers[0], offers
 trade(3, 0, 2, 0, 1)
-assert any('서훈식' in text and '10일 남음' in text and str((737*5-costs[2])*100) in text
+assert any('서훈식' in text and '10일 남음' in text and f'{(737*5-costs[2])*100:,}' in text
            for _, text in u.data['texts']), u.data['texts']
 visit(1)
 assert on_sale() == ['포도주', '양모']
@@ -96,7 +96,7 @@ assert on_sale() == ['포도주', '양모']
 for day, expected in ((60, 73700), (69, 78900), (70, 65600)):
     w(u, HOURS, day*24)
     stock = trade(1, -1)[1]
-    assert int(re.search(r'매각 (\d+)', stock[2])[1]) == expected, stock
+    assert int(re.search(r'매각 ([\d,]+)', stock[2])[1].replace(',', '')) == expected, stock
 
 before = r(u, CASH[0])
 trade(1, 2, 1, 0)

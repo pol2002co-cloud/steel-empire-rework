@@ -46,6 +46,17 @@ done:
  if(!ok)api.remove(PTR(temp));
  return ok;
 }
+/* The footer is unreadable: our state header still in the file means a damaged save, not an old one. */
+static int es_leftover(ESApi *a,u32 h,u32 size){
+ ESByte b[1024];
+ /* Native data starts with the treasury, so skip it; our state is never that early. */
+ for(u32 at=1024;at+8<=size;at+=sizeof(b)-7){
+  u32 n=size-at<sizeof(b)?size-at:sizeof(b);
+  if(!es_read(a,h,at,b,n))return 1;
+  for(u32 i=0;i+8<=n;i++)if(b[i]==0x31&&b[i+1]==0x53&&b[i+2]==0x58&&b[i+3]==0x45&&b[i+4]==1&&!b[i+5]&&!b[i+6]&&!b[i+7])return 1;
+ }
+ return 0;
+}
 /* Return0 only for an old save without our footer; leave destination untouched on failure. */
 static int es_save(u32 slot,const void *state,u32 n){return es_target(slot,state,n,es_filename(slot));}
 static int es_load(u32 slot,void *state,u32 n,u32 *stored_bytes){
@@ -54,7 +65,7 @@ static int es_load(u32 slot,void *state,u32 n,u32 *stored_bytes){
  h=api.open(PTR(filename),0x80000000u,1,0,3,0x80,0);if(h==ES_BAD_HANDLE)return -1;
  size=api.size(h,0);if(size<1024||size>ES_FILE_MAX)goto done;
  if(!es_read(&api,h,size-sizeof(f),&f,sizeof(f)))goto done;
- if(f.magic0!=ES_MAGIC0||f.magic1!=ES_MAGIC1){result=(f.magic0==ES_MAGIC0||f.magic1==ES_MAGIC1)?-1:0;goto done;}
+ if(f.magic0!=ES_MAGIC0||f.magic1!=ES_MAGIC1){result=(f.magic0==ES_MAGIC0||f.magic1==ES_MAGIC1||es_leftover(&api,h,size))?-1:0;goto done;}
  if(n>7256 && f.length==7256)n=7256; /* 0.38 and 0.39 have no fleet. */
  if(n>=7256 && f.length==5936)n=5936;
  if(n>=5936 && f.length==3968)n=3968;

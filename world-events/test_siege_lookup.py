@@ -3,7 +3,7 @@ from pathlib import Path
 import struct,pefile,unicorn as uc
 from unicorn.x86_const import *
 u=uc.Uc(uc.UC_ARCH_X86,uc.UC_MODE_32)
-u.mem_map(0x400000,0x240000)
+u.mem_map(0x400000,0x260000)
 u.mem_write(0x400000,pefile.PE(str(Path(__file__).parent/'package/SteelEmpire.exe')).get_memory_mapped_image())
 town=0x900000;slots=town+0x50654;army=0x960000;hero=0x970000;sp=0x980000
 u.mem_map(town,0x90000)

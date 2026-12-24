@@ -83,7 +83,7 @@ static void officer_menu(u32 parent,u32 t){
   if(officer_owned(t,256+k)){scene_say(parent,35+k,name,"이미 계약한 지휘관입니다.");continue;}
   if(now()<k*5){FMT(line,"도착까지 %d일. 포룸에 도착하면 이곳에서 면담할 수 있습니다.",k*5-now());scene_say(parent,35+k,name,line);continue;}
   scene_say(parent,35+k,name,officer_lines[k]);
-  FMT(line,"%s Lv%d / 계약금 %d 엘더. 계약하면 포룸 대기 명단에서 군단장으로 임명할 수 있습니다.",legacy_jobs[k+1],V(p+0x48),20000+k*5000);
+  FMT(line,"%s Lv%d / 계약금 %d 겔더. 계약하면 포룸 대기 명단에서 군단장으로 임명할 수 있습니다.",legacy_jobs[k+1],V(p+0x48),20000+k*5000);
   scene_say(parent,35+k,name,line);
   const char *confirm[]={"계약 체결","보류"};
   if(scene_select(parent,35+k,confirm,2)==0)

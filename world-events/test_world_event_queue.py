@@ -97,6 +97,14 @@ for vtable in (0x462738,0x461954):
  count=len(u.data['selections']);assert deliver(u,message)==0 and len(u.data['selections'])==count
  checks+=1;gc.collect()
 
+# A notice landing on an open command screen waits and leaves its busy flag alone.
+u=prepared();message=arm(u);w(u,G+82*4,r(u,G+82*4)|0x80000000)
+before=bank(u);assert deliver(u,message)==0 and bank(u)==before;no_ui(u)
+w(u,G+82*4,r(u,G+82*4)&0x7fffffff)
+assert idle(u)==0 and len(u.queue['posted'])==2
+assert deliver(u)==0 and len(u.data['selections'])==1
+checks+=1;gc.collect()
+
 # Wrong Windows message/owner/generation/parent never acknowledge a real offer.
 for mode in ('message','hwnd','generation','parent'):
  u=prepared();correct=arm(u);bad=list(correct)

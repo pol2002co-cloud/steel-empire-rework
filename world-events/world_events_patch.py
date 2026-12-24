@@ -15,7 +15,7 @@ EXPORTS = ("we_training_done", "we_message", "we_load_begin", "we_load_end", "we
 EXPORTS += ("we_recruit_bar","we_native_lord","we_march_release","we_march_step","we_march_sync","we_compare","custom_guard","we_pin","we_priority","we_target","we_auto_disabled","we_promote","we_party_pick","we_reserves","we_inn_seat","we_inn_sign","we_route_map","we_guard_post","we_restore_job_portrait","we_officer_hire","we_legacy_order","we_legacy_impact","we_raid_contact","we_raid_win","we_legacy_apply","we_construction_rush", "we_research_rush", "we_repayment", "we_repayment_digit", "we_research_wages", "we_marine_preview","we_research_marine", "we_city_services", "we_forum_command", "we_building_services", "we_market_allowed", "we_market_prune", "we_objectives_draw", "we_air_return", "we_mount_qualification", "we_loaded_equipment")
 EXPORTS += EXPEDITION_EXPORTS + ("we_world_reset", "we_ruin_visit", "we_load_game", "we_save", "we_test_ex_start", "we_test_ex_guardian", "we_test_ex_bless", "we_test_ex_recipe", "we_test_ex_state")
 EXPORTS += ("we_inn_roster","we_lg_tick","we_lg_draw","we_lg_adjust","we_lg_reset","we_remnant_tick","we_remnant_position","we_roster_post")
-EXPORTS += ("we_command_setup", "we_command_draw", "we_siege_arrive")
+EXPORTS += ("we_war_room","we_command_setup", "we_command_draw", "we_siege_arrive")
 KINDS = {name: index for index, name in enumerate(("trade", "delivery", "visit", "battle", "hire", "collection", "chain", "festival"))}
 ROLE_INDICES = {name: index+1 for index, name in enumerate(TARGET_ROLES)}
 ROLE_MASKS = {name: 1 << index for index, name in enumerate(TARGET_ROLES)}
@@ -285,6 +285,7 @@ def emit(put, asm, address, patch, journal, build_dir=None, read=None):
         (ROOT/"shipping_art.c").read_text(encoding="utf-8"),
         (ROOT/"ship_field.c").read_text(encoding="utf-8"),
         (ROOT/"port_ui.c").read_text(encoding="utf-8"),
+        (ROOT/"war_room.c").read_text(encoding="utf-8"),
         EXPEDITION_SOURCE,
     )))
     (build/"expedition_catalog_generated.h").write_text(generate_catalog_header(c_string),encoding="ascii")
@@ -292,9 +293,8 @@ def emit(put, asm, address, patch, journal, build_dir=None, read=None):
     (build/"expedition_storage.h").write_bytes((ROOT/"expedition_storage.h").read_bytes())
     from trade_icons import header as goods_header
     (build/"trade_icons.h").write_text(goods_header(),encoding="ascii")
-    from command_icons import header as icon_header
-    (build/"command_icons.h").write_text(icon_header(),encoding="ascii")
     (build/"ship_rows.h").write_bytes((ROOT.parent/"hd/ship_rows.h").read_bytes())
+    (build/"ui_rows.h").write_bytes((ROOT/"hd/ui_rows.h").read_bytes())
     (build/"sea_routes.h").write_text(__import__("sea_routes").header(),encoding="ascii")
     (build/"imperial_map.h").write_text(__import__("imperial_map").header(),encoding="ascii")
     header_path = build/"world_event_generated.h"

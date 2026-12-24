@@ -132,7 +132,7 @@ static void field_people(u32 parent,u32 t){
         const char *actions[]={"돌아가기",held?"이곳의 군단을 골라 출발":"상납금 조건","상납금 조건"};
         int choice=scene_select(parent,ART_GARRISON,actions,held&&hq?3:2);
         if(hq&&choice==(held?2:1)){
-            scene_say(parent,ART_GARRISON,"본거지 상납금","점령 후 아군 군단을 남기세요. 월 15만 겔더, 1월과 7월은 30만 겔더입니다. 철수하면 상납이 끊깁니다.");
+            scene_say(parent,ART_GARRISON,"본거지 상납금","점령 후 아군 군단을 남기세요. 월 15만 겔더, 1월과 7월은 30만 겔더입니다. 군단을 빼도 수비대나 종전 협약 수비가 있으면 계속 받습니다.");
         }
         if(held&&choice==1){
             u32 a=choose_army(parent,t,-1);
@@ -239,6 +239,13 @@ static int field_destination(u32 parent,int id,int military){
     }
 }
 static int field_city(u32 parent,int id){return field_destination(parent,id,0);}
+static int field_troops(u32 parent){
+    const char *sides[]={"아군 주둔 도시","타 세력 주둔 도시","뒤로"};
+    int side=scene_select(parent,ART_GARRISON,sides,3);
+    if(side<0||side>1)return 0;
+    int id=field_pick_city(parent,side?FIELD_OTHER:FIELD_FRIENDLY);
+    return id&&field_city(parent,id);
+}
 static void field_notebook(u32 parent){
     for(;;){
         int on_map=V(parent)==0x461954&&V(parent+0x38);
@@ -248,12 +255,7 @@ static void field_notebook(u32 parent){
         if(choice==4&&on_map){if(field_ships(parent))return;continue;}
         if(choice<0||choice>=4)return;
         int filter=filters[choice];
-        if(filter==FIELD_FRIENDLY){
-            const char *sides[]={"아군 주둔 도시","타 세력 주둔 도시","뒤로"};
-            int side=scene_select(parent,ART_GARRISON,sides,3);
-            if(side<0||side>1)continue;
-            if(side==1)filter=FIELD_OTHER;
-        }
+        if(filter==FIELD_FRIENDLY){if(field_troops(parent))return;continue;}
         int id=field_pick_city(parent,filter);
         if(id&&field_city(parent,id))return;
     }
@@ -271,7 +273,7 @@ static void guide_quests(u32 parent){
         opts[count]=rows[count];count++;
     }
     if(!count){
-        message(parent,"새 의뢰는 시간이 지나면 도착합니다. 본편 조건은 F8 첫 항목에서 확인하세요.");
+        message(parent,"새 의뢰는 시간이 지나면 도착합니다. 본편 조건은 F8 본편 사건(E)에서 확인하세요.");
     }
     opts[count]="수송·탈환 목표 도시 찾기";
     opts[count+1]="닫기";
@@ -322,7 +324,7 @@ static void guide_nation(u32 parent,EXRuntime *rt){
     int pick=scene_select(parent,ART_GARRISON,actions,here?3:2);
     if(pick==0)field_destination(parent,target,1);
     if(pick==2&&here){
-        if(rank==3)district_office(parent,s);
+        if(rank==3)district_guard(parent,s,target,-1);
         else national_council(parent,rt,next);
     }
 }
@@ -392,7 +394,7 @@ static void guide_empire(u32 parent,EXRuntime *rt,int held,u32 mask){
         return;
     }
     if(k==2){
-        if(!ui_town(parent)){message(parent,"도시 화면에서 F8의 다음 목표를 열어 회의를 진행하세요.");return;}
+        if(!ui_town(parent)){message(parent,"도시 화면에서 F8 제국 목표(6)를 열어 회의를 진행하세요.");return;}
         dominion_menu(parent,s);return;
     }
     if(k!=0)return;
@@ -454,7 +456,7 @@ static void guide_tools(u32 parent,EXRuntime *rt){
         return;
     }
     if(!town(1)||ui_town(parent)!=town(1)){
-        message(parent,"포룸 도시 화면에서 F8의 다음 목표를 열면 바로 실행할 수 있습니다.");
+        message(parent,"포룸 도시 화면에서 F8 연구·강화(9)를 열면 바로 실행할 수 있습니다.");
         field_city(parent,1);return;
     }
     if(k==1)military_school(parent,&rt->save);
@@ -473,8 +475,8 @@ static void field_guide(u32 parent){
         u32 *c=card(i);
         if(!c||ID(c)>=WORLD_EVENT_COUNT)continue;
         if(STATUS(c)==3)ready++;
-        if(STATUS(c)==2)progressing++;
-        if(STATUS(c)==1)offers++;
+        if(STATUS(c)==2||(STATUS(c)==1&&(c[7]&ON_SITE)))progressing++;
+        else if(STATUS(c)==1)offers++;
     }
     char quest[72],realm[72],jail[72];
     if(ready)FMT(quest,"의뢰 보상 정산 %d건",ready);

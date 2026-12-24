@@ -12,7 +12,7 @@ ZIG = ROOT/'tools/zig/zig-x86_64-windows-0.17.1/zig.exe'
 if not ZIG.is_file():
     ZIG = ROOT/'tools/python-deps-v093/ziglang/zig.exe'
 REWORK_START = 0x53b000
-REWORK_END = REWORK_START+0xb5000
+REWORK_END = REWORK_START+0xcd000
 IMAGE_BASE_ALIGNMENT = 0x10000
 
 

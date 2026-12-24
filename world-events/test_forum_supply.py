@@ -67,7 +67,7 @@ before=snapshot(u)
 for choice in ((-1,),(2,),(0,1),(1,-1)):
     menus=office(u,*choice)
     assert '조합 기체 납품' in menus[1][4]
-    assert menus[2][:2]==[f'전차 포룸1호 / {PRICE}겔더',f'항공기 포룸2호 / {PRICE}겔더']
+    assert menus[2][:2]==[f'전차 포룸1호 / {PRICE:,}겔더',f'항공기 포룸2호 / {PRICE:,}겔더']
     assert snapshot(u)==before
 w(u,PARENT+0x50,tp(2))
 u.data['answers']=[0,4]
@@ -108,7 +108,7 @@ w(u,WORKSHOP+0x26c+4*32,units[-1])
 before=snapshot(u)
 assert len(office(u))==2 and snapshot(u)==before
 w(u,WORKSHOP+0x250+4*32,0)
-assert office(u,-1)[2]==[f'항공기 포룸10호 / {PRICE}겔더','닫기']
+assert office(u,-1)[2]==[f'항공기 포룸10호 / {PRICE:,}겔더','닫기']
 w(u,HOME+0x50a68,9)
 before=snapshot(u)
 assert len(office(u))==2 and snapshot(u)==before
@@ -117,7 +117,7 @@ print('PASS stock, unfinished, deployed, crewed, damaged, repair queue, bad mode
 u,units=stock(5)
 w(u,units[-1]+4,r(u,units[3]+4))  # Two instances of one design.
 before=snapshot(u)
-assert office(u,3,1)[3]==[f'항공기 포룸4호 / {PRICE}겔더','닫기'] and snapshot(u)==before
+assert office(u,3,1)[3]==[f'항공기 포룸4호 / {PRICE:,}겔더','닫기'] and snapshot(u)==before
 w(u,CASH[0],2000000000-PRICE)
 office(u,3,0,0)
 assert u.frees==[units[3],NODES+48] and r(u,CASH[0])==2000000000

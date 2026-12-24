@@ -184,8 +184,8 @@ static void ship_action(EXSave *s,Vessel *v,int action,char *text){
     if(action&&exp_random(s)%100<40)hurt=0;
     if(hit>=(int)v->event){
         u32 reward=5000+ship_units(v)*500;
-        bank_reward(s,reward);ship_resume(v,0);
-        FMT(text,"해적 격퇴! 현상금 %d겔더를 받았습니다. 항해를 계속합니다.",reward);return;
+        int paid=bank_reward(s,reward);ship_resume(v,0);
+        FMT(text,paid?"해적 격퇴! 현상금 %d겔더를 받았습니다. 항해를 계속합니다.":"해적 격퇴! 금고가 가득 차 현상금 %d겔더는 미수금으로 보관합니다. 자금을 쓰면 지급합니다.",reward);return;
     }
     v->event-=hit;ship_wear(v,hurt);
     if(v->hp<=1){

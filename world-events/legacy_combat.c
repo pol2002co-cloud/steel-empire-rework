@@ -77,7 +77,7 @@ static int lg_blade(u32 a){
 static int lg_machine(u32 a){return V(a)==0x463268||V(a)==0x463298;}
 static int lg_boss(EXRuntime *rt,u32 b,u32 a){
  const EXSave *s=&rt->save;
- return rt->raid_battle&&!rt->siege_front&&!rt->siege_native&&s->raid_kind>=3&&s->raid_kind<=6&&!s->war&&
+ return rt->raid_battle&&!rt->siege_front&&s->raid_kind>=3&&s->raid_kind<=6&&!s->war&&!s->band_fight&&
         !s->convoy_battle&&!s->roaming_battle&&!s->defense_battle&&s->east_stage!=3&&a==V(b+0x204);
 }
 static u32 lg_fps(void){u32 fps=V(0x48d380);return fps&&fps<=240?fps:30;}

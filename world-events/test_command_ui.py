@@ -37,6 +37,7 @@ MENUS = {
     17: ("추천 판매처", ["렛샴 / 매각 22000 · 차익 12500","브레이스 / 매각 20700 · 차익 11200","카라돈 / 매각 18700 · 차익 9200","직접 선택 / 비단 · 원가 9500","닫기"]),
     18: ("공성", ["본거지 1단계 외곽 Lv35","제1군단 / 0단계 돌파 · 후퇴해도 유지","정비 후 재도전"]),
     19: ("수도 공략", ["미디어웨이브 / 라이트웨이브 수비 0/1","칸지스 / 성문 돌파 1/3","사미드힐 / 최종 수비대 2/3","다음 국가 1/4","닫기"]),
+    21: ("도시 찾기", ["국제은행 ~ 벨키카","보노니아 ~ 악티움","안제로스 ~ 카란토","카르타고 ~ 화이트저스용병단","뒤로"]),
     0: ("이동 명령", ["이 군단을 이동", "취소"]),
 }
 
@@ -149,11 +150,25 @@ def check_hits(u, count):
         return call(u, 0x413b70, POINT, this=SEL)
 
     assert hit(63, 244) == 0 and hit(64, 244) == SEL
-    if r(u,button(0)+0x38):
+    if r(u,button(0)+0x38) and r(u,SEL+0x40)!=21:
         w(u,SEL+0x28,1)
         w(u,KEYBOARD+0x404+27*4,1)
         call(u,r(u,r(u,SEL)+8),this=SEL)
         assert r(u,SEL+0x2c)==0xffffffff and not r(u,SEL+0x28)
+    else:
+        # An unnumbered dialog leaves by its own exit row, or ignores Esc.
+        words = ("닫기", "취소", "뒤로", "나중에", "보류", "돌아가기")
+        rows = [bytes(u.mem_read(LABELS+256*i, 200)).split(b"\0")[0].decode("cp949") for i in range(count)]
+        leave = [i for i, row in enumerate(rows) if row.startswith(words)]
+        w(u, SEL+0x28, 1)
+        w(u, SEL+0x2c, 77)
+        w(u, KEYBOARD+0x404+27*4, 1)
+        call(u, r(u, r(u, SEL)+8), this=SEL)
+        if leave and r(u, SEL+0x40) in (0, 21):
+            assert (r(u, SEL+0x2c), r(u, SEL+0x28)) == (leave[-1], 0), rows
+        else:
+            assert (r(u, SEL+0x2c), r(u, SEL+0x28)) == (77, 1), rows
+        w(u, KEYBOARD+0x404+27*4, 0)
     for i in range(count):
         x, y, width, height = box(i)
         assert hit(x, y) == hit(x+width-1, y+height-1) == button(i)
@@ -203,7 +218,7 @@ def main(preview=None, title=None):
     u = fixture()
     jump = int(manifest["event_journal"]["command_setup_cell"], 16)
     assert r(u, jump) == int(EXPORTS["we_command_setup"], 16)
-    scenes = {1:122, 2:122, 3:121, 4:60, 5:120, 6:121, 9:80, 10:122, 13:80, 14:80, 15:124, 16:15, 17:26, 18:60, 19:80, 0:26}
+    scenes = {1:122, 2:122, 3:121, 4:60, 5:120, 6:121, 9:80, 10:122, 13:80, 14:80, 15:124, 16:15, 17:26, 18:60, 19:80, 21:26, 0:26}
 
     def draw(name=None):
         u.mem_write(BITS, background)

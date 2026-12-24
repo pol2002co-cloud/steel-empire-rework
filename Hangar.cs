@@ -128,12 +128,12 @@ internal sealed partial class UpdateLauncher {
  static readonly string[] planes={"sun","moon","iron"};
  static readonly string[] captions={"천둥매","밤까마귀","철왕"};
  static readonly string[] newsArt={"crown","shop","team","study","guards","medal"};
- static readonly string[] newsTitle={"F8 도시별 수비 기록","F7 항만과 해상 교역","F6 인사와 관심 인물","전승 전술과 특성 12종","용병단 잔당의 급습","개발자 커피"};
- static readonly string[] newsText={"최근 두 차례의 방어 결과와 탈환 조건을 확인하세요.","선박을 건조하고 월드맵에서 항해를 지켜보세요.","후보 카드에 별을 붙여 관심 인물을 먼저 찾으세요."};
+ static readonly string[] newsTitle={"F8 지휘 상황판","F7 항만과 해상 교역","F6 인사와 관심 인물","전승 전술과 특성 12종","용병단 잔당의 급습","개발자 커피"};
+ static readonly string[] newsText={"급한 할 일과 주요 기능을 한 화면에서 여세요.","선박을 건조하고 월드맵에서 항해를 지켜보세요.","후보 카드에 별을 붙여 관심 인물을 먼저 찾으세요."};
  static readonly string[] versions={UpdatePackage.CurrentVersion,UpdatePackage.CurrentVersion,UpdatePackage.CurrentVersion,UpdatePackage.CurrentVersion,UpdatePackage.CurrentVersion,"0.29.1"};
  static readonly string[][] story={
-  new[]{"수도 공략에서 지도를 열고 도시나 본거지를 선택하세요.","수비 기록을 누르면 최근 두 차례의 방어 결과가 보입니다.","함락된 곳은 기록을 눌러 탈환 조건을 확인하세요.","F8 › 다음 목표 › 제국 통치 › 수도 공략 › 수비 기록"},
-  new[]{"항만·조선소에서 선박을 건조하고 항로를 미리 보세요.","화물선은 108개, 확장 선창을 달면 132개를 싣습니다.","출항 후 교역소를 닫으면 배가 바닷길을 따라갑니다.","월드맵 F8 › 3 › 1 › 5 내 선박 찾기 › 호선 선택"},
+  new[]{"기한이 있는 일부터 세 줄로 보여 줍니다. 누르면 바로 열립니다.","버튼에 마우스를 올리면 설명이 나옵니다. H는 조작 안내입니다.","제국 침공은 기한 안에 막지 못하면 도시를 빼앗깁니다.","F8 › 4 작전 지도 › 수도 공략 · 수비 기록"},
+  new[]{"항만·조선소에서 선박을 건조하고 항로를 미리 보세요.","화물선은 108개, 확장 선창을 달면 132개를 싣습니다.","출항 후 교역소를 닫으면 배가 바닷길을 따라갑니다.","월드맵 F8 › 3 선박 찾기 › 호선 선택"},
   new[]{"후보 카드의 별을 클릭하거나 표시된 번호 키를 누르세요.","임명과 영입 명단에서 관심 인물을 먼저 볼 수 있습니다.","이름이 같으면 카드 오른쪽의 인물 번호로 구분하세요.","포룸 F6 › 인사 또는 F7 › 전승 › 지휘관 영입"},
   new[]{"전승한 대원에게 액티브와 패시브를 하나씩 장착하세요.","군단장으로 임명하면 전투마다 새 전술을 한 번 쓸 수 있습니다.","전투 중 T로 효과를 보고 다시 T로 확정하세요. X는 취소입니다.","포룸 F7  ›  전승 / 레이드 / 영입  ›  전승 훈련  ›  전승 전술"},
   new[]{"본거지를 잃은 용병단의 잔당이 주변 도시를 노립니다.","약탈 뒤 옛 본거지를 급습하므로 수비대를 미리 보강하세요.","전투군단을 잔당 가까이 보내거나 목표 도시에서 출격하세요.","제국 작전 지도  ›  잔당 추적 · 본거지 급습"},

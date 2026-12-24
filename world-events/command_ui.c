@@ -1,10 +1,10 @@
 /* The mod's private selector has a small private tail. Stock screens, original story
    prompts and shop controls keep their own vtables and native input. */
-#include "command_icons.h"
+#include "ui_rows.h"
 typedef void (TC *CmdRect)(u32,int,int,int,int);
 typedef void (TC *CmdTick)(u32);
 enum { GENERIC, NOTEBOOK, GOALS, MANAGEMENT, HEADQUARTERS, FORUM_DESK,
-       HEAD_OFFICE, FIELD_TOOLS, EXPLORE, EMPIRE, LIBERATION, CITY_DESK, CONTRACTS, RULE, REALM, EXCHANGE, PRICES, OFFERS, SIEGE, CAPITALS, ROSTER };
+       HEAD_OFFICE, FIELD_TOOLS, EXPLORE, EMPIRE, LIBERATION, CITY_DESK, CONTRACTS, RULE, REALM, EXCHANGE, PRICES, OFFERS, SIEGE, CAPITALS, ROSTER, LISTS };
 typedef struct {
     const u32 *actors;int count,army;const char *title;
     EXSave *save;int star_down,changed;
@@ -13,9 +13,9 @@ static void roster_setup(u32,RosterView *,const u32 *);
 static int roster_key(u32,u32);
 
 static const char *const cmd_titles[]={
-    "명령 선택","F8   작전 수첩","작전 수첩   /   다음 목표","군단 관리",
+    "명령 선택","본편과 전역 소식","지휘 상황판   /   다음 목표","군단 관리",
     "용병단 본거지","F7   포룸 업무","F6   지휘 본부",
-    "작전 수첩   /   도시와 기록","해외 파견과 유적","제국 선포 조건",
+    "지휘 상황판   /   도시와 기록","해외 파견과 유적","제국 선포 조건",
     "본거지 공략   /   해방할 도시","F7   현지 업무","전역 의뢰","제국 통치",
     "영지와 통치","교역소   /   지역 시장","상품 시세   /   한 개당 겔더",
     "추천 판매처   /   현재 시세","공성 작전","수도 공략   /   영주와 수비대"
@@ -55,6 +55,9 @@ static int cmd_menu(const char **row,int n){
     if(n>=2&&cmd_starts(row[n-2],"직접 선택 /")&&cmd_starts(row[n-1],"닫기"))return OFFERS;
     if(n==3&&cmd_find(row[0],"단계 ")&&cmd_find(row[0],"Lv"))return SIEGE;
     if(n>=3&&cmd_starts(row[n-2],"다음 국가 ")&&cmd_starts(row[n-1],"닫기"))return CAPITALS;
+    if(n==5&&cmd_starts(row[3],"다음 페이지")&&cmd_starts(row[4],"닫기 - 게임으로"))return LISTS;
+    /* Only place, ship and garrison finders end with a bare "뒤로". */
+    if(n>=2&&cmd_starts(row[n-1],"뒤로")&&!row[n-1][4])return LISTS;
     return GENERIC;
 }
 static int cmd_icon(int page,int i,const char *text){
@@ -88,7 +91,7 @@ static int cmd_icon(int page,int i,const char *text){
         return page==PRICES?PIC_GOLD:PIC_SHIP;
     }
     if(page==LIBERATION&&cmd_starts(text,"본거지 목록"))return PIC_BACK;
-    if(page && page!=HEADQUARTERS && page!=LIBERATION)return icons[page][i];
+    if(page && page!=HEADQUARTERS && page!=LIBERATION && page!=LISTS)return icons[page][i];
     static const struct {const char *word; unsigned char pic;} words[]={
         {"[점령]",PIC_OK},{"[공격 가능]",PIC_BATTLE},{"[해방 필요",PIC_LOCK},
         {"닫기",PIC_BACK},{"취소",PIC_BACK},{"보류",PIC_BACK},{"뒤로",PIC_BACK},
@@ -102,11 +105,28 @@ static int cmd_icon(int page,int i,const char *text){
     for(unsigned k=0;k<sizeof(words)/sizeof(*words);k++)if(cmd_find(text,words[k].word))return words[k].pic;
     return PIC_COMPASS;
 }
+/* Row that leaves an unnumbered dialog. -1 when none says so plainly. */
+static int cmd_exit(u32 dialog){
+    static const char *const words[]={"닫기","취소","뒤로","나중에","보류","돌아가기"};
+    u32 head=V(dialog+0x34),node=head?V(head):0;
+    int found=-1;
+    for(int i=0;node&&node!=head&&i<5;i++,node=V(node)){
+        u32 b=V(node+8);
+        if(!b||!V(b+0x34))return -1;
+        for(unsigned k=0;k<sizeof(words)/sizeof(*words);k++)if(cmd_starts((const char *)V(b+0x34),words[k]))found=i;
+    }
+    return found;
+}
 static void TC cmd_update(u32 dialog){
     u32 keys=V(0x487f3c);
     if(V(dialog+0x40)==ROSTER&&keys&&!V(0x4880e0)&&roster_key(dialog,keys))return;
-    if(V(dialog+0x40)&&V(dialog+0x40)!=SIEGE&&keys&&!V(0x4880e0)&&((T2)0x406390)(keys,27,1)){
+    int page=V(dialog+0x40);
+    if(page&&page!=SIEGE&&page!=LISTS&&keys&&!V(0x4880e0)&&((T2)0x406390)(keys,27,1)){
         V(dialog+0x2c)=(u32)-1;V(dialog+0x28)=0;return;
+    }
+    if((!page||page==LISTS)&&keys&&!V(0x4880e0)){
+        int leave=cmd_exit(dialog);
+        if(leave>=0&&((T2)0x406390)(keys,27,1)){V(dialog+0x2c)=leave;V(dialog+0x28)=0;return;}
     }
     ((CmdTick)0x413bf0)(dialog);
 }
@@ -115,12 +135,13 @@ static void TC cmd_paint(u32 dialog){we_command_draw(dialog);}
 static const u32 cmd_table[]={0x412fc0,PTR(cmd_paint),PTR(cmd_update),0x4017b0,0x413320};
 /* Use the same child list as the native paint pass at 413c20. */
 static const u32 atlas_table[5];
+static const u32 war_table[5];
 static int cmd_present(u32 parent){
     u32 head=V(parent+0x20);
     if(!head)return 0;
     for(u32 node=V(head);node&&node!=head;node=V(node)){
         u32 child=V(node+8);
-        if(child&&(V(child)==PTR(cmd_table)||V(child)==PTR(atlas_table)||V(child)==PTR(exchange_table)))return 1;
+        if(child&&(V(child)==PTR(cmd_table)||V(child)==PTR(atlas_table)||V(child)==PTR(exchange_table)||V(child)==PTR(war_table)))return 1;
     }
     return 0;
 }
@@ -142,7 +163,10 @@ EXPORT void SC we_command_setup(u32 dialog){
     if(view&&view->count==(int)count){roster_setup(dialog,view,b);return;}
     int page=cmd_menu(row,count);
     V(dialog+0x40)=page;
-    const char *title=cmd_titles[page];
+    const char *title=cmd_titles[page==LISTS?GENERIC:page];
+    if(page==LISTS)title=cmd_starts(row[count-1],"닫기")?"본편 사건":
+        cmd_starts(row[0],"아군 주둔")?"주둔군 찾기":cmd_starts(row[0],"군단/지휘관")?"주둔군과 지휘관":
+        cmd_find(row[0],"호선 /")?"내 선박 찾기":"도시 찾기";
     if(!page){
         if(cmd_starts(row[0],"이 군단을 이동"))title="이동 명령 확인";
         else if(cmd_starts(row[0],"주둔군/"))title="도시 정보와 군단 이동";
@@ -173,7 +197,7 @@ EXPORT void SC we_command_setup(u32 dialog){
     }
     ((CmdRect)0x413700)(dialog,64,244-wings,512,51+33*count+wings);
     u32 keys=V(0x487f3c);
-    if(page&&page!=SIEGE&&keys)((T2)0x406390)(keys,27,1);
+    if(page!=SIEGE&&keys)((T2)0x406390)(keys,27,1);
     for(unsigned i=0;i<count;i++){
         ((CmdRect)0x413700)(b[i],12,30+33*i+wings,488,32);
         if(page&&page!=SIEGE&&keys){
@@ -218,6 +242,11 @@ static void cmd_sprite(CmdPanel *p,int x,int y,int icon){
     const unsigned char *src=cmd_icons[icon];
     for(int j=0;j<20;j++)for(int k=0;k<20;k++){
         int ink=src[20*j+k];if(ink)cmd_box(p,x+k,y+j,1,1,ink);
+    }
+}
+static void cmd_art(CmdPanel *p,int x,int y,int w,int h,const unsigned char *src){
+    for(int j=0;j<h;j++)for(int k=0;k<w;k++){
+        int ink=src[w*j+k];if(ink)cmd_box(p,x+k,y+j,1,1,ink);
     }
 }
 static void cmd_caption(CmdPanel *p,int x,int y,const char *text,int hot){
@@ -342,7 +371,7 @@ static void cmd_status(CmdPanel *p,const unsigned char *state,u32 market){
 static void roster_draw(CmdPanel *,RosterView *,u32);
 EXPORT void SC we_command_draw(u32 dialog){
     u32 s=V(dialog+0x14),head=V(dialog+0x34),n=V(dialog+0x38),page=V(dialog+0x40);
-    if(!s||!head||!n||n>5||page>ROSTER)return;
+    if(!s||!head||!n||n>5||page>LISTS)return;
     const char *title=(const char *)V(dialog+0x3c);
     int height=51+33*n;
     ((HudSurface)0x403a70)(s);
@@ -366,7 +395,7 @@ EXPORT void SC we_command_draw(u32 dialog){
         if(page&&page!=SIEGE){
             char keys[]="1 - 5  선택     Esc  닫기";keys[4]='0'+n;
             cmd_text(p,488-cmd_length(keys)*6,9,keys,32,208);
-        }
+        }else if(!page&&cmd_exit(dialog)>=0)cmd_text(p,434,9,"Esc  닫기",9,208);
         u32 node=V(head);int hover=-1;
         for(unsigned i=0;i<n&&node&&node!=head;i++,node=V(node)){
             u32 button=V(node+8);if(!button||!V(button+0x34))continue;

@@ -99,12 +99,15 @@ static int atlas_hit(Atlas *a,int x,int y){
         if(dx*dx+dy*dy<range){nearest=id;range=dx*dx+dy*dy;}
     }
     if(a->id&&a->tab!=AT_CITY){
+        /* A click on the drawn marker belongs to that marker. */
+        int mx=nearest?x-atlas_x(nearest):99,my=nearest?y-atlas_y(nearest):99,half=a->tab==AT_CAP?7:4;
+        int inside=mx>=-half&&mx<=half&&my>=-half&&my<=half;
         int f=raid_faction(a->id);
         int count=f>=0?a->need[f]:1;
         for(int k=0;k<count;k++){
             int id=f>=0?a->blockers[f][k]:realms[atlas_capital(a->id)].goal;
             int dx=x-atlas_x(id),dy=y-atlas_y(id),d=dx*dx+dy*dy;
-            if(id>=2&&a->status[id]&&d<=64&&d<range)return AT_DISTRICT+id;
+            if(id>=2&&a->status[id]&&d<=64&&d<range&&(!inside||(dx>=-3&&dx<=3&&dy>=-3&&dy<=3)))return AT_DISTRICT+id;
         }
     }
     return nearest?nearest+AT_MARK:0;

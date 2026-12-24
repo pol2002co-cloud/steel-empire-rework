@@ -29,7 +29,7 @@ checks+=1
 
 REGS=(UC_X86_REG_EAX,UC_X86_REG_EBX,UC_X86_REG_ECX,UC_X86_REG_EDX,UC_X86_REG_ESI,UC_X86_REG_EDI,UC_X86_REG_EBP)
 for flags in (0x202,0x246,0xa97):
- u=Uc(UC_ARCH_X86,UC_MODE_32);u.mem_map(0x400000,0x240000);u.mem_write(0x400000,current_image);u.mem_map(0x1000000,0x400000)
+ u=Uc(UC_ARCH_X86,UC_MODE_32);u.mem_map(0x400000,0x260000);u.mem_write(0x400000,current_image);u.mem_map(0x1000000,0x400000)
  for i,reg in enumerate(REGS):u.reg_write(reg,0x123400+i)
  u.reg_write(UC_X86_REG_ECX,0x1000000)
  u.reg_write(UC_X86_REG_EFLAGS,flags);u.reg_write(UC_X86_REG_ESP,STACK)
@@ -52,7 +52,7 @@ for flags in (0x202,0x246,0xa97):
  checks+=1
 
 # Failed native load must not allocate/reset or read any file/property state.
-u=Uc(UC_ARCH_X86,UC_MODE_32);u.mem_map(0x400000,0x240000);u.mem_write(0x400000,current_image);u.mem_map(0x1000000,0x400000)
+u=Uc(UC_ARCH_X86,UC_MODE_32);u.mem_map(0x400000,0x260000);u.mem_write(0x400000,current_image);u.mem_map(0x1000000,0x400000)
 for address,value in ((0x476fe8,0x123456),(0x48c3d8,0x1000000),(0x460060,0x5fc000),(0x460100,0x5fc020)):
  u.mem_write(address,struct.pack('<I',value))
 u.mem_write(0x1010000,b'\xcc'*512)
@@ -65,7 +65,7 @@ assert u.reg_read(UC_X86_REG_EIP)==0x5ff000 and u.reg_read(UC_X86_REG_ESP)==STAC
 assert bytes(u.mem_read(0x1010000,512))==b'\xcc'*512;checks+=1
 
 # Actual reset C export owns only its property and never dereferences freed World.
-u=Uc(UC_ARCH_X86,UC_MODE_32);u.mem_map(0x400000,0x240000);u.mem_write(0x400000,current_image);u.mem_map(0x1000000,0x400000)
+u=Uc(UC_ARCH_X86,UC_MODE_32);u.mem_map(0x400000,0x260000);u.mem_write(0x400000,current_image);u.mem_map(0x1000000,0x400000)
 for address,value in ((0x476fe8,0x123456),(0x48c3d8,0xdeadbeef),(0x460060,0x5fc000),(0x460100,0x5fc020)):
  u.mem_write(address,struct.pack('<I',value))
 apis={name:0x5fd000+i*32 for i,name in enumerate(('GetPropA','SetPropA','RemovePropA','PostMessageA','GetTickCount'))}

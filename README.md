@@ -1,10 +1,28 @@
-﻿# 강철제국 리워크 v0.41.1 · HD 선박과 수도 방문
+﻿# 강철제국 리워크 v0.43.0 · 새 지휘 상황판
 
 [최신 릴리스](https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest) · [버그 제보](https://github.com/pol2002co-cloud/steel-empire-rework/issues) · [항해 가이드](docs/harbor.md)
 
-이 문서는 v0.41.1 소스 기준입니다. 배포 시점에 따라 [최신 릴리스](https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest)의 버전이 다를 수 있습니다. 해상 교역은 v0.40.0 이상에 포함됩니다.
+이 문서는 v0.43.0 소스 기준입니다. 배포 시점에 따라 [최신 릴리스](https://github.com/pol2002co-cloud/steel-empire-rework/releases/latest)의 버전이 다를 수 있습니다. 해상 교역은 v0.40.0 이상에 포함됩니다.
 
-원본 게임을 보유한 분은 릴리스 목록에서 원하는 버전의 **PatchOnly.zip**을 받으세요. 압축을 모두 풀고 게임과 런처를 종료한 뒤 `Install-Patch.cmd`를 실행합니다. 자동 업데이트를 지원하는 기존 런처에서는 **업데이트 확인**을 누르세요.
+### 어떤 파일을 받을까요?
+
+| | HD 버전 | 일반 버전 |
+|---|---|---|
+| 파일 | `SteelEmpire-Rework-v0.43.0-HD.zip` | `SteelEmpire-Rework-v0.43.0-PatchOnly.zip` |
+| 그림 | HD 원화까지 한 번에 설치 | 원래 해상도. 나중에 런처에서 HD 원화 추가 가능 |
+| 실행 | `Install-HD.cmd` | `Install-Patch.cmd` |
+
+게임 내용은 같습니다. 두 버전 모두 원본 게임이 필요합니다. 압축을 모두 풀고 게임과 런처를 종료한 뒤 실행하세요. 이미 하고 있다면 런처에서 **업데이트 확인**을 누르세요.
+
+### v0.43.0에서 바뀐 것
+
+- F8 지휘 상황판에서 자금·철·석유, 할 일, 네 가지 업무를 한 화면에 봅니다. 기한이 있는 도시 방어가 먼저 나옵니다.
+- 버튼에 마우스를 올리면 설명이 나오고, 확인 창과 전체 화면을 Esc로 닫습니다.
+- 상황판 배너, 업무 아이콘, 교역품, 무기와 보급품 그림 120장을 새로 그렸습니다.
+- 뒤쪽이 잘린 저장 파일을 불러오면 경고합니다.
+- 안내 글의 깨진 글자, 정산 전에 멈추던 의뢰, 항만 확인 창과 작전 지도의 잘못된 선택을 고쳤습니다.
+
+![새 지휘 상황판](docs/command-board.png)
 
 ### 수도에 방문하거나 공성을 시작하려면
 

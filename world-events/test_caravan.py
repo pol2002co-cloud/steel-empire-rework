@@ -197,7 +197,7 @@ for dest,foe,rate,loss,bounty in ((8,'산적',5,40,3500),(25,'해적',8,65,6000)
         assert f'{loss-15*escort}%' in escape
         assert r(u,CASH[0])==start-(rate-2*escort)*500
         assert goods(u,s)==(500,5,1)
-        if escort:assert str(bounty) in fight
+        if escort:assert f"{bounty:,}" in fight
         for roll, remaining in ((loss-15*escort-1,4),(loss-15*escort,5)):
             u,s=depart(seed=3,target=dest,civilian=True)
             if escort:field(u,2,dest,22)
@@ -217,7 +217,7 @@ for dest,foe,rate,loss,bounty in ((8,'산적',5,40,3500),(25,'해적',8,65,6000)
     assert save(u)
     load(u)
     invoke(u,'we_tick',PARENT)
-    assert pump_ex(u) and f'현상금 {bounty}겔더' in u.data['texts'][-1][1]
+    assert pump_ex(u) and f'현상금 {bounty:,}겔더' in u.data['texts'][-1][1]
     assert save(u)
     load(u)
     invoke(u,'we_tick',PARENT)
@@ -237,7 +237,7 @@ u,s=depart(seed=3,target=7,quantity=18)
 u.mem_write(s+HOLD+4+23*4,struct.pack('<HBB',12000,18,1))
 w(u,CASH[0],2000000000)
 choose(u,s,0)
-assert '현상금 100000' in u.data['selections'][0][0]
+assert '현상금 100,000' in u.data['selections'][0][0]
 w(u,G+81*4,3)
 invoke(u,'we_tick',PARENT)
 assert r(u,CASH[0])==2000000000 and r(u,s+484)==100000
