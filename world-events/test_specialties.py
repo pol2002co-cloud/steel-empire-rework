@@ -85,25 +85,25 @@ for city in (25, 26, 27):
     paid = (before-r(u, CASH[0]))//100
     assert paid > 0 and lot(city-4) == (paid, 5, city)
     costs.append(paid)
-assert '도시1 /' in offers[0] and '73700' in offers[0], offers
+assert '도시1 /' in offers[0] and '65600' in offers[0], offers
 trade(3, 0, 2, 0, 1)
-assert any('서훈식' in text and '10일 남음' in text and f'{(737*5-costs[2])*100:,}' in text
+assert any('서훈식' in text and '10일 남음' in text and f'{(656*5-costs[2])*100:,}' in text
            for _, text in u.data['texts']), u.data['texts']
 visit(1)
 assert on_sale() == ['포도주', '양모']
-# Forum accepts medals for a ceremony through day 69. Base rates 147%, 160%
-# and 162% yield these bids only with a 35-point bonus on the first two days.
-for day, expected in ((60, 73700), (69, 78900), (70, 65600)):
+# Forum accepts medals for a ceremony through day 69. Base rates 127%, 140%
+# and 142% yield these bids only with a 35-point bonus on the first two days.
+for day, expected in ((60, 65600), (69, 70800), (70, 57500)):
     w(u, HOURS, day*24)
     stock = trade(1, -1)[1]
     assert int(re.search(r'매각 ([\d,]+)', stock[2])[1].replace(',', '')) == expected, stock
 
 before = r(u, CASH[0])
 trade(1, 2, 1, 0)
-assert r(u, CASH[0])-before == 5*65600 and lot(23) == (0, 0, 0)
+assert r(u, CASH[0])-before == 5*57500 and lot(23) == (0, 0, 0)
 ledger = s+4720
 assert r(u, ledger) == 3
-assert tuple(r(u, ledger+col+23*4) for col in (4, 100, 196)) == (5, 5*656, costs[2])
+assert tuple(r(u, ledger+col+23*4) for col in (4, 100, 196)) == (5, 5*575, costs[2])
 for g in (21, 22):
     trade(1, 0, 1, 0)
     assert lot(g) == (0, 0, 0)

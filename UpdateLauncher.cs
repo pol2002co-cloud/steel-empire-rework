@@ -19,7 +19,7 @@ internal sealed class ReleaseInfo {
 
 internal static class UpdatePackage {
  public const string Repository="pol2002co-cloud/steel-empire-rework";
- public const string CurrentVersion="0.43.0";
+ public const string CurrentVersion="0.44.0";
  public const int MaxZipBytes=64*1024*1024;
  public static ReleaseInfo ParseRelease(string json) {
   var root=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json);
@@ -204,11 +204,11 @@ internal sealed partial class UpdateLauncher : Form {
  }
  internal static void EnsureHd(string folder,string temp,Action<int> progress){
   string target=Path.Combine(folder,"SteelArt.hdp");
-  if(UpdatePackage.Hash(Path.Combine(folder,"SteelEmpire.exe"))!="7c99e7413f4c7e29879e67f637ec0a088d1d719c0aa2a7a7b04bf51f9907f379" ||
-     UpdatePackage.Hash(Path.Combine(folder,"ddraw.dll"))!="dcdc2ac8634b6992b39cbb43fb977bc16eb527bbb2560c67faeac598c9321170" ||
+  if(UpdatePackage.Hash(Path.Combine(folder,"SteelEmpire.exe"))!="a755f87722b2119df869b5a8f524e113fe1b0e12880efd75471bad6079690415" ||
+     UpdatePackage.Hash(Path.Combine(folder,"ddraw.dll"))!="5d3152a4bb3726700f6ddcd6d4460c2a5ce402f6a2838a4098ad47c1568e6a6e" ||
      UpdatePackage.Hash(Path.Combine(folder,"SteelFullHD.glsl"))!="4056def12730207a36f111c30d6d1c7c0dcba9f1320e5dc011e647b96be6dff6" ||
      UpdatePackage.Hash(Path.Combine(folder,"QuestScenes.sqa"))!="0f182b9b975877a2b632992461ab432ac130955709eef54515dfdbe6ee48fabf" ||
-     UpdatePackage.Hash(Path.Combine(folder,"patch104.pak"))!="f5847fb67371c799637cf9dc07039b8884c8aae9e0ffcfb50969d8a66f8846cb")
+     UpdatePackage.Hash(Path.Combine(folder,"patch104.pak"))!="641daa146b7ab36632504fa81ab65f60bd8a3555ba18f4b35fe6dba60565e4ce")
     throw new InvalidDataException(VersionLabel+" 실행 파일과 기본 데이터가 일치하는지 확인해 주세요.");
   string present=File.Exists(target)?UpdatePackage.Hash(target):null;
   if(present==HDUpgrade.NewHash)return;
@@ -344,7 +344,7 @@ public class HD321 {
  }
  }
  }
- byte[] p=File.ReadAllBytes(Path.Combine(game,"patch104.pak")),q=File.ReadAllBytes(Path.Combine(game,"QuestScenes.sqa"));
+ byte[] p=HDUpgrade.ReadPak(Path.Combine(game,"patch104.pak")),q=File.ReadAllBytes(Path.Combine(game,"QuestScenes.sqa"));
  using(var r=new BinaryReader(File.OpenRead(pack)))
  using(var f=new BinaryWriter(File.Open(tmp,FileMode.CreateNew))){
  f.Write(r.ReadBytes(16));f.Write(pal);

@@ -95,7 +95,7 @@ static int market_baseline(const EXSave *s,u32 t,int good,u32 day){
     const Commodity *m=wares+good;
     int c=trade_region(t),city=V(t+4);
     u32 week=day/7;
-    int rate=market_producer(t,good)?67:c==m->buyer?146:89+(c*19+good*23)%24;
+    int rate=market_producer(t,good)?67:c==m->buyer?126:89+(c*19+good*23)%24;
     rate+=(int)((city*13+good*17)%15)-7;
     rate+=market_season(good,day)+market_shock(c,good,week);
     rate+=(int)((week*13+c*7+good*3+city)%15)-7;

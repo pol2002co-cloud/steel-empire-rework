@@ -48,7 +48,7 @@ def run_all(integrated, preview=None, preview_scenes=(0,)):
         record=next(x for x in group.directory.entries if x.id==number).directory.entries[0].data.struct
         return pe.get_data(record.OffsetToData,record.Size)
     extra = bytearray()
-    def addr(): return 0x600000 + len(extra)
+    def addr(): return 0x660000 + len(extra)
     def put(data):
         base = addr()
         extra.extend(data + b"\0" * (-len(data) % 16))
@@ -70,8 +70,8 @@ def run_all(integrated, preview=None, preview_scenes=(0,)):
         # Legacy packs retain geometry and scene numbering across palette revisions.
         asset=(ASSET[:12]+struct.pack('<I',file_scenes)+ASSET[16:16+file_scenes*RAW]) if file_scenes!=SCENES else ASSET
         u=Uc(UC_ARCH_X86,UC_MODE_32)
-        u.mem_map(0x400000,0x210000);u.mem_write(0x400000,image)
-        if extra: u.mem_write(0x600000,bytes(extra))
+        u.mem_map(0x400000,0x280000);u.mem_write(0x400000,image)
+        if extra: u.mem_write(0x660000,bytes(extra))
         u.mem_map(0x1000000,0x400000)
         u.mem_map(0,0x1000)  # Stock x86 exception registration in Picture open/destroy.
         pos=0;events=[];picture=[0];dialog=[0]
@@ -247,6 +247,7 @@ def run_all(integrated, preview=None, preview_scenes=(0,)):
             for y,row in enumerate(rows):
                 line=row.copy()
                 if 17<=y<189:line[16:234]=pixels[(y-17)*218:(y-16)*218]
+                if 10<=scene<=13 and 182<=y<189:line[16:234]=rows[y+7][16:234]
                 off=(37+y)*pitch+190
                 if not clip:expected[off:off+250]=line
                 elif 54<=37+y<=188:expected[off+28:off+181]=line[28:181]

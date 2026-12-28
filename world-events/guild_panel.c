@@ -68,6 +68,6 @@ static void xb_guild_ticket(Exchange *b,CmdPanel *p){
     FMT(text,"투자금 %d겔더",fee);cmd_text(p,144,189,text,52,208);
     FMT(text,"투자 후 잔액 %d겔더",(int)V(resource(0))-fee);cmd_text(p,144,211,text,52,209);
     cmd_text(p,144,233,"해당 권역에 바로 적용되며 취소할 수 없습니다.",55,208);
-    xb_button(b,p,XB_YES,143,260,161,32,"투자 확정",1);
-    xb_button(b,p,XB_NO,318,260,161,32,"취소",0);
+    xb_button(b,p,XB_YES,143,260,161,32,"투자 확정 · Enter",1);
+    xb_button(b,p,XB_NO,318,260,161,32,"취소 · Esc",0);
 }

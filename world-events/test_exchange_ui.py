@@ -43,6 +43,10 @@ def main(preview=None, extra=None):
     for i in range(1,74):
         v.mem_write(tp(i),bytes(u.mem_read(tp(i),0x100)))
     w(v,0x46019c,PRINTF)
+    # GetModuleHandle, GetProcAddress and GetTickCount for the harbour's animation clock.
+    for loc,code in ((0x15c0000,'b801000000c20400'),(0x15c0010,'b820005c01c20800'),(0x15c0020,'b8e8030000c3')):
+        v.mem_write(loc,bytes.fromhex(code))
+    w(v,0x460060,0x15c0000);w(v,0x460100,0x15c0010)
     captions=[]
     def fmt(v,pc,size,data):
         sp=v.reg_read(UC_X86_REG_ESP)
@@ -111,8 +115,16 @@ def main(preview=None, extra=None):
                 im.putpalette((ROOT/"extracted/Data.pak/steel.pal").read_bytes()[:768])
                 im.save(preview/(title+".png"))
         if x<0:
-            w(v,ui.KEYBOARD+0x404+27*4,1)
+            # (-1, _) is Escape. (-2, vk) presses a key; expecting 0 means ignored.
+            vk=27 if x==-1 else y
+            w(v,ui.KEYBOARD+0x404+vk*4,1)
             ui.call(v,r(v,vt+8),this=d)
+            assert not r(v,ui.KEYBOARD+0x404+vk*4),('key left behind',vk)
+            if not expected:
+                assert r(v,d+0x28)==1,('hidden key acted',vk,r(v,d+0x2c))
+                x,y,expected,_=script.pop(0)
+                assert x==-1
+                w(v,ui.KEYBOARD+0x404+27*4,1);ui.call(v,r(v,vt+8),this=d)
         else:
             w(v,pos,x);w(v,pos+4,y)
             w(v,pos+0x14,2);ui.call(v,r(v,vt+12),pos,this=d)

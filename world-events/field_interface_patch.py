@@ -1,7 +1,7 @@
 """Field interface, verified title options and professional facility directors."""
 import struct
 
-VERSION="0.43.0"
+VERSION="0.44.0"
 
 def emit(put,asm,address,patch,exports):
     # The stock specialist formulas compare a scalar class ID to 0x800.

@@ -5,6 +5,15 @@ using System.IO.Compression;
 // Call only after verifying the original HD pack, installed patch104.pak,
 // and delta. The caller also checks the result before replacing the pack.
 internal static class HDUpgrade {
+    // v0.44 redrew 18 pixels of one medal in patch104.pak. The HD downloads were
+    // made against the earlier bytes, so both build steps read the pack through here.
+    static readonly int[] MedalAt={1430537,1430538,1430550,1430552,1430553,1430568,1430570,1430571,1430586,1430587,1430588,1430589,1430590,1430604,1430605,1430606,1430607,1430609};
+    static readonly byte[] MedalOld={161,164,169,167,169,169,167,161,167,167,169,167,167,161,161,161,167,169};
+    internal static byte[] ReadPak(string path){
+        byte[] pak=File.ReadAllBytes(path);
+        for(int i=0;i<MedalAt.Length;i++)pak[MedalAt[i]]=MedalOld[i];
+        return pak;
+    }
     internal const int NewSize = 357862185;
     internal const string NewHash = "0111b72837929af106257725df3a5c2a07dbeef8ee17d15cd5d9c9bd6cfed79c";
     internal const int DeltaSize = 43210961;
@@ -15,7 +24,7 @@ internal static class HDUpgrade {
  internal static void Build(string oldBase, string delta, string output, string pakPath) {
         var buffer=new byte[65536];
         using(var source=File.OpenRead(oldBase))
-  using(var pak=File.OpenRead(pakPath))
+  using(Stream pak=new MemoryStream(ReadPak(pakPath)))
         using(var data=File.OpenRead(delta))
         using(var zip=new GZipStream(data,CompressionMode.Decompress))
         using(var r=new BinaryReader(zip))
@@ -27,7 +36,7 @@ internal static class HDUpgrade {
                     throw new InvalidDataException("Invalid Steel HD block.");
                 Stream input=zip;
                 if(op!=0) {
-                    input=op==1?source:pak;
+                    input=op==1?(Stream)source:pak;
                     if(count>input.Length-offset)throw new InvalidDataException("Missing Steel HD data.");
                     input.Position=offset;
                 }

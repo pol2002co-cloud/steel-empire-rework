@@ -91,7 +91,7 @@ static void xb_routes(Exchange *b,CmdPanel *p){
             cmd_text(p,323,top,text,14,risk>=50?68:risk>=25?209:32);
         }
         cmd_number(p,477,y+24,100*(r->out+r->home),209);
-        xb_button(b,p,XB_PICK+i,506,y+12,95,37,owned?"출발":"매입",1);
+        xb_button(b,p,XB_PICK+i,506,y+12,95,37,owned?"출발":"매입",owned||b->q<=xb_limit(b,1));
     }
     if(!b->routes[0].city){
         cmd_text(p,26,180,!owned&&!market_stock(b->t,g)?

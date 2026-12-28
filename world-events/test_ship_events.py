@@ -106,16 +106,16 @@ def responses(u,s,a,trade):
     assert r(u,CASH[0])==cash and cargo(u,p)==(400,5,1)
 
     place(u,p,PIRATE,80)
-    w(u,CASH[0],4499)
+    w(u,CASH[0],3299)
     choose(2)
-    assert r(u,p+20)==PIRATE and r(u,CASH[0])==4499
+    assert r(u,p+20)==PIRATE and r(u,CASH[0])==3299
     w(u,CASH[0],cash)
     choose(2,'pirate')
-    assert r(u,p+20)==SAIL and r(u,CASH[0])==cash-4500
+    assert r(u,p+20)==SAIL and r(u,CASH[0])==cash-3300
     assert save(u,0)
     load(u,0)
     tick(u,r(u,p+16))
-    assert r(u,p+20)==DOCK and r(u,CASH[0])==cash-4500
+    assert r(u,p+20)==DOCK and r(u,CASH[0])==cash-3300
 
     place(u,p,PIRATE,80)
     w(u,HOURS,START+12)
@@ -129,12 +129,12 @@ def responses(u,s,a,trade):
         before=r(u,p+32)
         choose(0)
         assert r(u,p+32)<before
-    assert r(u,p+20)==SAIL and r(u,CASH[0])==cash-4500+7500
+    assert r(u,p+20)==SAIL and r(u,CASH[0])==cash-3300+5500
     assert save(u,0)
     for _ in range(2):
         load(u,0)
         tick(u,r(u,p+16))
-        assert r(u,p+20)==DOCK and r(u,CASH[0])==cash-4500+7500
+        assert r(u,p+20)==DOCK and r(u,CASH[0])==cash-3300+5500
     assert not any(u.mem_read(s+4720,584))
 
     # A full treasury keeps the bounty owed, then pays what fits.
@@ -143,11 +143,11 @@ def responses(u,s,a,trade):
     place(u,p,PIRATE,1)
     w(u,HOURS,START+12);w(u,CASH[0],1999999000)
     choose(0)
-    assert r(u,p+20)==SAIL and r(u,CASH[0])==1999999000 and r(u,owed)==7500
+    assert r(u,p+20)==SAIL and r(u,CASH[0])==1999999000 and r(u,owed)==5500
     tick(u,START+13)
-    assert r(u,CASH[0])==2000000000 and r(u,owed)==6500
+    assert r(u,CASH[0])==2000000000 and r(u,owed)==4500
     w(u,CASH[0],cash);tick(u,START+14)
-    assert r(u,CASH[0])==cash+6500 and r(u,owed)==0
+    assert r(u,CASH[0])==cash+4500 and r(u,owed)==0
     w(u,CASH[0],cash)
 
     for lose in (False,True):

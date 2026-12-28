@@ -105,18 +105,52 @@ static int ship_field(const EXSave *s,u32 parent,u32 surface){
             if(p.l>=p.r||p.t>=p.b)return locked;
         }
         int phase=(ticks/105+3*i)&7;
-        sailing_art(&p,x,y,v->type,dx,dy,phase,ship_moving(v));
+        int underway=ship_moving(v);
+        /* The wake follows the game bearing, while wind and water use only
+           the display phase. A ship waiting out a storm has no bow spray. */
+        for(int k=0;k<7;k++){
+            int d=(k*13+phase*3)%53;
+            cmd_box(&p,x-28+d,y+13+k%4,2+k%4,1,k%2?89:91);
+        }
+        if(underway){
+            for(int side=-1;side<=1;side+=2)for(int j=0;j<6;j++){
+                int a=(j*3+phase)%17,b=3+a/3;
+                int px=x+dx*(24-a)+side*dy*b;
+                int py=y+10+dy*(8-a)+side*dx*b;
+                cmd_box(&p,px,py,2,1,a<4?208:a<9?80:86);
+            }
+        }
+        sailing_art(&p,x,y,v->type,dx,dy,phase,underway);
         /* Small ship number pennant. Red flags mark encounters, amber marks
            a mooring or a temporary delay. Keep it clear of the HD hull. */
         static const unsigned char numerals[3][5]={{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7}};
-        int alert=v->state>=SL_PIRATE,ink=alert?68:ship_moving(v)?32:209;
+        int alert=v->state>=SL_PIRATE,ink=alert?68:underway?32:209;
         int left=x-4+(i-1)*11,top=y-27;
-        cmd_box(&p,left,top,9,10,95);cmd_box(&p,left+1,top+1,7,1,ink);
+        cmd_box(&p,left-1,top-1,11,11,95);
+        cmd_box(&p,left,top,9,9,alert?75:underway?91:100);
+        cmd_box(&p,left+1,top+1,7,1,ink);
+        for(int k=0;k<3;k++)cmd_box(&p,left+1+k,top+9+k,7-2*k,1,ink);
         for(int j=0;j<5;j++)for(int k=0;k<3;k++)
             if(numerals[i][j]&(4>>k))cmd_box(&p,left+3+k,top+3+j,1,1,208);
         if(alert){
-            cmd_box(&p,left+8,top,5,10,95);
-            cmd_box(&p,left+9,top+1,2,5,68);cmd_box(&p,left+9,top+7,2,2,68);
+            /* A skull and a lightning bolt distinguish the two encounters
+               without relying on color. Keep them off the hull. */
+            static const unsigned char sign[2][8]={
+                {62,127,127,73,119,62,42,42},{6,12,24,63,6,12,24,16}};
+            int storm=v->state==SL_STORM;
+            cmd_box(&p,left+10,top-1,11,11,95);
+            cmd_box(&p,left+11,top,9,9,storm?92:75);
+            for(int j=0;j<8;j++)for(int k=0;k<7;k++)
+                if(sign[storm][j]&(64>>k))cmd_box(&p,left+12+k,top+j,1,1,storm?209:208);
+        }
+        /* Show a segmented hull gauge only when maintenance is needed. */
+        if(v->hp<100){
+            int health=v->hp>0?v->hp:0;
+            cmd_box(&p,x-16,y+18,32,5,95);
+            for(int k=0;k<10;k++){
+                int tone=10*k>=health?91:health<=30?68:health<=60?240:32;
+                cmd_box(&p,x-14+3*k,y+19,2,3,tone);
+            }
         }
     }
     return locked;

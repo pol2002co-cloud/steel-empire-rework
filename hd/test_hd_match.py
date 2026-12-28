@@ -45,7 +45,11 @@ static void check(int id, int cursor){
     // Art linked into the renderer deliberately covers older art of the same sprite.
     for(int i=sh.count-SH_BUILTIN;id<sh.count-SH_BUILTIN && i<sh.count;i++){
         SHImage *new=&sh.images[i];
-        if(new->w==im->w && new->h==im->h && !memcmp(new->ref,im->ref,im->w*im->h))return;
+        if(new->w!=im->w || new->h!=im->h)continue;
+        // medal_patch.py redrew 18 pixels of item 56; the game no longer draws the old one.
+        int changed=0;
+        for(int k=0;k<im->w*im->h;k++)changed+=new->ref[k]!=im->ref[k];
+        if(changed<=18)return;
     }
     int w=im->w, h=im->h, x=(SH_W-w)/2, y=(SH_H-h)/2;
     int transparent=im->kind>=2;

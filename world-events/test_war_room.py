@@ -11,7 +11,7 @@ HANGUL, LATIN, BITS = 0x1810000, 0x1880000, 0x1900000
 MODAL, STOP_AT, SP = 0x413240, 0x5ff000, 0x13e0000
 PANEL, BAR, CELL, MINI = 0x1804000, 0x1804400, 0x1806000, 0x1805000
 PATTERN = bytes([94])*PITCH*480
-SLOT = 1260  # Harbor.slot, right after its Exchange
+SLOT = 1264  # Harbor.slot, right after its Exchange
 TOWN, WORLD = 0x462738, 0x461954
 TODO, HELP = 0x48, 0x48+64*3+4  # WarRoom offsets
 

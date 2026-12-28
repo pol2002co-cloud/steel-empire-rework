@@ -172,6 +172,8 @@ static void strategic_win(EXSave *s){
 }
 static void loss_city(EXSave *s){
  if(!s->alert_city)return;
+    /* Taken some other way before the deadline: nothing left to lose or mark. */
+    if(!s->fallen&&!open_district(s->alert_city)){s->alert_city=s->invader=0;s->frontday=now()+30;return;}
     u32 rank=s->militia[s->alert_city];
     defense_note(s,s->alert_city,s->fallen==s->alert_city?DEF_RETAKE:DEF_RAID,
                  s->invader,DEF_FELL|(s->defense_battle?0:DEF_EXPIRED),rank,rank,0);

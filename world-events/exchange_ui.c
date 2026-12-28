@@ -24,6 +24,7 @@ typedef struct {
     int returnCity,returnGood,returnQty,returnProfit;
     int arrived,arrivalMode;
     u32 sea_clock;
+    int row;
 } Exchange;
 
 static void port_board(u32 parent,EXSave *s,u32 t,int selected);
@@ -85,6 +86,62 @@ static int xb_limit(const Exchange *b,int buy){
     int cash=V(resource(0))/100/quotation(b->s,b->t,b->g,1);
     return free<=0?0:free<cash?free:cash;
 }
+/* Port boards share this modal, so their ids live beside the market's. */
+enum { P_SLOT=80,P_HULL=84,P_PORT=90,P_PREV=105,P_NEXT,P_SHOP,P_HOLD,P_PAGE,
+       P_BUILD=110,P_TRADE,P_YARD,P_MAP,P_SAIL,P_ONE,P_FIVE,P_MAX,P_BUY,P_SELL,
+       P_REPAIR,P_MOD,P_RETIRE=125,P_PLUS,P_MINUS,P_BEST,P_SELECT,
+       P_FIRE=130,P_DODGE,P_PAY,P_RUN,P_DOWN_TEN=134,P_UP_TEN,P_PREVIEW=136,P_MISSION,P_SAFE,P_QUICK,P_GOOD=140 };
+/* One table drives both the key and the letter painted on its button. A key only
+   reaches a control that the last paint registered, exactly like a click. */
+static const struct {unsigned char key,id;} xb_keys[]={
+    {13,XB_YES},{'T',XB_LIST},{'L',XB_LOG},{'C',XB_CITY},{'G',XB_ARMY},{'H',XB_HELP},
+    {'U',XB_SUPPLY},{'U',XB_HOME},{'D',XB_EVENT},{'R',XB_PATH},{'V',XB_GUILD},{'P',XB_PORT},
+    {'A',XB_ARRIVE},{'A',XB_RETURN},{'Q',XB_LOCAL},{'W',XB_CARGO},{'E',XB_CATALOG},
+    {'Q',XB_HIGH},{'W',XB_LOW},{'E',XB_NEAR},{'Q',XB_GAIN},{'W',XB_SAFE},
+    {'Q',XB_MONTH},{'W',XB_LAST_MONTH},{'B',XB_BUY},{'S',XB_SELL},{'M',XB_FULL},{'N',XB_ALL},
+    {'B',XB_INVEST},{37,XB_LESS},{39,XB_MORE},{33,XB_PAGE_BACK},{34,XB_PAGE_NEXT},
+    {33,XB_PREV},{34,XB_NEXT},
+    {'Q',P_SLOT},{'W',P_SLOT+1},{'E',P_SLOT+2},{'T',P_TRADE},{'T',P_MAP},{'Y',P_YARD},
+    {'A',P_SAFE},{'F',P_QUICK},{'D',P_MISSION},{'V',P_PREVIEW},{'R',P_BEST},{'G',P_SAIL},
+    {37,P_PREV},{39,P_NEXT},{37,P_MINUS},{39,P_PLUS},{34,P_PAGE},{'Z',P_SHOP},{'X',P_HOLD},
+    {'M',P_MAX},{'B',P_BUY},{'S',P_SELL},{'B',P_BUILD},{'R',P_REPAIR},{'N',P_RETIRE},
+};
+#define XB_KEYS ((int)(sizeof(xb_keys)/sizeof(xb_keys[0])))
+/* Numbered rows: 1 picks the first visible line of whichever list is open. */
+/* `walk`: the arrows may step through it, because choosing a line only selects. The
+   other lists act on a press, and an arrow must never give an order. */
+static const struct {unsigned char id,n,walk;} xb_rows[]={
+    {XB_GOOD,8,1},{XB_CONVOY,9},{XB_TOWN,8},{XB_PICK,3},{P_GOOD,7,1},{P_HULL,3,1},{P_MOD,3},{P_FIRE,4}};
+#define XB_ROWS ((int)(sizeof(xb_rows)/sizeof(xb_rows[0])))
+static int xb_row(int id){
+    for(int i=0;i<XB_ROWS;i++)if(id>=xb_rows[i].id&&id<xb_rows[i].id+xb_rows[i].n)return i;
+    return -1;
+}
+static int xb_mark(int id){
+    int r=xb_row(id);
+    if(r>=0)return '1'+id-xb_rows[r].id;
+    for(int i=0;i<XB_KEYS;i++)if(xb_keys[i].id==id)return xb_keys[i].key>='A'?xb_keys[i].key:0;
+    return 0;
+}
+static int xb_shown(const Exchange *b,int id){
+    for(int i=0;i<b->count;i++)if(b->box[i].id==id)return id;
+    return 0;
+}
+static int xb_press(Exchange *b,u32 keys){
+    int id=0;
+    /* Drain every board key each tick: a key for a hidden button must not wait
+       for the next page and open an order there. */
+    for(int i=0;i<XB_KEYS;i++)
+        if(((T2)0x406390)(keys,xb_keys[i].key,0)&&!id)id=xb_shown(b,xb_keys[i].id);
+    for(int k=0;k<9;k++)if(((T2)0x406390)(keys,'1'+k,1)&&!id)
+        for(int i=0;i<XB_ROWS&&!id;i++)if(k<xb_rows[i].n)id=xb_shown(b,xb_rows[i].id+k);
+    for(int i=0;i<XB_KEYS;i++)((T2)0x406390)(keys,xb_keys[i].key,1);
+    for(int k=38;k<=40;k+=2)if(((T2)0x406390)(keys,k,1)&&!id&&b->row){
+        int next=b->row+k-39,r=xb_row(next);
+        if(r>=0&&xb_rows[r].walk&&r==xb_row(b->row))id=xb_shown(b,next);
+    }
+    return id;
+}
 static int xb_target(Exchange *b,int x,int y){
     for(int i=0;i<b->count;i++){
         ExchangeBox *r=b->box+i;
@@ -95,6 +152,7 @@ static int xb_target(Exchange *b,int x,int y){
 static void xb_area(Exchange *b,CmdPanel *p,int id,int x,int y,int w,int h,int active){
     if(!b->ticket||id==XB_YES||id==XB_NO){
         if(b->count<sizeof(b->box)/sizeof(b->box[0]))b->box[b->count++]=(ExchangeBox){id,x,y,w,h};
+        if(active&&xb_row(id)>=0)b->row=id;
     }
     int hot=id==b->hover;
     cmd_box(p,x,y,w,h,active?245:hot?210:91);
@@ -106,11 +164,18 @@ static void xb_button(Exchange *b,CmdPanel *p,int id,int x,int y,int w,int h,
     xb_area(b,p,id,x,y,w,h,active);
     int len=cmd_length(label),max=(w-6)/6;
     if(len>max)len=max;
-    cmd_text(p,x+(w-6*len)/2,y+(h-12)/2+(b->pressed==id),label,len,
+    char mark[2]={(char)xb_mark(id),0};
+    /* The letter takes its own column so it never touches the label. */
+    int lead=mark[0]&&w-6*len>=16?12:0;
+    if(lead)cmd_text(p,x+4,y+(h-12)/2,mark,1,b->hover==id?209:145);
+    cmd_text(p,x+lead+(w-lead-6*len)/2,y+(h-12)/2+(b->pressed==id),label,len,
              active||b->hover==id?209:208);
 }
 static void xb_diff(CmdPanel *p,int right,int y,int delta){
-    char text[20];FMT(text,"%s%d",delta>0?"+":"",delta);
+    char text[24];
+    /* The thousands helper works on won amounts, so drop the unit afterwards. */
+    FMT(text,"%s%d겔더",delta>0?"+":"",delta);
+    text[cmd_length(text)-4]=0;
     cmd_text(p,right-6*cmd_length(text),y,text,18,delta>0?32:delta<0?68:80);
 }
 /* Pages are display-only. Each button resolves to a fixed commodity ID
@@ -180,7 +245,7 @@ static void xb_graph(Exchange *b,CmdPanel *p){
         cmd_box(p,x,120-h,17,h,k==6?245:145);
         cmd_box(p,x,120-h,17,2,k==6?209:80);
     }
-    FMT(line,"%s %d일 · 계절 %d · 거래 %d",shock>0?"품귀":shock<0?"과잉":"보통",
+    FMT(line,"%s %d일  계절 %d%%p  거래 %d%%p",shock>0?"품귀":shock<0?"과잉":"보통",
         7-day%7,market_season(g,day),market_pressure(b->s,c,g));
     cmd_text(p,409,130,line,33,80);
     if(bonus)FMT(line,"%s +%d%%p · %d일 남음",market_reason(b->t,g,day),bonus,market_days(day));
@@ -204,7 +269,7 @@ static void xb_prices(Exchange *b,CmdPanel *p){
     if(b->goods>8)xb_page_buttons(b,p,255,72,b->page,b->goods);
     else {FMT(line,"%d종",b->goods);cmd_text(p,344,78,line,6,80);}
     cmd_box(p,10,98,385,20,91);
-    cmd_text(p,16,102,"상품",4,209);
+    cmd_text(p,16,102,"상품 (1~8키)",13,209);
     cmd_text(p,114,102,"시세%",5,80);cmd_text(p,156,102,"전일",4,80);
     cmd_text(p,207,102,"매입",4,80);cmd_text(p,260,102,"매각",4,80);
     cmd_text(p,296,102,"보유",4,80);cmd_text(p,333,102,"개당 손익",10,80);
@@ -215,7 +280,7 @@ static void xb_prices(Exchange *b,CmdPanel *p){
         int sold=market_stock(t,i),bonus=market_bonus(b->s,t,i,today);
         xb_area(b,p,XB_GOOD+k,10,y,385,25,i==g);
         trade_icon(p,16,y+2,i,1);
-        cmd_text(p,41,y+7,wares[i].name,11,i==g?209:i>=TRADE_BASE?245:208);
+        cmd_text(p,41,y+7,wares[i].name,11,i==g||i>=TRADE_BASE?209:208);
         cmd_number(p,142,y+7,v,bonus?209:v<90?32:v>125?209:208);
         xb_diff(p,181,y+7,today?rate-market_baseline(b->s,t,i,today-1):0);
         if(sold)cmd_number(p,232,y+7,quotation(s,t,i,1)*100,208);
@@ -245,7 +310,7 @@ static void xb_prices(Exchange *b,CmdPanel *p){
         else xb_diff(p,607,y+7,100*(j?qty*val-base:qty*(quotation(s,t,g,0)-val)));
     }
     cmd_box(p,10,328,385,19,94);
-    if(units)FMT(line,"%s / 평균 원가 %d · %s",wares[g].name,lot_average(lot)*100,town_name(lot->source));
+    if(units)FMT(line,"%s / 평균 원가 %d겔더 · %s",wares[g].name,lot_average(lot)*100,town_name(lot->source));
     else if(stock)FMT(line,"%s / %s · 현지 매입 %d겔더",wares[g].name,g>=TRADE_BASE?"특산품":"일반 상품",price*100);
     else if(b->source[0])FMT(line,"%s / %s 매입 기준 · %d겔더",wares[g].name,town_name(b->source[0]),b->ask[0]*100);
     else FMT(line,"%s / 이 지역에서 매입할 수 없습니다.",wares[g].name);
@@ -255,8 +320,8 @@ static void xb_prices(Exchange *b,CmdPanel *p){
     xb_button(b,p,XB_LESS,45,351,28,29,"-",0);
     cmd_number(p,101,360,b->q,209);
     xb_button(b,p,XB_MORE,111,351,28,29,"+",0);
-    xb_button(b,p,XB_ONE,146,351,34,29,"1",b->q==1);
-    xb_button(b,p,XB_FIVE,183,351,34,29,"5",b->q==5);
+    xb_button(b,p,XB_ONE,146,351,34,29,"1개",b->q==1);
+    xb_button(b,p,XB_FIVE,183,351,34,29,"5개",b->q==5);
     xb_button(b,p,XB_FULL,220,351,84,29,"매입 최대",0);
     xb_button(b,p,XB_ALL,307,351,88,29,"매각 전부",0);
     int canbuy=xb_limit(b,1),cansell=xb_limit(b,0);
@@ -389,7 +454,7 @@ static void xb_cities(Exchange *b,CmdPanel *p){
     const CargoLot *l=b->no?b->s->holds[b->no-1].lot+g:0;
     int owned=l&&l->units,cost=owned?lot_average(l):xb_source_price(b);
     char text[112];
-    if(b->sort==1)FMT(text,"%s / 여기서 팔면 %d",wares[g].name,quotation(b->s,b->t,g,0)*100);
+    if(b->sort==1)FMT(text,"%s / 여기서 팔면 %d겔더",wares[g].name,quotation(b->s,b->t,g,0)*100);
     else if(cost)FMT(text,"%s / %s %d",wares[g].name,owned?"화물 평균":market_stock(b->t,g)?"현지 매입":"산지 매입",cost*100);
     else FMT(text,"%s / 매입처 없음",wares[g].name);
     trade_icon(p,14,76,g,1);
@@ -398,7 +463,7 @@ static void xb_cities(Exchange *b,CmdPanel *p){
     xb_button(b,p,XB_LOW,379,72,117,28,"매입가 낮은 순",b->sort==1);
     xb_button(b,p,XB_NEAR,499,72,114,28,"가까운 순",b->sort==2);
     cmd_box(p,10,105,603,22,91);
-    cmd_text(p,18,110,"교역 도시",10,209);
+    cmd_text(p,18,110,"교역 도시 (1~8키)",18,209);
     cmd_text(p,147,110,"거리",4,80);cmd_text(p,197,110,"권역",4,80);
     cmd_text(p,250,110,"시황",4,80);cmd_text(p,312,110,"시세%",5,80);
     cmd_text(p,374,110,"전일",4,80);cmd_text(p,431,110,"매입",4,80);
@@ -457,7 +522,7 @@ static void xb_paint_contents(Exchange *b,CmdPanel *p){
     }
     cmd_number(p,500,19,V(resource(0)),209);cmd_text(p,507,19,"겔더",4,208);
     xb_button(b,p,XB_CLOSE,539,16,75,18,"Esc 닫기",0);
-    xb_button(b,p,XB_LIST,10,39,84,27,"시세 · 매매",!b->ledger);
+    xb_button(b,p,XB_LIST,10,39,84,27,"시세·매매",!b->ledger);
     xb_button(b,p,XB_LOG,97,39,78,27,"화물 장부",b->ledger==1||b->ledger==3||b->ledger==4);
     xb_button(b,p,XB_CITY,178,39,78,27,"도시 비교",b->ledger==2);
     if(b->no){
@@ -493,7 +558,7 @@ static void xb_paint_contents(Exchange *b,CmdPanel *p){
     if(b->returnCity&&!b->ledger){
         int loaded=b->s->holds[b->no-1].lot[b->returnGood].units;
         if(loaded)FMT(line,"%s 귀환 · %s 운송",town_name(b->returnCity),wares[b->returnGood].name);
-        else FMT(line,"%s행 · %s 매입 +%d",town_name(b->returnCity),wares[b->returnGood].name,b->returnProfit*100);
+        else FMT(line,"%s행 · %s 매입 +%d겔더",town_name(b->returnCity),wares[b->returnGood].name,b->returnProfit*100);
         xb_button(b,p,XB_RETURN,357,413,256,32,line,1);
         cmd_text(p,19,423,b->note[0]?b->note:"귀환 추천은 현재 개당 차익입니다.",55,209);
     }else{
@@ -528,8 +593,8 @@ static void xb_paint_contents(Exchange *b,CmdPanel *p){
         FMT(line,"실현 손익 %d겔더",l->units?(b->price*b->q-l->cost*b->q/l->units)*100:0);
     }
     cmd_text(p,144,233,line,54,208);
-    xb_button(b,p,XB_YES,143,260,161,32,buy?"매입 확정":"매각 확정",1);
-    xb_button(b,p,XB_NO,318,260,161,32,"취소",0);
+    xb_button(b,p,XB_YES,143,260,161,32,buy?"매입 확정 · Enter":"매각 확정 · Enter",1);
+    xb_button(b,p,XB_NO,318,260,161,32,"취소 · Esc",0);
 }
 static void TC xb_paint(u32 d){
     u32 s=V(d+0x14);
@@ -562,6 +627,11 @@ static void TC xb_tick(u32 d){
     if(keys&&V(d+0x28)&&!V(0x4880e0)&&((T2)0x406390)(keys,27,1)){
         V(d+0x2c)=b->ticket?XB_NO:XB_CLOSE;V(d+0x28)=0;
     }
+    /* Nothing is registered before the first paint, so early keys wait. */
+    if(keys&&b->count&&V(d+0x28)&&!V(0x4880e0)){
+        int id=xb_press(b,keys);
+        if(id){V(d+0x2c)=id;V(d+0x28)=0;}
+    }
 }
 static const u32 exchange_table[5]={0x412fc0,PTR(xb_paint),PTR(xb_tick),PTR(xb_mouse),0x413320};
 typedef u32 (TC *ExchangeInit)(u32,u32,int,int);
@@ -575,7 +645,7 @@ static int xb_open(Exchange *b,u32 parent){
         ((CmdRect)0x413700)(d,8,12,624,456);
         V(d+0x3c)=PTR(b);V(d)=PTR(exchange_table);
         if(V(0x487f3c))((T2)0x406390)(V(0x487f3c),27,1);
-        b->count=b->hover=b->pressed=0;
+        b->count=b->hover=b->pressed=b->row=0;
         id=((ExchangeExec)0x413240)(d);
     }
     ((CmdTick)0x412fe0)(d);
@@ -633,7 +703,7 @@ static int exchange_board(u32 parent,EXSave *s,u32 t,int ledger){
                 b.q=lot->units;
             }else{
                 xb_return_offer(&b,source,b.g,b.q);
-                FMT(b.note,"%s %d개 매각 · 손익 %d · 명성 +%d",wares[b.g].name,b.q,100*(b.q*b.price-basis),guild_fame(s)-fame);
+                FMT(b.note,"%s %d개 매각 · 손익 %d겔더 · 명성 +%d",wares[b.g].name,b.q,100*(b.q*b.price-basis),guild_fame(s)-fame);
                 b.q=1;
                 if(b.filter==1&&!load_count(s->holds+b.no-1)){b.filter=b.arrivalMode=0;b.g=-1;}
                 else if(b.arrivalMode&&!lot->units){
@@ -736,6 +806,7 @@ static int exchange_board(u32 parent,EXSave *s,u32 t,int ledger){
         if(id==XB_PREV&&b.n)b.first=b.first?b.first-8:8*((b.n-1)/8);
         if(id==XB_NEXT)b.first=b.first+8<b.n?b.first+8:0;
         if(id==XB_HELP){
+            scene_say(parent,ART_TRADE,"단축키","버튼의 글자가 단축키입니다. 1~8 줄 선택, 위아래 이전 다음 줄, 좌우 수량, PgUp PgDn 쪽 넘김. Enter는 확인 창에서만 확정하고 Esc는 닫습니다. 해적과 폭풍 대응은 누르면 바로 실행합니다.");
             scene_say(parent,ART_TRADE,"가격 읽기","시세 100은 기준가입니다. 산지에서는 싸고 수요지에서는 비쌉니다. 전일과 그래프는 매매 영향을 뺀 시세의 변동입니다.");
             scene_say(parent,ART_TRADE,"주간 장세","매주 권역마다 한 품목이 품귀, 다른 품목이 공급 과잉이 됩니다. 매입하면 오르고 매각하면 내립니다. 거래 영향은 매주 절반이 됩니다.");
             scene_say(parent,ART_TRADE,"현지 상품과 특산품","현지 상품만 살 수 있고 보유 화물은 다른 마을에서도 팔 수 있습니다. 상단의 행사 이름을 눌러 지금 비싸게 팔리는 특산품을 확인하세요.");

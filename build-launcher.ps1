@@ -1,4 +1,4 @@
-﻿param([switch]$Test,[switch]$Preview,[switch]$Release,[string]$CoffeeQr,[string]$KeepLocalQr)
+﻿param([switch]$Test,[switch]$Preview,[switch]$Release,[string]$CoffeeQr,[string]$KeepLocalQr,[string]$ShippedQr)
 $ErrorActionPreference='Stop'
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
 $refs=@('/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.Web.Extensions.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll')
@@ -50,6 +50,14 @@ if($KeepLocalQr){
   try{$stream.CopyTo($file)}finally{$file.Dispose();$stream.Dispose()}
  }
  if($LASTEXITCODE -ne 0 -or !(Get-Item $qrTemp).Length){throw "Resource transfer failed"}
+ $assets+="/resource:$qrTemp,coffee.qr"
+ $options+='/define:COFFEE_QR'
+}
+if($ShippedQr){
+ # The module grid already published in v0.43.0, byte for byte. No image reader needed.
+ if((Get-FileHash -LiteralPath $ShippedQr).Hash -ne '73E9842A29F586416A109EA175271DEE32B75C3E23A194BAA580C16532BE3111'){throw 'This is not the published QR.'}
+ $qrTemp=[IO.Path]::GetTempFileName()
+ Copy-Item -LiteralPath $ShippedQr -Destination $qrTemp -Force
  $assets+="/resource:$qrTemp,coffee.qr"
  $options+='/define:COFFEE_QR'
 }

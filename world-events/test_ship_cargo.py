@@ -83,7 +83,7 @@ def check(u, s, a, trade):
         w(u,s+8,next(i for i in range(1,1000) if xorshift(i)%100>=50))
         trade(dock,(435,244+36*action,130+action,None),back,close)
         if action==2:
-            assert cash-r(u,CASH[0])==2500+100*((cost+19)//20)
+            assert cash-r(u,CASH[0])==2500+100*((cost+49)//50)
             assert lot(watch)==(cost,132,1)
         else:
             assert cash==r(u,CASH[0]) and lot(watch)==(cost-cost*33//132,99,1)

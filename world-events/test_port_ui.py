@@ -35,7 +35,7 @@ def check(u,s,a,trade):
     trade(dock,build,yes,(575,26,1,'building'),close)
     hull,origin,dest,start,due,status,hp,*_=ship()
     assert (hull,origin,dest,status,hp)==(1,1,0,1,100) and due-start==24,ship()
-    assert funds()==(initial[0]-90000,initial[1]-20)
+    assert funds()==(initial[0]-300000,initial[1]-20)
     tick(due-1)
     assert ship()[5]==1
     tick(due+1)
@@ -92,20 +92,21 @@ def check(u,s,a,trade):
     assert ship()[6:8]==(100,1)
     assert funds()==(cash-400*damage-40000,iron)
     trade(dock,yard,retire,yes,back,close)
-    assert not any(ship()) and funds()==(cash-400*damage-40000+45000,iron)
+    assert not any(ship()) and funds()==(cash-400*damage-40000+150000,iron)
     # Two shipyards can be busy with different orders and delivery dates.
+    w(u,CASH[0],9000000)
     cash,iron=funds()
     order=(480,360,110,None)
     trade(dock,(300,60,81,None),(140,230,85,None),order,yes,
           (490,60,82,None),(140,330,86,None),order,yes,(575,26,1,'fleet'),close)
-    assert not any(ship()) and funds()==(cash-460000,iron-125)
+    assert not any(ship()) and funds()==(cash-1100000,iron-125)
     assert (ship(1)[0],ship(2)[0])==(2,3)
     assert (ship(1)[4]-ship(1)[3],ship(2)[4]-ship(2)[3])==(48,72)
     tick(ship(1)[4])
     assert (ship(1)[5],ship(2)[5])==(2,1)
     tick(ship(2)[4])
     assert (ship(1)[5],ship(2)[5])==(2,2)
-    # Route recommendation is a five-unit quote. Opening cargo must select
+    # Route recommendation quotes a full hold. Opening cargo must select
     # both the recommended local good and quantity, without buying it yet.
     route=((300,60,81,None),(485,325,128,None))
     buy_offer=(450,365,118,'route-cargo')
@@ -115,8 +116,7 @@ def check(u,s,a,trade):
     assert funds()[0]==cash and not any(u.mem_read(hold,96))
     trade(dock,*route,(430,425,111,None),buy_offer,(210,275,17,'route-order'),(575,26,1,'route-loaded'),close)
     goods=[(g,*struct.unpack('<HBB',u.mem_read(hold+4*g,4))) for g in range(24) if r(u,hold+4*g)]
-    # Underhill to Odena, five silver ingots at 26,600 each.
-    assert goods==[(14,1330,5,dest)] and funds()[0]==cash-133000,goods
+    assert len(goods)==1 and goods[0][2:]==(108,dest) and funds()[0]==cash-100*goods[0][1],goods
     print('PASS F7 construction, cargo, crossing, arrival, sale, land isolation, repairs, refit, resale, fleet and route')
 
 

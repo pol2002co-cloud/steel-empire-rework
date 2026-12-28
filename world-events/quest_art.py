@@ -176,6 +176,8 @@ def emit(put, asm, address, stock_speech, stock_select=None):
     # Missing resources are unsafe for the stock picture loader. Check the
     # original private decompressed length through the same archive resolver.
     def framed(action):
+      # Milestone scenes 10..13 were cropped with the first rows of the next
+      # illustration. Continue the inner trim over those seven lines.
       return code(f"""
         push ebp; mov ebp,esp; push ebx; push esi; push edi;
         push dword ptr [ebp+20]; call {load}; test eax,eax; jz plain; mov edi,eax;
@@ -184,6 +186,12 @@ def emit(put, asm, address, stock_speech, stock_select=None):
         sub esp,0x34; mov esi,esp; mov ecx,esi; call 0x412380;
         push 0; push {picture_name}; push dword ptr [ebp+8]; mov ecx,esi; call 0x412410;
         test eax,eax; jz abandon; push edi; push esi; call {inset}; test eax,eax; jz abandon;
+        mov eax,[ebp+20]; sub eax,10; cmp eax,3; ja trimmed; push esi; push edi;
+        mov eax,[esi+0x30]; mov eax,[eax]; lea edx,[eax+852+182*255+17]; mov ebx,7; cld;
+      trim_row:
+        mov edi,edx; lea esi,[edx+7*255]; mov ecx,221; rep movsb; add edx,255; dec ebx; jnz trim_row;
+        pop edi; pop esi;
+      trimmed:
         push edi; call 0x4500e6; add esp,4;
         push dword ptr [ebp+16]; push dword ptr [ebp+12]; push dword ptr [ebp+8]; call {action};
         push eax; mov ecx,esi; call 0x4123c0; pop eax; add esp,0x34; jmp done;
